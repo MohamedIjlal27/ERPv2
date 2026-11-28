@@ -1,4 +1,5 @@
 import { Slot, useLocalSearchParams } from 'expo-router';
+import { CartProvider } from '@/features/guest/Cart';
 import { GuestProvider } from '@/features/guest/GuestContext';
 
 /**
@@ -13,7 +14,9 @@ export default function GuestLayout() {
   const { token } = useLocalSearchParams<{ token: string }>();
   return (
     <GuestProvider token={String(token ?? '')}>
-      <Slot />
+      <CartProvider token={String(token ?? '')}>
+        <Slot />
+      </CartProvider>
     </GuestProvider>
   );
 }

@@ -3,3 +3,4 @@ export * from './bill';
 export * from './split';
 export * from './payments';
 export * from './permissions';
+export * from './menu';

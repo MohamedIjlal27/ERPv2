@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Link, usePathname, useRouter } from 'expo-router';
 import {
-  BarChart3, Banknote, BookOpen, ClipboardList, FileDown, Grid3x3, HandCoins, LayoutDashboard, Link2, LogOut, Scale, Settings, ShieldAlert, Star, Users,
+  BarChart3, Banknote, BookOpen, ClipboardList, FileDown, Grid3x3, HandCoins, LayoutDashboard, Link2, LogOut, Scale, Settings, ShieldAlert, Star, Users, UtensilsCrossed,
 } from 'lucide-react-native';
 import { can, PayError, type Action, type Minor } from '@app/core';
 import { dashboard, type Range, type StaffSession } from '@app/api';
@@ -81,6 +81,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { href: '/dashboard', label: { en: 'Overview', ar: 'نظرة عامة' }, icon: LayoutDashboard, action: 'overview.view' },
   { href: '/dashboard/payments', label: { en: 'Payments', ar: 'المدفوعات' }, icon: Banknote, action: 'payments.view' },
+  { href: '/dashboard/orders', label: { en: 'Orders', ar: 'الطلبات' }, icon: UtensilsCrossed, action: 'payments.view' },
   { href: '/dashboard/reconciliation', label: { en: 'Reconciliation', ar: 'التسوية' }, icon: Scale, action: 'recon.view' },
   { href: '/dashboard/tips', label: { en: 'Tips', ar: 'الإكراميات' }, icon: HandCoins, action: 'tips.view_own' },
   { href: '/dashboard/reviews', label: { en: 'Reviews', ar: 'التقييمات' }, icon: Star, action: 'overview.view' },

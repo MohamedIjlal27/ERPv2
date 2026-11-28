@@ -97,3 +97,20 @@ New open issues:
 11. The staff app's web preview has its own demo data (different origin from the guest web app), so a guest payment on :8081 doesn't show on :8082. Supabase fixes this; until then use the "Guest pays at table" demo tool.
 12. Dev-only warning `ROUTE_NAMES_CHANGED was not handled` on the tabs navigator (web). Harmless; investigate with a native run.
 13. OS push notifications (Expo Notifications + EAS credentials) not wired; the in-app feed works.
+
+## 2026-11-28: session 4 (M5 Order-and-Pay)
+
+Core: `priceLine()` validates modifiers (required/max/availability/qty) and prices from the live menu; `canMoveOrder()` order state machine (+3 tests). Fake: `orders` API. Orders join the table's bill (bumping its version, so open pay screens see "bill updated"), are idempotent per key, notify the table's server, and re-price on the server. Rejecting voids unpaid lines and flags paid ones for refund (+3 tests). Tests: 37 passing.
+
+| ID | screen | status | notes |
+| --- | --- | --- | --- |
+| S17 | Item detail | done | radio/checkbox groups, required preselect, max picks, sold-out modifiers disabled, qty, kitchen note, live price, inline group errors |
+| S16 | Menu | done | + sticky "View order · n · AED" bar |
+| S18 | Cart | done | per-table cart in sessionStorage, qty edit/remove, live-menu revalidation (sold-out lines removed with a banner), pay now / pay later, offline blocks ordering |
+| S19 | Order status | done | live stepper (sent → accepted → preparing → served), rejected + refund-needed, pay this order, view bill, order more |
+| S55 | Dashboard orders | done | active/all, accept / preparing / served / reject, paid state, refund-needed banner |
+| S43 | Staff orders tab | done | badge for new orders, same actions; waiters see their tables |
+
+Verified in browser: shakshuka + gluten-free + feta = AED 53.00 (sold-out avocado disabled) → cart → pay now preselected the order line at AED 58.30 (53 + 10% service) → dashboard showed the new order → manager accepted → guest status showed "Accepted". Fixed: the cart called the items subtotal "Bill total"; it now says "Items" and explains the service charge.
+
+Not done: upsell suggestions, counter pickup flow, real POS order push, kitchen display screen.

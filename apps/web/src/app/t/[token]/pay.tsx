@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, CreditCard, Lock } from 'lucide-react-native';
 import {
   customShare,
@@ -16,7 +16,7 @@ import {
   type SplitMode,
   type SplitResult,
 } from '@app/core';
-import { api, type PayMethod } from '@app/api';
+import { api, orders, type PayMethod } from '@app/api';
 import { useI18n, type MessageKey } from '@app/i18n';
 import {
   AmountText,
@@ -63,6 +63,22 @@ export default function PayScreen() {
   const [payError, setPayError] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
   const [idemKey, setIdemKey] = useState(newIdempotencyKey);
+  const { order: orderId } = useLocalSearchParams<{ order?: string }>();
+  const [orderLines, setOrderLines] = useState<string[] | null>(null);
+
+  // Pay-now orders: preselect exactly the order's bill lines as an item split.
+  useEffect(() => {
+    if (!orderId) return;
+    orders.getOrder(String(orderId)).then((o) => setOrderLines(o.billLineIds)).catch(() => setOrderLines([]));
+  }, [orderId]);
+  useEffect(() => {
+    if (!orderLines || !g.bill) return;
+    const open = g.bill.items.filter((i) => orderLines.includes(i.id) && !i.voided && i.claimedQty < i.qty - 1e-9);
+    if (!open.length) return;
+    setMode('items');
+    setClaims(Object.fromEntries(open.map((i) => [i.id, (i.qty - i.claimedQty) / i.qty])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderLines, g.bill?.id]);
 
   const bill = g.bill;
   const venue = g.ctx?.venue;

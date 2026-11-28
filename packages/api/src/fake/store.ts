@@ -35,11 +35,24 @@ export interface AttemptRow extends Attempt {
 export interface NotificationDb {
   id: string;
   at: string;
-  type: 'payment' | 'review_low' | 'link_paid' | 'refund';
+  type: 'payment' | 'review_low' | 'link_paid' | 'refund' | 'order';
   staffId: string | null; // null = everyone with access
   title: string;
   body: string;
   readBy: string[];
+}
+
+export interface OrderDb {
+  id: string;
+  tableId: string;
+  billId: string;
+  status: import('@app/core').OrderStatus;
+  payMode: 'now' | 'later';
+  totalMinor: number;
+  lines: { name: { en: string; ar?: string }; qty: number; unitPriceMinor: number; modifiers: { en: string; ar?: string }[]; note: string | null }[];
+  billLineIds: string[];
+  createdAt: string;
+  refundNeeded: boolean;
 }
 
 export interface AnnouncementDb {
@@ -92,6 +105,7 @@ export interface FakeDb {
   audit: AuditRowDb[];
   notifications: NotificationDb[];
   announcements: AnnouncementDb[];
+  orders: Record<string, OrderDb>;
   bills: Record<string, Bill>;
   openBillByTable: Record<string, string>;
   attempts: Record<string, AttemptRow>;
@@ -102,11 +116,11 @@ export interface FakeDb {
   seq: number;
 }
 
-const KEY = 'fakedb:v5';
+const KEY = 'fakedb:v6';
 const CHANNEL = 'fakedb';
 const now = () => new Date().toISOString();
 
-function newBill(db: FakeDb, tableId: string, items: BillItem[]): Bill {
+export function newBill(db: FakeDb, tableId: string, items: BillItem[]): Bill {
   const id = `bill-${++db.seq}`;
   const totals = computeTotals(items, db.charges, { rateBp: db.venue.vatRateBp, pricesIncludeVat: db.venue.pricesIncludeVat });
   const bill: Bill = {
@@ -122,7 +136,7 @@ export function seedDb(): FakeDb {
   const db: FakeDb = {
     v: 3, venue: structuredClone(DEMO_VENUE), charges: structuredClone(DEMO_CHARGES),
     tables: DEMO_TABLES.map((t, i) => ({ ...t, area: i < 8 ? 'Indoor' : 'Terrace', staffId: DEMO_STAFF.find((s) => s.name === t.serverFirstName)?.id ?? null })),
-    staff: structuredClone(DEMO_STAFF), menu: structuredClone(DEMO_MENU), refunds: {}, audit: [], notifications: [],
+    staff: structuredClone(DEMO_STAFF), menu: structuredClone(DEMO_MENU), refunds: {}, audit: [], notifications: [], orders: {},
     announcements: [
       { id: 'an-1', at: new Date(Date.now() - 3 * 3_600_000).toISOString(), by: 'Karim', title: 'Kibbeh is off tonight', body: 'Supplier delay. Suggest the halloumi instead.' },
       { id: 'an-2', at: new Date(Date.now() - 26 * 3_600_000).toISOString(), by: 'Noura', title: 'Weekend brunch starts Friday', body: 'Breakfast menu runs until 15:00 on Fridays and Saturdays.' },

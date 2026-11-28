@@ -22,3 +22,8 @@ import type { StaffApi, TerminalAdapter } from './types';
 export const staff: StaffApi = fakeStaff;
 /** Terminal adapter factory. Real builds swap in the certified PSP SDK adapter (see replica/softpos-integration.md). */
 export const createTerminal = (): TerminalAdapter => createFakeTerminal();
+
+import { fakeOrders } from './fake/orders';
+import type { OrdersApi } from './types';
+/** Order-and-Pay data layer (fake now). */
+export const orders: OrdersApi = fakeOrders;

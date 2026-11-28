@@ -25,7 +25,7 @@ Table settled state,pay-at-table,must,inferred,yes,S15 | build: S15
 Arabic + English with RTL on guest page,pay-at-table,must,yes,yes,P10 lists EN+AR | build: AR copy is a draft for native review
 Live demo venue,marketing,should,yes,partial,S96; P3 P4 link a live demo | build: home page links demo tables; no marketing page yet
 Browse menu by category,digital-menu,must,yes,yes,S16; P4 | build: S16 read-only
-Item detail with modifiers,digital-menu,must,yes,partial,"S17; P3 | build: S17 read-only, no selection (ordering is M5)"
+Item detail with modifiers,digital-menu,must,yes,yes,"S17; P3 | build: S17 single/multi groups, min/max, sold-out modifiers, qty, kitchen note, live price"
 Allergen flags,digital-menu,must,yes,yes,P3
 Item availability toggle (86),digital-menu,must,yes,yes,P4 one-click hide | build: dashboard toggle -> guest menu updates live; audited
 Item + category availability schedules,digital-menu,should,yes,no,P4
@@ -33,15 +33,15 @@ Real-time menu updates,digital-menu,must,yes,no,F19; Realtime
 Menu branding/theme per venue,digital-menu,should,yes,no,P4
 Menu translations EN/AR,digital-menu,must,inferred,yes,
 Menu search + dietary filter,digital-menu,could,no,partial,clone addition | build: search yes; dietary filter no
-Cart with modifiers and notes,order-and-pay,must,yes,no,S18; P3
+Cart with modifiers and notes,order-and-pay,must,yes,yes,"S18; P3 | build: S18 per-table cart (sessionStorage), qty edit, revalidated against live menu"
 Upsell suggestions,order-and-pay,should,yes,no,P3 P4
-Order pay now,order-and-pay,must,yes,no,F10
-Order pay later (add to table bill),order-and-pay,must,yes,no,F11; P12
-Order status tracking,order-and-pay,should,inferred,no,S19
-Order alerts to staff + accept/reject,order-and-pay,must,yes,no,S43; P3
-Push order to POS (adapter),order-and-pay,must,yes,no,FakePOS
-Standalone mode without POS,order-and-pay,must,yes,no,P3 P5
-Counter / poolside ordering,order-and-pay,should,yes,no,P3; Area entity
+Order pay now,order-and-pay,must,yes,yes,F10 | build: order lines join the table bill; pay flow preselects exactly those lines (incl. service charge share)
+Order pay later (add to table bill),order-and-pay,must,yes,yes,F11; P12
+Order status tracking,order-and-pay,should,inferred,yes,S19 | build: S19 live stepper; rejected + refund-needed state
+Order alerts to staff + accept/reject,order-and-pay,must,yes,yes,S43; P3 | build: staff Orders tab with badge + notification; dashboard S55
+Push order to POS (adapter),order-and-pay,must,yes,partial,FakePOS | build: lines join our bill (FakePOS); real POS pushOrder is adapter work
+Standalone mode without POS,order-and-pay,must,yes,yes,P3 P5 | build: orders create/extend the table bill without a POS
+Counter / poolside ordering,order-and-pay,should,yes,partial,P3; Area entity | build: works for any table/area QR (e.g. pool loungers as tables); no counter pickup flow
 Create payment link (fixed or open amount),payment-links,must,yes,yes,"S63; P12 | build: S63 create fixed/open+min, expiry 1/7/30 d"
 Share via WhatsApp / SMS / email / copy,payment-links,must,yes,partial,P12; share sheet / deep links only | build: copy + WhatsApp share URL (staff picks recipient); SMS/email later
 Link expiry + expired page,payment-links,must,inferred,partial,S21; scheduled job | build: guest expired page yes; expiry job is backend
@@ -71,7 +71,7 @@ Org > venue structure,dashboard,must,inferred,partial,S52 | build: single demo v
 Tables and areas management,dashboard,must,inferred,yes,"S53 | build: S53 add table + area, assign server, live open-bill status"
 QR code generation + print sheet,dashboard,must,inferred,yes,"S53 | build: qrcode lib, A4 print sheet via window.print"
 Menu manager,dashboard,must,yes,partial,S54; P4 | build: S54: 86 toggle (live to guests) + price edit; no create/modifiers/schedules/photos yet
-Orders list,dashboard,must,inferred,no,S55 | build: M5
+Orders list,dashboard,must,inferred,yes,"S55 | build: S55 active/all, status actions, paid state, refund-needed banner"
 Payments list (QR/terminal/link),dashboard,must,yes,yes,"S56; P13 unified | build: S56 filters, search, waiter sees own only"
 Transaction detail,dashboard,must,inferred,yes,"S57 | build: S57 with VAT content, refunds history, rating/comment"
 Refunds full/partial with reason,dashboard,must,inferred,yes,"F16 | build: confirm step, cap = captured - refunded, idempotent, owner/manager only, audited"

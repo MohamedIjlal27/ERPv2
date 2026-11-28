@@ -303,7 +303,7 @@ export interface FloorTable {
 export interface StaffNotification {
   id: string;
   at: string;
-  type: 'payment' | 'review_low' | 'link_paid' | 'refund';
+  type: 'payment' | 'review_low' | 'link_paid' | 'refund' | 'order';
   title: string;
   body: string;
   read: boolean;
@@ -358,4 +358,47 @@ export interface TerminalAdapter {
   isSupported(): Promise<{ nfc: boolean; reason?: 'no_nfc' | 'nfc_off' | 'not_certified' | 'web' }>;
   collect(i: { attemptId: string; amountMinor: Minor; currency: 'AED' }, opts?: { simulate?: 'approved' | 'declined' | 'timeout' }): Promise<{ result: 'approved' | 'declined' | 'cancelled' | 'timeout'; ref?: string }>;
   cancel(): void;
+}
+
+// ---------------------------------------------------------------- orders (M5)
+import type { OrderStatus } from '@app/core';
+
+export interface CartLineInput {
+  menuItemId: string;
+  qty: number;
+  modifierIds: string[];
+  note?: string;
+}
+
+export interface OrderLine {
+  name: I18nText;
+  qty: number;
+  unitPriceMinor: Minor;
+  modifiers: I18nText[];
+  note: string | null;
+}
+
+export interface GuestOrder {
+  id: string;
+  status: OrderStatus;
+  payMode: 'now' | 'later';
+  totalMinor: Minor;
+  lines: OrderLine[];
+  billLineIds: string[];
+  tableLabel: string;
+  createdAt: string;
+  refundNeeded: boolean;
+}
+
+export interface OrderRow extends GuestOrder {
+  tableId: string;
+  staffName: string | null;
+  paidMinor: Minor;
+}
+
+export interface OrdersApi {
+  placeOrder(tableId: string, lines: CartLineInput[], payMode: 'now' | 'later', idempotencyKey: string): Promise<GuestOrder>;
+  getOrder(orderId: string): Promise<GuestOrder>;
+  listOrders(f: { scope: 'active' | 'all' }): Promise<OrderRow[]>;
+  setOrderStatus(orderId: string, status: OrderStatus): Promise<void>;
 }

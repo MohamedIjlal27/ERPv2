@@ -6,6 +6,9 @@ import { api, type I18nText, type Menu, type MenuItem } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Pill, Row, Skeleton, StateView, Stack, Text, TextField, radius, space, useTheme } from '@app/ui';
 import { GuestShell } from '@/components/GuestShell';
+import { ItemPicker } from '@/components/ItemPicker';
+import { useCart } from '@/features/guest/Cart';
+import { useRouter } from 'expo-router';
 import { useGuest } from '@/features/guest/GuestContext';
 
 const ALLERGEN: Record<string, I18nText> = {
@@ -17,8 +20,10 @@ const TAG: Record<string, I18nText> = { vegan: { en: 'Vegan', ar: 'نباتي ص
 /** S16 menu home + S17 item detail (read-only). Ordering (S18/S19) arrives in milestone M5. */
 export default function MenuScreen() {
   const g = useGuest();
-  const { t, locale } = useI18n();
+  const { t, locale, money } = useI18n();
   const { c } = useTheme();
+  const cart = useCart();
+  const router = useRouter();
   const [menu, setMenu] = useState<Menu | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -68,43 +73,16 @@ export default function MenuScreen() {
     return <GuestShell title={t('menu.title')}><StateView icon={<BookOpen color={c.accent} size={24} />} title={t('menu.empty.title')} body={t('menu.empty.body')} /></GuestShell>;
   }
 
-  if (open) {
-    return (
-      <GuestShell showLang={false}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Text variant="h1" style={{ flex: 1 }}>{tx(open.name)}</Text>
-          <Pressable role="button" aria-label={t('common.close')} onPress={() => setOpen(null)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-            <X color={c.text} size={24} />
-          </Pressable>
-        </Row>
-        <AmountText minor={open.priceMinor} variant="h2" />
-        {!open.available ? <Pill tone="neutral" label={t('menu.soldOut')} /> : null}
-        <Text variant="body" tone="text-muted">{tx(open.description)}</Text>
-        {open.allergens.length ? (
-          <Row gap={2} style={{ flexWrap: 'wrap' }}>{open.allergens.map((a) => <Pill key={a} tone="warning" label={tx(ALLERGEN[a] ?? { en: a })} />)}</Row>
-        ) : null}
-        <Banner tone="info" body={t('menu.allergensNote')} />
-        {open.groups.map((gr) => (
-          <Card key={gr.id}>
-            <Stack gap={2}>
-              <Text variant="h3">{tx(gr.name)}</Text>
-              <Text variant="caption" tone="text-muted">{gr.min > 0 ? t('menu.required', { n: gr.max }) : t('menu.upTo', { n: gr.max })}</Text>
-              {gr.modifiers.map((m) => (
-                <Row key={m.id} style={{ justifyContent: 'space-between', opacity: m.available ? 1 : 0.5 }}>
-                  <Text variant="body">{tx(m.name)}</Text>
-                  {!m.available ? <Pill tone="neutral" label={t('menu.soldOut')} /> : m.priceDeltaMinor ? <AmountText minor={m.priceDeltaMinor} variant="label" tone="text-muted" /> : null}
-                </Row>
-              ))}
-            </Stack>
-          </Card>
-        ))}
-        <Button variant="secondary" label={t('common.back')} onPress={() => setOpen(null)} />
-      </GuestShell>
-    );
-  }
+  if (open) return <ItemPicker item={open} onClose={() => setOpen(null)} />;
 
   return (
-    <GuestShell title={t('menu.title')} subtitle={g.ctx ? tx(g.ctx.venue.name) : undefined}>
+    <GuestShell
+      title={t('menu.title')}
+      subtitle={g.ctx ? tx(g.ctx.venue.name) : undefined}
+      footer={cart.count ? (
+        <Button size="lg" full testID="view-order" label={`${t('menu.viewOrder', { count: cart.count })} · ${money(cart.totalMinor)}`} onPress={() => router.push(`/t/${g.token}/cart`)} />
+      ) : undefined}
+    >
       <TextField label={t('menu.search')} value={q} onChangeText={setQ} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[2] }}>
         {[{ id: '', name: { en: 'All', ar: 'الكل' } }, ...menu.categories].map((cat) => {
