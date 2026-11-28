@@ -114,3 +114,24 @@ Core: `priceLine()` validates modifiers (required/max/availability/qty) and pric
 Verified in browser: shakshuka + gluten-free + feta = AED 53.00 (sold-out avocado disabled) → cart → pay now preselected the order line at AED 58.30 (53 + 10% service) → dashboard showed the new order → manager accepted → guest status showed "Accepted". Fixed: the cart called the items subtotal "Bill total"; it now says "Items" and explains the service charge.
 
 Not done: upsell suggestions, counter pickup flow, real POS order push, kitchen display screen.
+
+## 2026-11-28: session 5 (M9 rewards membership)
+
+`apps/diner` (Expo SDK 58, iOS/Android/web, `com.example.tablepay.rewards`, camera permission strings). Data: `rewards` API in the fake. Member discount is recomputed on the server inside `reserve` from the signed-in diner (the client only asks), venue-funded (bill counts the full share), shown on checkout and receipt; points are earned once per captured payment. Tests: 40 passing (+3 rewards).
+
+| ID | screen | status | notes |
+| --- | --- | --- | --- |
+| S80 | Onboarding | partial | name, phone (OTP shape only), 4 consent purposes (required one + 3 optional, off by default), demo sign-in |
+| S81 | Free trial | done (fake PSP) | one trial per phone hash, hosted-checkout stand-in, single-use session |
+| S82 | Discover | partial | list + search; no map |
+| S83/S84 | Venue + vouchers | done | members-only gating, claim once |
+| S85 | Scan & pay | partial | CameraView + permission states (ask / settings) + manual code; opens the guest page; native scanning untested |
+| S86 | Wallet | done | points, savings, history |
+| S87 | Profile / subscription | done | free month / active / cancelled-until-date, cancel with confirm, resume, language |
+| S88 | Privacy | done | consent switches (append-only history), JSON export, delete with typed confirmation (scrubs PII, cancels, unlinks payments) |
+| S08 | Guest checkout member box | done | demo member sign-in on the guest page; discount line; receipt line added |
+| S61/S62/S70 | Club, campaigns, rewards insights (dashboard) | not started | |
+
+Verified in browser: guest web: demo member sign-in at checkout → 20% off AED 399.30 = −79.86 → paid AED 319.44; capture recorded discount 7986 and +399 points. Diner app: sign-up with only the required consent → free month via fake checkout → member Discover → voucher saved → cancel (benefits until 28 Dec) → consent toggle appended → delete account (PII scrubbed, signed out) → Arabic wallet. Fixed: receipt was missing the member-discount line; consent "latest" picked the wrong row on equal timestamps (now append order).
+
+Open: the diner app's web preview has its own demo data (separate origin); points redemption; map view; real subscriptions/renewal reminders; dashboard rewards insights.

@@ -63,6 +63,8 @@ export interface ReserveInput {
   tipMinor: Minor;
   items?: (ItemClaim & { amountMinor: Minor })[];
   idempotencyKey: string;
+  /** server recomputes the member discount from the signed-in diner; never trusted from the client */
+  applyMemberDiscount?: boolean;
 }
 
 export interface MenuModifier {
@@ -401,4 +403,109 @@ export interface OrdersApi {
   getOrder(orderId: string): Promise<GuestOrder>;
   listOrders(f: { scope: 'active' | 'all' }): Promise<OrderRow[]>;
   setOrderStatus(orderId: string, status: OrderStatus): Promise<void>;
+}
+
+// ---------------------------------------------------------------- rewards (M9)
+export type ConsentPurpose = 'service' | 'marketing' | 'analytics' | 'partner_sharing';
+
+export interface DinerSubscription {
+  status: 'trialing' | 'active' | 'past_due' | 'cancelled' | 'expired';
+  plan: string;
+  priceMinor: Minor;
+  trialEnd: string | null;
+  periodEnd: string;
+  cancelAtPeriodEnd: boolean;
+}
+
+export interface DinerProfile {
+  id: string;
+  name: string;
+  phone: string;
+  subscription: DinerSubscription | null;
+  isMember: boolean;
+  points: number;
+  savedMinor: Minor;
+  trialUsed: boolean;
+}
+
+export interface ConsentState {
+  purpose: ConsentPurpose;
+  granted: boolean;
+  at: string | null;
+  policyVersion: string;
+}
+
+export interface RewardOffer {
+  id: string;
+  venueId: string;
+  type: 'pct_off_bill' | 'voucher';
+  title: I18nText;
+  terms: I18nText;
+  pctBp: number | null;
+  maxDiscountMinor: Minor | null;
+  memberOnly: boolean;
+  validTo: string | null;
+}
+
+export interface RewardVenue {
+  id: string;
+  name: I18nText;
+  area: I18nText;
+  cuisine: I18nText;
+  bestOffer: I18nText | null;
+  offers: RewardOffer[];
+  /** demo only: a QR token on the guest web app for this venue */
+  demoTableToken: string | null;
+}
+
+export interface VoucherRow {
+  id: string;
+  offer: RewardOffer;
+  venueName: I18nText;
+  claimedAt: string;
+  status: 'active' | 'redeemed' | 'expired';
+}
+
+export interface WalletRow {
+  id: string;
+  at: string;
+  venueName: I18nText;
+  kind: 'payment' | 'points_earned' | 'trial' | 'charge';
+  amountMinor: Minor;
+  discountMinor: Minor;
+  points: number;
+}
+
+export interface MemberDiscount {
+  eligible: boolean;
+  reason: 'ok' | 'signed_out' | 'not_member' | 'no_offer';
+  discountMinor: Minor;
+  offerTitle: I18nText | null;
+}
+
+export interface DinerApi {
+  readonly planPriceMinor: Minor;
+  readonly trialDays: number;
+  readonly policyVersion: string;
+  demoDiners(): { id: string; name: string; member: boolean }[];
+  session(): DinerProfile | null;
+  subscribe(onChange: () => void): Unsubscribe;
+  signUp(i: { name: string; phone: string; consents: Record<ConsentPurpose, boolean> }): Promise<DinerProfile>;
+  signIn(dinerId: string): Promise<DinerProfile>;
+  signOut(): Promise<void>;
+  me(): Promise<DinerProfile>;
+  startTrial(returnPath: string): Promise<{ redirectUrl: string }>;
+  completeCheckout(sessionId: string, approved: boolean): Promise<DinerProfile>;
+  cancelSubscription(): Promise<DinerProfile>;
+  resumeSubscription(): Promise<DinerProfile>;
+  discover(f: { q?: string }): Promise<RewardVenue[]>;
+  venue(id: string): Promise<RewardVenue>;
+  claimVoucher(offerId: string): Promise<VoucherRow>;
+  vouchers(): Promise<VoucherRow[]>;
+  wallet(): Promise<WalletRow[]>;
+  consents(): Promise<ConsentState[]>;
+  setConsent(purpose: Exclude<ConsentPurpose, 'service'>, granted: boolean): Promise<void>;
+  exportData(): Promise<string>;
+  deleteAccount(): Promise<void>;
+  memberDiscount(venueId: string, shareMinor: Minor): Promise<MemberDiscount>;
 }

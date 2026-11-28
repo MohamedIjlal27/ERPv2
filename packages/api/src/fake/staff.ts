@@ -24,7 +24,7 @@ function floorRow(db: FakeDb, tableId: string, myId: string): FloorTable {
 }
 
 const pub = (a: AttemptRow): Attempt => {
-  const { idempotencyKey: _k, billVersion: _v, claims: _c, receiptEmail: _e, rating: _r, comment: _cm, tableId: _t, staffId: _s, refundedMinor: _rf, channel: _ch, ...rest } = a;
+  const { idempotencyKey: _k, billVersion: _v, claims: _c, receiptEmail: _e, rating: _r, comment: _cm, tableId: _t, staffId: _s, refundedMinor: _rf, channel: _ch, dinerId: _d, ...rest } = a;
   return rest;
 };
 

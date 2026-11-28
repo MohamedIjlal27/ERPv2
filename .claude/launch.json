@@ -18,6 +18,15 @@
         "cd apps/staff && EXPO_NO_TELEMETRY=1 npx expo start --web --port 8082"
       ],
       "port": 8082
+    },
+    {
+      "name": "diner",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd apps/diner && EXPO_NO_TELEMETRY=1 npx expo start --web --port 8083"
+      ],
+      "port": 8083
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { PayError, type Bill } from '@app/core';
 import type { Attempt, DataApi, GuestContext, PaymentLinkPublic } from '../types';
 import { notify_, read, release, reserve, subscribe, tx, type AttemptRow } from './store';
+import { computeMemberDiscount, currentDinerId } from './rewards';
 
 export { fakePos, fakePsp, resetDb } from './store';
 
@@ -23,7 +24,7 @@ function requireOnline() {
 }
 
 const publicAttempt = (a: AttemptRow): Attempt => {
-  const { idempotencyKey: _k, billVersion: _v, claims: _c, receiptEmail: _e, rating: _r, ...rest } = a;
+  const { idempotencyKey: _k, billVersion: _v, claims: _c, receiptEmail: _e, rating: _r, comment: _cm, tableId: _t, staffId: _s, refundedMinor: _rf, channel: _ch, dinerId: _d, ...rest } = a;
   return rest;
 };
 
@@ -62,7 +63,12 @@ export const fakeApi: DataApi = {
   async reserve(input) {
     await latency();
     requireOnline();
-    const a = await tx((db) => reserve(db, { ...input, items: input.items ?? [] }));
+    const a = await tx((db) => {
+      const bill = db.bills[input.billId];
+      // member discount is recomputed here from the signed-in diner; the client only asks for it
+      const disc = input.applyMemberDiscount && bill ? computeMemberDiscount(db, bill.venueId, input.shareMinor) : null;
+      return reserve(db, { ...input, items: input.items ?? [], discountMinor: disc?.eligible ? disc.discountMinor : 0, dinerId: disc?.eligible ? currentDinerId() : null });
+    });
     return publicAttempt(a);
   },
 

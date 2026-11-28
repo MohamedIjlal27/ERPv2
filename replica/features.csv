@@ -88,18 +88,18 @@ Send receipt from dashboard,dashboard,should,yes,no,P5
 Reports export (sales/VAT/tips/refunds),dashboard,must,inferred,yes,S67 | build: S67 CSV with BOM for Arabic Excel
 Audit log,dashboard,must,no,yes,"clone requirement | build: S68 + audit entries on refunds, roles, menu, links, tables, settings"
 Rewards partner insights,dashboard,could,yes,no,S70; P7
-Diner phone OTP signup,rewards,must,yes,no,S80; P10
-PDPL consent capture + versioning,rewards,must,inferred,no,S80 S88
-Free trial then monthly subscription,rewards,must,yes,no,S81; P7; hosted PSP subscription
-Discover venues with offers (list/map),rewards,must,yes,no,S82; P7 P10
-Venue offer detail + claim voucher,rewards,must,yes,no,S83 S84; P7
-Discount auto-applied at checkout,rewards,must,yes,no,F24; P7
+Diner phone OTP signup,rewards,must,yes,partial,S80; P10 | build: S80 name + phone; OTP shape only (demo skips); real OTP in backend
+PDPL consent capture + versioning,rewards,must,inferred,yes,"S80 S88 | build: per purpose, optional off by default, required service, append-only history with policy version + source"
+Free trial then monthly subscription,rewards,must,yes,partial,S81; P7; hosted PSP subscription | build: one trial per phone hash; fake hosted checkout; renewals simulated lazily; real PSP subscriptions + webhooks in backend
+Discover venues with offers (list/map),rewards,must,yes,partial,S82; P7 P10 | build: list + search; no map
+Venue offer detail + claim voucher,rewards,must,yes,yes,S83 S84; P7 | build: S83/S84
+Discount auto-applied at checkout,rewards,must,yes,yes,"F24; P7 | build: guest S08 member box; server recomputes discount (venue-funded), receipt shows it"
 Bank offers stacking,rewards,could,yes,no,needs bank deals; modelled only
-Scan QR from app,rewards,must,yes,no,S85; P10
-Wallet / transaction history,rewards,must,yes,no,S86; P10
-Points ledger,rewards,should,inferred,no,brief requirement; ref shows wallet balance
-Cancel subscription in app,rewards,must,yes,no,F25; P7
-Data export / delete,rewards,must,yes,no,S88 S23; P1 P10
+Scan QR from app,rewards,must,yes,partial,S85; P10 | build: expo-camera with permission states + manual code; native scan untested
+Wallet / transaction history,rewards,must,yes,yes,"S86; P10 | build: S86 points, savings, history"
+Points ledger,rewards,should,inferred,partial,"brief requirement; ref shows wallet balance | build: earn on capture, idempotent; no redemption yet"
+Cancel subscription in app,rewards,must,yes,yes,F25; P7 | build: keeps benefits to period end; resume
+Data export / delete,rewards,must,yes,yes,"S88 S23; P1 P10 | build: S88 JSON export; delete scrubs PII, cancels, unlinks payments"
 POS adapter interface,pos,must,yes,partial,PosAdapter | build: FakePOS only; interface formalised in backend
 FakePOS (create/edit/void/close bills),pos,must,no,yes,drives race tests | build: /dev/fake-pos
 Integrations directory page,marketing,should,yes,no,S92; P6

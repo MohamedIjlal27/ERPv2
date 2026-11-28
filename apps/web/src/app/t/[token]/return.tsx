@@ -126,6 +126,7 @@ function Receipt({ attempt: a, venueName, legalName, trn, vatRateBp }: { attempt
         {/* share is VAT-inclusive; VAT shown is the share's VAT content */}
         {row(t('bill.vatIncluded', { rate: vatRateBp / 100 }), vatIncluded(a.shareMinor, vatRateBp))}
         {a.tipMinor ? row(t('checkout.tip'), a.tipMinor) : null}
+        {a.discountMinor ? row(t('checkout.memberDiscount'), -a.discountMinor) : null}
         <Divider />
         {row(t('checkout.total'), a.amountMinor, true)}
         <Text variant="caption" tone="text-muted">{t('result.method', { method: `${METHOD_LABEL[a.method ?? 'card'] ?? ''}${a.cardLast4 ? ` ••${a.cardLast4}` : ''}` })}</Text>

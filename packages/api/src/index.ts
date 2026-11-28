@@ -27,3 +27,8 @@ import { fakeOrders } from './fake/orders';
 import type { OrdersApi } from './types';
 /** Order-and-Pay data layer (fake now). */
 export const orders: OrdersApi = fakeOrders;
+
+import { fakeRewards } from './fake/rewards';
+import type { DinerApi } from './types';
+/** Rewards membership data layer (fake now). */
+export const rewards: DinerApi = fakeRewards;
