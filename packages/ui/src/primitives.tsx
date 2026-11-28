@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -298,12 +298,11 @@ export interface FieldProps {
   multiline?: boolean;
 }
 
-let fieldSeq = 0;
 export function TextField({ label, value, onChangeText, error, hint, inputMode = 'text', autoComplete = 'off', ltr, big, testID, multiline }: FieldProps) {
   const { c } = useTheme();
   const type = useType();
   const [focused, setFocused] = useState(false);
-  const [id] = useState(() => `f${++fieldSeq}`);
+  const id = `f${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   return (
     <Stack gap={1}>
       <Text variant="label" nativeID={`${id}-l`}>{label}</Text>

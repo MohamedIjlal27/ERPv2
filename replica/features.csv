@@ -1,38 +1,38 @@
 feature,area,priority,original,clone,notes
-QR table landing resolves venue + table,pay-at-table,must,yes,no,S01; P2
+QR table landing resolves venue + table,pay-at-table,must,yes,yes,"S01; P2 | build: S01; /t/{token}, invalid + paused states"
 NFC table tag opens same route,pay-at-table,should,yes,no,P12; generic NTAG with URL
-Live bill from POS with line items,pay-at-table,must,yes,no,S02; FakePOS in clone
-5% VAT line + TRN on bill and receipt,pay-at-table,must,inferred,no,UAE requirement; S02 S10
-Service charge line,pay-at-table,must,inferred,no,configurable per venue
-Pay full bill,pay-at-table,must,yes,no,F01
-Split equally (people + shares),pay-at-table,must,yes,no,F02; P2
-Split by item incl. shared items,pay-at-table,must,yes,no,F03; P2
-Split by custom amount,pay-at-table,must,yes,no,F04; P2
-Remaining amount and paid-by-others shown live,pay-at-table,must,inferred,no,Realtime
-Tip presets + custom + no tip,pay-at-table,must,yes,no,S07; P2 P5
-Tip attributed to table's staff member,pay-at-table,must,inferred,no,P11 tips tracking
-Apple Pay / Google Pay,pay-at-table,must,yes,no,via PSP hosted/wallet; FakeProvider first
-Card via hosted PSP checkout only,pay-at-table,must,yes,no,no card fields in our code (PCI SAQ A)
-E-receipt (view / send / PDF),pay-at-table,must,yes,no,S10; P2 P5
-Review prompt with rating routing,pay-at-table,should,yes,no,F09; high->external low->private+alert
+Live bill from POS with line items,pay-at-table,must,yes,yes,S02; FakePOS in clone | build: S02 on FakePOS; real POS = adapter later
+5% VAT line + TRN on bill and receipt,pay-at-table,must,inferred,yes,UAE requirement; S02 S10 | build: inclusive VAT shown on bill + receipt with TRN
+Service charge line,pay-at-table,must,inferred,yes,"configurable per venue | build: venue charge rules, pro-rata in item split"
+Pay full bill,pay-at-table,must,yes,yes,F01
+Split equally (people + shares),pay-at-table,must,yes,yes,F02; P2 | build: last payer absorbs leftover fils (unit-tested)
+Split by item incl. shared items,pay-at-table,must,yes,yes,F03; P2 | build: whole/half/third/quarter portions; double-claim blocked
+Split by custom amount,pay-at-table,must,yes,yes,F04; P2 | build: Arabic-Indic digits accepted
+Remaining amount and paid-by-others shown live,pay-at-table,must,inferred,yes,Realtime | build: BroadcastChannel in fake; Realtime later
+Tip presets + custom + no tip,pay-at-table,must,yes,yes,S07; P2 P5
+Tip attributed to table's staff member,pay-at-table,must,inferred,partial,P11 tips tracking | build: shown + stored on attempt; per-staff reports need dashboard
+Apple Pay / Google Pay,pay-at-table,must,yes,partial,via PSP hosted/wallet; FakeProvider first | build: buttons go through FakePSP; real wallet sheet needs PSP SDK + accounts
+Card via hosted PSP checkout only,pay-at-table,must,yes,partial,no card fields in our code (PCI SAQ A) | build: fake hosted page; no card fields anywhere; real PSP adapter not written
+E-receipt (view / send / PDF),pay-at-table,must,yes,partial,S10; P2 P5 | build: view + send (stub); no PDF yet
+Review prompt with rating routing,pay-at-table,should,yes,yes,"F09; high->external low->private+alert | build: >=4 external link, else private comment; staff alert needs staff app"
 Post-payment promo card,pay-at-table,could,yes,no,S12; P2
-Two guests paying one table concurrently,pay-at-table,must,inferred,no,F05; per-payer reservations
-Bill changed mid-payment handling,pay-at-table,must,inferred,no,F06; bill.version
-Partial payment leaves table open,pay-at-table,must,inferred,no,F07
-Failed payment retry,pay-at-table,must,inferred,no,F08
-Offline / slow network guest shell,pay-at-table,must,inferred,no,F28; pay disabled offline
-Table settled state,pay-at-table,must,inferred,no,S15
-Arabic + English with RTL on guest page,pay-at-table,must,yes,no,P10 lists EN+AR
-Live demo venue,marketing,should,yes,no,S96; P3 P4 link a live demo
-Browse menu by category,digital-menu,must,yes,no,S16; P4
-Item detail with modifiers,digital-menu,must,yes,no,S17; P3
-Allergen flags,digital-menu,must,yes,no,P3
-Item availability toggle (86),digital-menu,must,yes,no,P4 one-click hide
+Two guests paying one table concurrently,pay-at-table,must,inferred,yes,F05; per-payer reservations | build: cross-tab lock in fake; SQL 10-way race test
+Bill changed mid-payment handling,pay-at-table,must,inferred,yes,F06; bill.version | build: S14 verified live with FakePOS in another tab
+Partial payment leaves table open,pay-at-table,must,inferred,yes,F07
+Failed payment retry,pay-at-table,must,inferred,yes,F08 | build: S13; new idempotency key per attempt
+Offline / slow network guest shell,pay-at-table,must,inferred,partial,F28; pay disabled offline | build: static HTML shell + offline banner + pay disabled; no service-worker cache yet
+Table settled state,pay-at-table,must,inferred,yes,S15 | build: S15
+Arabic + English with RTL on guest page,pay-at-table,must,yes,yes,P10 lists EN+AR | build: AR copy is a draft for native review
+Live demo venue,marketing,should,yes,partial,S96; P3 P4 link a live demo | build: home page links demo tables; no marketing page yet
+Browse menu by category,digital-menu,must,yes,yes,S16; P4 | build: S16 read-only
+Item detail with modifiers,digital-menu,must,yes,partial,"S17; P3 | build: S17 read-only, no selection (ordering is M5)"
+Allergen flags,digital-menu,must,yes,yes,P3
+Item availability toggle (86),digital-menu,must,yes,partial,P4 one-click hide | build: sold-out shown to guests; toggle lives in dashboard (M4)
 Item + category availability schedules,digital-menu,should,yes,no,P4
 Real-time menu updates,digital-menu,must,yes,no,F19; Realtime
 Menu branding/theme per venue,digital-menu,should,yes,no,P4
-Menu translations EN/AR,digital-menu,must,inferred,no,
-Menu search + dietary filter,digital-menu,could,no,no,clone addition
+Menu translations EN/AR,digital-menu,must,inferred,yes,
+Menu search + dietary filter,digital-menu,could,no,partial,clone addition | build: search yes; dietary filter no
 Cart with modifiers and notes,order-and-pay,must,yes,no,S18; P3
 Upsell suggestions,order-and-pay,should,yes,no,P3 P4
 Order pay now,order-and-pay,must,yes,no,F10
@@ -42,11 +42,11 @@ Order alerts to staff + accept/reject,order-and-pay,must,yes,no,S43; P3
 Push order to POS (adapter),order-and-pay,must,yes,no,FakePOS
 Standalone mode without POS,order-and-pay,must,yes,no,P3 P5
 Counter / poolside ordering,order-and-pay,should,yes,no,P3; Area entity
-Create payment link (fixed or open amount),payment-links,must,yes,no,S63; P12
+Create payment link (fixed or open amount),payment-links,must,yes,partial,S63; P12 | build: guest pay page S21/S22 done; create screen is dashboard
 Share via WhatsApp / SMS / email / copy,payment-links,must,yes,no,P12; share sheet / deep links only
-Link expiry + expired page,payment-links,must,inferred,no,S21; scheduled job
-Link statuses (active/paid/expired/cancelled),payment-links,must,inferred,no,
-Deposits / partial link payments,payment-links,could,no,no,clone addition for reservations
+Link expiry + expired page,payment-links,must,inferred,partial,S21; scheduled job | build: guest expired page yes; expiry job is backend
+Link statuses (active/paid/expired/cancelled),payment-links,must,inferred,yes,build: guest side
+Deposits / partial link payments,payment-links,could,no,partial,clone addition for reservations | build: open-amount link with minimum
 Terminal: retrieve bill by table,softpos,must,yes,no,S36; P5 P12
 Terminal: split on device,softpos,must,yes,no,S37; P5
 Terminal: preset tips on device,softpos,must,yes,no,S38; P5
@@ -100,13 +100,13 @@ Wallet / transaction history,rewards,must,yes,no,S86; P10
 Points ledger,rewards,should,inferred,no,brief requirement; ref shows wallet balance
 Cancel subscription in app,rewards,must,yes,no,F25; P7
 Data export / delete,rewards,must,yes,no,S88 S23; P1 P10
-POS adapter interface,pos,must,yes,no,PosAdapter
-FakePOS (create/edit/void/close bills),pos,must,no,no,drives race tests
+POS adapter interface,pos,must,yes,partial,PosAdapter | build: FakePOS only; interface formalised in backend
+FakePOS (create/edit/void/close bills),pos,must,no,yes,drives race tests | build: /dev/fake-pos
 Integrations directory page,marketing,should,yes,no,S92; P6
 Real POS integrations (Micros/Foodics/Revel/etc),pos,skip,yes,no,partner programmes + certification
-PSP adapter interface + FakeProvider,payments,must,no,no,PaymentProvider
-Idempotent payments,payments,must,inferred,no,idempotency_key per attempt
-Webhook event ledger with dedupe,payments,must,inferred,no,PspEvent unique event_id
+PSP adapter interface + FakeProvider,payments,must,no,partial,PaymentProvider | build: fake behind DataApi; standalone PaymentProvider package pending backend
+Idempotent payments,payments,must,inferred,yes,idempotency_key per attempt | build: fake + SQL
+Webhook event ledger with dedupe,payments,must,inferred,yes,PspEvent unique event_id | build: fake + SQL; duplicate webhook verified in browser
 PSP onboarding / KYC / payouts,payments,skip,yes,no,needs licensed PSP + user accounts
 CBUAE licensing,payments,skip,n/a,no,legal; operate on licensed PSP rails
 Marketing home,marketing,must,yes,no,S90; original copy

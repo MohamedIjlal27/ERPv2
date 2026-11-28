@@ -23,6 +23,10 @@ export default function Home() {
             {link('/t/demo-7', 'Table 7: bill opened, no items yet')}
             {link('/t/demo-5', 'Table 5: no open bill')}
             {link('/t/not-a-real-code', 'Bad QR code')}
+            {link('/t/demo-12/menu', 'Digital menu')}
+            {link('/l/cater-0412', 'Payment link: catering, fixed amount')}
+            {link('/l/deposit-terrace', 'Payment link: deposit, you choose')}
+            {link('/l/event-old', 'Payment link: expired')}
           </Stack>
         </Card>
         <Card>

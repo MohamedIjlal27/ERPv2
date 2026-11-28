@@ -1,6 +1,6 @@
 import { Link } from 'expo-router';
 import { Pressable, View } from 'react-native';
-import { BookOpen, ChevronRight, QrCode, Receipt, UtensilsCrossed } from 'lucide-react-native';
+import { BookOpen, ChevronRight, QrCode, Receipt } from 'lucide-react-native';
 import { useI18n } from '@app/i18n';
 import { Button, Card, Skeleton, StateView, Stack, Text, radius, space, useTheme } from '@app/ui';
 import { GuestShell } from '@/components/GuestShell';
@@ -65,7 +65,7 @@ export default function TableLanding() {
         <Stack gap={3}>
           {action(`/t/${g.token}/bill`, <Receipt color={c.accent} size={22} />, t('landing.viewBill'), true)}
           {action(`/t/${g.token}/menu`, <BookOpen color={c.accent} size={22} />, t('landing.viewMenu'))}
-          {action(`/t/${g.token}/menu?order=1`, <UtensilsCrossed color={c.accent} size={22} />, t('landing.order'))}
+          {/* Order-and-Pay (S18/S19) ships in milestone M5; no entry point until then. */}
         </Stack>
       )}
       <Text variant="caption" tone="text-muted" align="center">{t('common.callStaff')}</Text>

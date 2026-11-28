@@ -30,7 +30,7 @@
   "scripts": {
     "start": "expo start",
     "web": "expo start --web",
-    "export": "expo export --platform web",
+    "export": "EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH=1 EXPO_UNSTABLE_TREE_SHAKING=1 expo export --platform web",
     "typecheck": "tsc --noEmit"
   },
   "private": true
