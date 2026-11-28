@@ -285,3 +285,77 @@ export interface DashboardApi {
   audit(): Promise<AuditRow[]>;
   exportCsv(kind: 'payments' | 'tips' | 'recon', range: Range): Promise<string>;
 }
+
+// ---------------------------------------------------------------- staff app
+export interface FloorTable {
+  id: string;
+  label: string;
+  area: string;
+  status: 'free' | 'open' | 'part_paid' | 'attention';
+  totalMinor: Minor;
+  paidMinor: Minor;
+  remainingMinor: Minor;
+  minutesOpen: number | null;
+  serverName: string | null;
+  mine: boolean;
+}
+
+export interface StaffNotification {
+  id: string;
+  at: string;
+  type: 'payment' | 'review_low' | 'link_paid' | 'refund';
+  title: string;
+  body: string;
+  read: boolean;
+}
+
+export interface Announcement {
+  id: string;
+  at: string;
+  by: string;
+  title: string;
+  body: string;
+}
+
+export interface Mission {
+  id: string;
+  title: I18nText;
+  current: number;
+  target: number;
+  unit: 'count' | 'minor';
+  endsAt: string;
+}
+
+export interface TerminalStartInput {
+  tableId: string | null; // null = standalone amount
+  billVersion: number | null;
+  mode: SplitMode | 'standalone';
+  shareMinor: Minor;
+  tipMinor: Minor;
+  items?: (ItemClaim & { amountMinor: Minor })[];
+  idempotencyKey: string;
+}
+
+export interface StaffApi {
+  floor(): Promise<FloorTable[]>;
+  tableBill(tableId: string): Promise<{ table: FloorTable; bill: Bill | null }>;
+  terminalStart(i: TerminalStartInput): Promise<Attempt>;
+  /** Fake only: the device reports the adapter outcome; a real backend waits for the PSP webhook instead. */
+  terminalResult(attemptId: string, result: 'approved' | 'declined' | 'cancelled' | 'timeout'): Promise<Attempt>;
+  notifications(): Promise<StaffNotification[]>;
+  markAllRead(): Promise<void>;
+  announcements(): Promise<Announcement[]>;
+  missions(): Promise<Mission[]>;
+  tipPresets(): Promise<number[]>;
+  /** Dev only: pretend a guest at this table just paid by QR. */
+  simulateGuestPayment(tableId: string): Promise<void>;
+}
+
+/** On-device contactless acceptance. Real implementations wrap a certified PSP SDK. */
+export interface TerminalAdapter {
+  readonly id: string;
+  readonly certified: boolean;
+  isSupported(): Promise<{ nfc: boolean; reason?: 'no_nfc' | 'nfc_off' | 'not_certified' | 'web' }>;
+  collect(i: { attemptId: string; amountMinor: Minor; currency: 'AED' }, opts?: { simulate?: 'approved' | 'declined' | 'timeout' }): Promise<{ result: 'approved' | 'declined' | 'cancelled' | 'timeout'; ref?: string }>;
+  cancel(): void;
+}

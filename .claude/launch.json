@@ -4,8 +4,20 @@
     {
       "name": "web",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "cd apps/web && EXPO_NO_TELEMETRY=1 npx expo start --web --port 8081"],
+      "runtimeArgs": [
+        "-c",
+        "cd apps/web && EXPO_NO_TELEMETRY=1 npx expo start --web --port 8081"
+      ],
       "port": 8081
+    },
+    {
+      "name": "staff",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd apps/staff && EXPO_NO_TELEMETRY=1 npx expo start --web --port 8082"
+      ],
+      "port": 8082
     }
   ]
 }

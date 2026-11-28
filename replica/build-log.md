@@ -72,3 +72,28 @@ New open issues:
 8. Metro hit `EMFILE: too many open files` during heavy file writes (no watchman); installing watchman (`brew install watchman`) usually fixes it. Not changed on your machine.
 9. Dashboard copy is inline bilingual (`L({en, ar})`); move to the message catalog before translation review.
 10. Seeded history only exists in the fake; real data needs replica-backend.
+
+## 2026-11-28: session 3 (M7 staff app + M8 SoftPOS UI on a fake adapter)
+
+`apps/staff`: Expo SDK 58, expo-router stack + bottom tabs, iOS/Android config (`com.example.tablepay.staff`, placeholder until replica-brand), web target for previewing on port 8082. Data: `staff` API + `createTerminal()` in `packages/api`; notifications are generated on capture and on low ratings. Tests: 31 passing (+2 terminal flow).
+
+| ID | screen | status | notes / what's missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| S30 | Sign-in | partial | phone + "send code" shape, demo staff picker; real OTP in backend | |
+| S31 | Venue switcher | not started | single demo venue | |
+| S32 | Live floor | done | my tables / open / all, status pill + colour + border, remaining, minutes open, live updates, pull to refresh | |
+| S33 | Table detail | done | lines, total/paid/held/left, needs-attention explainer, take payment | |
+| S34/S35 | Alerts + announcements | done | unread badge on tab, mark all read, type icons, relative time | |
+| S36-S40 | Terminal flow | done (fake) | table bill or typed amount → all / evenly / amount → guest tip → tap animation (cancel) → paid / declined / timeout / cancelled; holds use the same reserve rules as QR; demo-outcome picker; "Demo terminal" warning always shown | Real tap-to-pay: see replica/softpos-integration.md |
+| S41/S42 | My tips + missions | done | | |
+| S43 | Order alerts | not started | waits for Order-and-Pay (M5) | |
+| S44 | More / manager home | done | role-gated today KPIs, quick sold-out switches, language, demo "guest pays" tool, sign out | |
+
+Verified in the browser at 390 px (web target): sign-in redirect, Ravi's floor, table 12 detail, terminal charge with a 10% tip (AED 399.30 + 39.93 = 439.23) → Paid + receipt no., table auto-closed to Free, alert + unread badge, tips + missions, Arabic RTL floor and tab bar.
+
+**Not verified on a real phone or simulator.** No dev build was made (needs your Apple/Google/EAS accounts for device builds; the simulator path needs Expo Go or a local Xcode build). Native-only behaviour (haptics, `I18nManager` RTL restart, push) is untested.
+
+New open issues:
+11. The staff app's web preview has its own demo data (different origin from the guest web app), so a guest payment on :8081 doesn't show on :8082. Supabase fixes this; until then use the "Guest pays at table" demo tool.
+12. Dev-only warning `ROUTE_NAMES_CHANGED was not handled` on the tabs navigator (web). Harmless; investigate with a native run.
+13. OS push notifications (Expo Notifications + EAS credentials) not wired; the in-app feed works.

@@ -45,7 +45,7 @@ function toRow(db: FakeDb, a: AttemptRow): PaymentRow {
   const status: PaymentRow['status'] =
     a.status === 'captured' && a.refundedMinor >= a.amountMinor ? 'refunded' : a.status === 'captured' && a.refundedMinor > 0 ? 'part_refunded' : a.status;
   return {
-    id: a.id, at: a.capturedAt ?? a.createdAt, tableLabel: table?.label ?? null, linkCode: a.linkId, channel: a.linkId ? 'link' : 'qr',
+    id: a.id, at: a.capturedAt ?? a.createdAt, tableLabel: table?.label ?? null, linkCode: a.linkId, channel: a.channel ?? (a.linkId ? 'link' : 'qr'),
     method: a.method, status, splitMode: a.splitMode, shareMinor: a.shareMinor, tipMinor: a.tipMinor, amountMinor: a.amountMinor,
     refundedMinor: a.refundedMinor, staffName: staff?.name ?? null, receiptNo: a.receiptNo, cardLast4: a.cardLast4, rating: a.rating,
   };

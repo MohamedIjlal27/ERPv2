@@ -29,6 +29,25 @@ export interface AttemptRow extends Attempt {
   tableId: string | null;
   staffId: string | null;
   refundedMinor: number;
+  channel?: 'qr' | 'terminal' | 'link';
+}
+
+export interface NotificationDb {
+  id: string;
+  at: string;
+  type: 'payment' | 'review_low' | 'link_paid' | 'refund';
+  staffId: string | null; // null = everyone with access
+  title: string;
+  body: string;
+  readBy: string[];
+}
+
+export interface AnnouncementDb {
+  id: string;
+  at: string;
+  by: string;
+  title: string;
+  body: string;
 }
 
 export interface RefundRowDb {
@@ -71,6 +90,8 @@ export interface FakeDb {
   menu: Menu;
   refunds: Record<string, RefundRowDb>;
   audit: AuditRowDb[];
+  notifications: NotificationDb[];
+  announcements: AnnouncementDb[];
   bills: Record<string, Bill>;
   openBillByTable: Record<string, string>;
   attempts: Record<string, AttemptRow>;
@@ -81,7 +102,7 @@ export interface FakeDb {
   seq: number;
 }
 
-const KEY = 'fakedb:v4';
+const KEY = 'fakedb:v5';
 const CHANNEL = 'fakedb';
 const now = () => new Date().toISOString();
 
@@ -101,7 +122,11 @@ export function seedDb(): FakeDb {
   const db: FakeDb = {
     v: 3, venue: structuredClone(DEMO_VENUE), charges: structuredClone(DEMO_CHARGES),
     tables: DEMO_TABLES.map((t, i) => ({ ...t, area: i < 8 ? 'Indoor' : 'Terrace', staffId: DEMO_STAFF.find((s) => s.name === t.serverFirstName)?.id ?? null })),
-    staff: structuredClone(DEMO_STAFF), menu: structuredClone(DEMO_MENU), refunds: {}, audit: [],
+    staff: structuredClone(DEMO_STAFF), menu: structuredClone(DEMO_MENU), refunds: {}, audit: [], notifications: [],
+    announcements: [
+      { id: 'an-1', at: new Date(Date.now() - 3 * 3_600_000).toISOString(), by: 'Karim', title: 'Kibbeh is off tonight', body: 'Supplier delay. Suggest the halloumi instead.' },
+      { id: 'an-2', at: new Date(Date.now() - 26 * 3_600_000).toISOString(), by: 'Noura', title: 'Weekend brunch starts Friday', body: 'Breakfast menu runs until 15:00 on Fridays and Saturdays.' },
+    ],
     bills: {}, openBillByTable: {}, attempts: {}, idem: {}, events: {}, receiptSeq: 0, links: {}, seq: 0,
   };
   seedHistory(db);
@@ -279,6 +304,18 @@ export function capture(db: FakeDb, a: AttemptRow, method: PayMethod) {
   a.cardLast4 = method === 'card' ? '4242' : null;
   a.capturedAt = now();
   a.receiptNo = `HLK-${String(++db.receiptSeq).padStart(6, '0')}`;
+  const table = db.tables.find((t) => t.id === a.tableId);
+  notify_(db, {
+    type: a.linkId ? 'link_paid' : 'payment',
+    staffId: a.staffId,
+    title: a.linkId ? `Payment link paid` : `Table ${table?.label ?? '?'} paid`,
+    body: `AED ${(a.amountMinor / 100).toFixed(2)}${a.tipMinor ? ` incl. AED ${(a.tipMinor / 100).toFixed(2)} tip` : ''} · ${a.channel === 'terminal' ? 'terminal' : a.linkId ? 'link' : 'QR'}`,
+  });
+}
+
+export function notify_(db: FakeDb, n: Omit<NotificationDb, 'id' | 'at' | 'readBy'>) {
+  db.notifications.unshift({ ...n, id: `nt-${++db.seq}`, at: now(), readBy: [] });
+  if (db.notifications.length > 200) db.notifications.length = 200;
 }
 
 export function audit(db: FakeDb, actor: string, action: string, entity: string, detail: string) {

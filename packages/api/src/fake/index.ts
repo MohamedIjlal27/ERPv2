@@ -1,6 +1,6 @@
 import { PayError, type Bill } from '@app/core';
 import type { Attempt, DataApi, GuestContext, PaymentLinkPublic } from '../types';
-import { read, release, reserve, subscribe, tx, type AttemptRow } from './store';
+import { notify_, read, release, reserve, subscribe, tx, type AttemptRow } from './store';
 
 export { fakePos, fakePsp, resetDb } from './store';
 
@@ -102,6 +102,10 @@ export const fakeApi: DataApi = {
       if (a) {
         a.rating = rating;
         a.comment = comment ?? null;
+        if (rating < db.venue.reviewThreshold) {
+          const t = db.tables.find((x) => x.id === a.tableId);
+          notify_(db, { type: 'review_low', staffId: null, title: `${rating}★ rating at table ${t?.label ?? '?'}`, body: comment?.trim() || 'No comment left.' });
+        }
       }
       return { externalUrl: rating >= db.venue.reviewThreshold ? db.venue.reviewUrl : null };
     });

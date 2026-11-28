@@ -47,25 +47,25 @@ Share via WhatsApp / SMS / email / copy,payment-links,must,yes,partial,P12; shar
 Link expiry + expired page,payment-links,must,inferred,partial,S21; scheduled job | build: guest expired page yes; expiry job is backend
 Link statuses (active/paid/expired/cancelled),payment-links,must,inferred,yes,build: guest side | build: guest + dashboard; cancel from dashboard
 Deposits / partial link payments,payment-links,could,no,partial,clone addition for reservations | build: open-amount link with minimum
-Terminal: retrieve bill by table,softpos,must,yes,no,S36; P5 P12
-Terminal: split on device,softpos,must,yes,no,S37; P5
-Terminal: preset tips on device,softpos,must,yes,no,S38; P5
-Terminal: tap-to-pay UI,softpos,must,yes,no,S39; FakeTerminalAdapter only
-Terminal: auto-close table in POS,softpos,should,yes,no,P5
-Terminal: standalone amount entry,softpos,must,yes,no,F15; P5
-Terminal: receipt by QR/SMS/email,softpos,should,yes,no,S40
-Terminal device registry,softpos,should,inferred,no,S69
+Terminal: retrieve bill by table,softpos,must,yes,yes,S36; P5 P12 | build: S33/S36 from live bill
+Terminal: split on device,softpos,must,yes,partial,S37; P5 | build: all / evenly / amount; by-item stays on guest page
+Terminal: preset tips on device,softpos,must,yes,yes,S38; P5 | build: venue presets
+Terminal: tap-to-pay UI,softpos,must,yes,yes,"S39; FakeTerminalAdapter only | build: S39 animated, cancel, haptics; FakeTerminalAdapter only (certified=false banner)"
+Terminal: auto-close table in POS,softpos,should,yes,partial,P5 | build: table closes in our data when fully paid; POS push is adapter work
+Terminal: standalone amount entry,softpos,must,yes,yes,F15; P5 | build: counter/events
+Terminal: receipt by QR/SMS/email,softpos,should,yes,no,S40 | build: shows receipt no. only
+Terminal device registry,softpos,should,inferred,no,S69 | build: S69 not built
 Real certified tap-to-pay,softpos,skip,yes,no,needs certified PSP SDK + entitlement + PSP approval
-Staff OTP login,staff-app,must,yes,no,S30; P11
-Role-based screens,staff-app,must,yes,no,P11 latest version
-Multi-venue switcher,staff-app,must,yes,no,P11
-Live floor view of tables,staff-app,must,yes,no,S32; P11
-Real-time payment notifications,staff-app,must,yes,no,S34; P11 P2
-Notification history with type badges,staff-app,should,yes,no,P11
-Announcements tab,staff-app,could,yes,no,S35; P11
-My tips view,staff-app,must,yes,no,S41; P11
-Missions / targets,staff-app,could,yes,no,S42; P11
-Low-review alert to team,staff-app,should,yes,no,P5
+Staff OTP login,staff-app,must,yes,partial,S30; P11 | build: S30 phone + code UI shape; demo picker; real OTP in backend
+Role-based screens,staff-app,must,yes,yes,"P11 latest version | build: tabs + content gated by role (manager KPIs, 86 list)"
+Multi-venue switcher,staff-app,must,yes,no,P11 | build: single demo venue (S31 not built)
+Live floor view of tables,staff-app,must,yes,yes,"S32; P11 | build: S32 mine/open/all, status text + colour, remaining, minutes open; live"
+Real-time payment notifications,staff-app,must,yes,partial,S34; P11 P2 | build: in-app feed + unread badge on capture; OS push needs dev build + EAS
+Notification history with type badges,staff-app,should,yes,yes,P11 | build: S34
+Announcements tab,staff-app,could,yes,yes,S35; P11 | build: S35 read; posting from dashboard not built
+My tips view,staff-app,must,yes,yes,S41; P11 | build: S41
+Missions / targets,staff-app,could,yes,yes,S42; P11 | build: S42 computed from own payments
+Low-review alert to team,staff-app,should,yes,yes,P5 | build: rating below threshold -> alert to all staff
 Dashboard overview KPIs by venue/date,dashboard,must,inferred,yes,"S51 | build: S51: sales, tips, avg, refunds, rating, open tables, by-day chart (+SR text), methods"
 Org > venue structure,dashboard,must,inferred,partial,S52 | build: single demo venue; venue switcher + multi-venue RLS in backend
 Tables and areas management,dashboard,must,inferred,yes,"S53 | build: S53 add table + area, assign server, live open-bill status"

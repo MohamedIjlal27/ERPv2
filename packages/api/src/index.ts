@@ -14,3 +14,11 @@ import { fakeDashboard } from './fake/dashboard';
 import type { DashboardApi } from './types';
 /** Staff/dashboard data layer. Fake now; Supabase (RLS + Edge Functions) in replica-backend. */
 export const dashboard: DashboardApi = fakeDashboard;
+
+import { fakeStaff } from './fake/staff';
+import { createFakeTerminal } from './fake/terminal';
+import type { StaffApi, TerminalAdapter } from './types';
+/** Staff app data layer (fake now). */
+export const staff: StaffApi = fakeStaff;
+/** Terminal adapter factory. Real builds swap in the certified PSP SDK adapter (see replica/softpos-integration.md). */
+export const createTerminal = (): TerminalAdapter => createFakeTerminal();
