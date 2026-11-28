@@ -14,8 +14,10 @@ import {
   type Bill,
   type BillItem,
 } from '@app/core';
-import type { Attempt, PayMethod } from '../types';
-import { DEMO_BILLS, DEMO_CHARGES, DEMO_TABLES, DEMO_VENUE, POS_CATALOG } from './seed';
+import type { ChargeRule } from '@app/core';
+import type { Attempt, Menu, PayMethod, VenuePublic } from '../types';
+import { DEMO_BILLS, DEMO_CHARGES, DEMO_MENU, DEMO_STAFF, DEMO_TABLES, DEMO_VENUE, POS_CATALOG, type SeedStaff, type SeedTable } from './seed';
+import { seedHistory } from './history';
 
 export interface AttemptRow extends Attempt {
   idempotencyKey: string;
@@ -23,6 +25,30 @@ export interface AttemptRow extends Attempt {
   claims: { itemId: string; qty: number; amountMinor: number }[];
   receiptEmail: string | null;
   rating: number | null;
+  comment?: string | null;
+  tableId: string | null;
+  staffId: string | null;
+  refundedMinor: number;
+}
+
+export interface RefundRowDb {
+  id: string;
+  attemptId: string;
+  amountMinor: number;
+  reason: string;
+  status: 'pending' | 'succeeded' | 'failed';
+  idempotencyKey: string;
+  byStaffId: string;
+  createdAt: string;
+}
+
+export interface AuditRowDb {
+  id: string;
+  at: string;
+  actor: string;
+  action: string;
+  entity: string;
+  detail: string;
 }
 
 export interface LinkRow {
@@ -37,7 +63,14 @@ export interface LinkRow {
 }
 
 export interface FakeDb {
-  v: 2;
+  v: 3;
+  venue: VenuePublic;
+  charges: ChargeRule[];
+  tables: (SeedTable & { staffId: string | null; area: string })[];
+  staff: SeedStaff[];
+  menu: Menu;
+  refunds: Record<string, RefundRowDb>;
+  audit: AuditRowDb[];
   bills: Record<string, Bill>;
   openBillByTable: Record<string, string>;
   attempts: Record<string, AttemptRow>;
@@ -48,15 +81,15 @@ export interface FakeDb {
   seq: number;
 }
 
-const KEY = 'fakedb:v2';
+const KEY = 'fakedb:v4';
 const CHANNEL = 'fakedb';
 const now = () => new Date().toISOString();
 
 function newBill(db: FakeDb, tableId: string, items: BillItem[]): Bill {
   const id = `bill-${++db.seq}`;
-  const totals = computeTotals(items, DEMO_CHARGES, { rateBp: DEMO_VENUE.vatRateBp, pricesIncludeVat: DEMO_VENUE.pricesIncludeVat });
+  const totals = computeTotals(items, db.charges, { rateBp: db.venue.vatRateBp, pricesIncludeVat: db.venue.pricesIncludeVat });
   const bill: Bill = {
-    id, venueId: DEMO_VENUE.id, tableId, version: 1, status: 'open', currency: 'AED', items,
+    id, venueId: db.venue.id, tableId, version: 1, status: 'open', currency: 'AED', items,
     paidMinor: 0, reservedMinor: 0, openedAt: now(), ...totals,
   };
   db.bills[id] = bill;
@@ -65,7 +98,13 @@ function newBill(db: FakeDb, tableId: string, items: BillItem[]): Bill {
 }
 
 export function seedDb(): FakeDb {
-  const db: FakeDb = { v: 2, bills: {}, openBillByTable: {}, attempts: {}, idem: {}, events: {}, receiptSeq: 0, links: {}, seq: 0 };
+  const db: FakeDb = {
+    v: 3, venue: structuredClone(DEMO_VENUE), charges: structuredClone(DEMO_CHARGES),
+    tables: DEMO_TABLES.map((t, i) => ({ ...t, area: i < 8 ? 'Indoor' : 'Terrace', staffId: DEMO_STAFF.find((s) => s.name === t.serverFirstName)?.id ?? null })),
+    staff: structuredClone(DEMO_STAFF), menu: structuredClone(DEMO_MENU), refunds: {}, audit: [],
+    bills: {}, openBillByTable: {}, attempts: {}, idem: {}, events: {}, receiptSeq: 0, links: {}, seq: 0,
+  };
+  seedHistory(db);
   for (const b of DEMO_BILLS) newBill(db, b.tableId, structuredClone(b.items));
   const day = 86_400_000;
   db.links = {
@@ -87,7 +126,7 @@ function load(): FakeDb {
       const raw = window.localStorage.getItem(KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as FakeDb;
-        if (parsed.v === 2) return parsed;
+        if (parsed.v === 3) return parsed;
       }
     } catch {
       /* corrupted or blocked: reseed */
@@ -180,7 +219,7 @@ export function reserve(
   if (b.status !== 'open' && b.status !== 'part_paid') throw new PayError('BILL_NOT_PAYABLE', { status: b.status });
   if (b.version !== input.billVersion) throw new PayError('BILL_CHANGED', { version: b.version });
   const left = b.totalMinor - b.paidMinor - b.reservedMinor;
-  if (input.shareMinor < Math.min(DEMO_VENUE.minPaymentMinor, left)) throw new PayError('BELOW_MINIMUM');
+  if (input.shareMinor < Math.min(db.venue.minPaymentMinor, left)) throw new PayError('BELOW_MINIMUM');
   if (input.shareMinor > left) throw new PayError('EXCEEDS_REMAINING', { remainingMinor: left });
   for (const c of input.items ?? []) {
     const it = b.items.find((i) => i.id === c.itemId);
@@ -196,6 +235,7 @@ export function reserve(
     discountMinor: 0, amountMinor: input.shareMinor + input.tipMinor, method: null, cardLast4: null, receiptNo: null, failureCode: null,
     reservedUntil: new Date(Date.now() + RESERVATION_TTL_MS).toISOString(), createdAt: now(), capturedAt: null,
     idempotencyKey: input.idempotencyKey, billVersion: b.version, claims: input.items ?? [], receiptEmail: null, rating: null,
+    tableId: b.tableId, staffId: db.tables.find((t) => t.id === b.tableId)?.staffId ?? null, refundedMinor: 0,
   };
   db.attempts[id] = row;
   db.idem[input.idempotencyKey] = id;
@@ -241,6 +281,10 @@ export function capture(db: FakeDb, a: AttemptRow, method: PayMethod) {
   a.receiptNo = `HLK-${String(++db.receiptSeq).padStart(6, '0')}`;
 }
 
+export function audit(db: FakeDb, actor: string, action: string, entity: string, detail: string) {
+  db.audit.unshift({ id: `au-${++db.seq}`, at: now(), actor, action, entity, detail });
+}
+
 /** Webhook ledger: (provider, event_id) unique. Returns false for a duplicate delivery. */
 export function recordEvent(db: FakeDb, eventId: string): boolean {
   if (db.events[eventId]) return false;
@@ -250,7 +294,7 @@ export function recordEvent(db: FakeDb, eventId: string): boolean {
 
 /** apply_bill_totals: bump version, recompute, shed newest reservations if the new total can't hold them. */
 export function applyItems(db: FakeDb, b: Bill, items: BillItem[]) {
-  const totals = computeTotals(items, DEMO_CHARGES, { rateBp: DEMO_VENUE.vatRateBp, pricesIncludeVat: DEMO_VENUE.pricesIncludeVat });
+  const totals = computeTotals(items, db.charges, { rateBp: db.venue.vatRateBp, pricesIncludeVat: db.venue.pricesIncludeVat });
   b.items = items;
   const holders = Object.values(db.attempts)
     .filter((a) => a.billId === b.id && (a.status === 'reserved' || a.status === 'pending'))
@@ -294,7 +338,7 @@ export const fakePos = {
       const b = db.bills[db.openBillByTable[tableId] ?? ''];
       if (!b) return;
       const disc = Math.round((b.subtotalMinor * pctBp) / 10_000);
-      const totals = computeTotals(b.items, DEMO_CHARGES, { rateBp: DEMO_VENUE.vatRateBp, pricesIncludeVat: true }, disc);
+      const totals = computeTotals(b.items, db.charges, { rateBp: db.venue.vatRateBp, pricesIncludeVat: true }, disc);
       applyItems(db, b, b.items);
       Object.assign(b, totals);
       b.status = statusFor(b.totalMinor, b.paidMinor);

@@ -106,3 +106,22 @@ export const DEMO_MENU: Menu = {
     },
   ],
 };
+
+export interface SeedStaff {
+  id: string;
+  name: string;
+  phone: string;
+  role: 'owner' | 'manager' | 'cashier' | 'waiter';
+  active: boolean;
+}
+
+/** Invented demo staff. Phone numbers use the reserved-looking 0500000xxx pattern. */
+export const DEMO_STAFF: SeedStaff[] = [
+  { id: 'st-owner', name: 'Noura', phone: '+971500000101', role: 'owner', active: true },
+  { id: 'st-mgr', name: 'Karim', phone: '+971500000102', role: 'manager', active: true },
+  { id: 'st-cash', name: 'Aisha', phone: '+971500000103', role: 'cashier', active: true },
+  { id: 'st-maya', name: 'Maya', phone: '+971500000104', role: 'waiter', active: true },
+  { id: 'st-omar', name: 'Omar', phone: '+971500000105', role: 'waiter', active: true },
+  { id: 'st-sana', name: 'Sana', phone: '+971500000106', role: 'waiter', active: true },
+  { id: 'st-ravi', name: 'Ravi', phone: '+971500000107', role: 'waiter', active: true },
+];

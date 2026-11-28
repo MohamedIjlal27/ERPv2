@@ -128,3 +128,160 @@ export interface DataApi {
   getLink(code: string): Promise<PaymentLinkPublic>;
   reserveLink(code: string, amountMinor: Minor, payer: { name: string; phone: string }, idempotencyKey: string): Promise<Attempt>;
 }
+
+// ---------------------------------------------------------------- dashboard
+import type { StaffRole, VenueSettingsInput } from '@app/core';
+
+export type Range = 'today' | '7d' | '30d';
+
+export interface StaffSession {
+  staffId: string;
+  name: string;
+  role: StaffRole;
+  venueName: string;
+}
+
+export interface PaymentRow {
+  id: string;
+  at: string;
+  tableLabel: string | null;
+  linkCode: string | null;
+  channel: 'qr' | 'link' | 'terminal';
+  method: PayMethod | null;
+  status: Attempt['status'] | 'refunded' | 'part_refunded';
+  splitMode: string;
+  shareMinor: Minor;
+  tipMinor: Minor;
+  amountMinor: Minor;
+  refundedMinor: Minor;
+  staffName: string | null;
+  receiptNo: string | null;
+  cardLast4: string | null;
+  rating: number | null;
+}
+
+export interface RefundRow {
+  id: string;
+  amountMinor: Minor;
+  reason: string;
+  status: 'pending' | 'succeeded' | 'failed';
+  byName: string;
+  at: string;
+}
+
+export interface PaymentDetail extends PaymentRow {
+  refunds: RefundRow[];
+  comment: string | null;
+}
+
+export interface Overview {
+  grossMinor: Minor;
+  tipsMinor: Minor;
+  refundsMinor: Minor;
+  payments: number;
+  avgTicketMinor: Minor;
+  tipRateBp: number;
+  ratingAvg: number | null;
+  ratingCount: number;
+  openTables: number;
+  byDay: { date: string; grossMinor: Minor }[];
+  byMethod: { method: string; count: number }[];
+}
+
+export interface ReconDay {
+  date: string;
+  payments: number;
+  grossMinor: Minor;
+  tipsMinor: Minor;
+  refundsMinor: Minor;
+  feesMinor: Minor;
+  netMinor: Minor;
+  posTotalMinor: Minor | null;
+  payoutMinor: Minor | null;
+  status: 'open' | 'matched' | 'mismatch';
+}
+
+export interface TipRow {
+  staffId: string | null;
+  name: string;
+  payments: number;
+  tipsMinor: Minor;
+  tipRateBp: number;
+}
+
+export interface TableRow {
+  id: string;
+  label: string;
+  area: string;
+  qrToken: string;
+  staffId: string | null;
+  staffName: string | null;
+  openBill: { totalMinor: Minor; paidMinor: Minor; status: string } | null;
+}
+
+export interface StaffRow {
+  id: string;
+  name: string;
+  phone: string;
+  role: StaffRole;
+  active: boolean;
+  tables: number;
+}
+
+export interface AuditRow {
+  id: string;
+  at: string;
+  actor: string;
+  action: string;
+  entity: string;
+  detail: string;
+}
+
+export interface LinkRow {
+  code: string;
+  title: string;
+  amountMinor: Minor | null;
+  paidMinor: Minor;
+  expiresAt: string;
+  status: 'active' | 'paid' | 'expired' | 'cancelled';
+}
+
+export interface ReviewRow {
+  id: string;
+  at: string;
+  rating: number;
+  comment: string | null;
+  tableLabel: string | null;
+  staffName: string | null;
+}
+
+export interface DashboardApi {
+  demoRoles(): { staffId: string; name: string; role: StaffRole }[];
+  signIn(staffId: string): Promise<StaffSession>;
+  signOut(): Promise<void>;
+  session(): StaffSession | null;
+  subscribe(onChange: () => void): Unsubscribe;
+  overview(range: Range): Promise<Overview>;
+  listPayments(f: { range: Range; status?: string; method?: string; q?: string }): Promise<PaymentRow[]>;
+  getPayment(id: string): Promise<PaymentDetail>;
+  refund(id: string, amountMinor: Minor, reason: string, idempotencyKey: string): Promise<RefundRow>;
+  reconciliation(range: Range): Promise<ReconDay[]>;
+  tips(range: Range): Promise<TipRow[]>;
+  reviews(range: Range): Promise<ReviewRow[]>;
+  listTables(): Promise<TableRow[]>;
+  addTable(label: string, area: string): Promise<void>;
+  assignServer(tableId: string, staffId: string | null): Promise<void>;
+  listStaff(): Promise<StaffRow[]>;
+  inviteStaff(name: string, phone: string, role: StaffRole): Promise<void>;
+  setRole(staffId: string, role: StaffRole): Promise<void>;
+  setActive(staffId: string, active: boolean): Promise<void>;
+  getSettings(): Promise<VenueSettingsInput & { venueName: string; trn: string }>;
+  saveSettings(s: VenueSettingsInput): Promise<void>;
+  setItemAvailable(itemId: string, available: boolean): Promise<void>;
+  setItemPrice(itemId: string, priceMinor: Minor): Promise<void>;
+  listLinks(): Promise<LinkRow[]>;
+  createLink(i: { title: string; description: string | null; amountMinor: Minor | null; minAmountMinor: Minor | null; expiresInDays: number }): Promise<{ code: string }>;
+  cancelLink(code: string): Promise<void>;
+  audit(): Promise<AuditRow[]>;
+  exportCsv(kind: 'payments' | 'tips' | 'recon', range: Range): Promise<string>;
+}

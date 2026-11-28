@@ -1,6 +1,5 @@
 import { PayError, type Bill } from '@app/core';
 import type { Attempt, DataApi, GuestContext, PaymentLinkPublic } from '../types';
-import { DEMO_MENU, DEMO_TABLES, DEMO_VENUE } from './seed';
 import { read, release, reserve, subscribe, tx, type AttemptRow } from './store';
 
 export { fakePos, fakePsp, resetDb } from './store';
@@ -34,14 +33,17 @@ export const fakeApi: DataApi = {
   async guestSession(qrToken) {
     await latency();
     requireOnline();
-    const table = DEMO_TABLES.find((t) => t.qrToken === qrToken);
-    if (!table) throw new PayError('NOT_FOUND');
-    const ctx: GuestContext = {
-      sessionId: `sess-${qrToken}`,
-      venue: DEMO_VENUE,
-      table: { id: table.id, label: table.label, serverFirstName: table.serverFirstName },
-    };
-    return ctx;
+    return read((db) => {
+      const table = db.tables.find((t) => t.qrToken === qrToken);
+      if (!table) throw new PayError('NOT_FOUND');
+      const server = db.staff.find((s) => s.id === table.staffId);
+      const ctx: GuestContext = {
+        sessionId: `sess-${qrToken}`,
+        venue: structuredClone(db.venue),
+        table: { id: table.id, label: table.label, serverFirstName: server?.name ?? null },
+      };
+      return ctx;
+    });
   },
 
   async getOpenBill(tableId) {
@@ -93,13 +95,16 @@ export const fakeApi: DataApi = {
     });
   },
 
-  async submitReview(attemptId, rating) {
+  async submitReview(attemptId, rating, comment) {
     await latency();
-    await tx((db) => {
+    return tx((db) => {
       const a = db.attempts[attemptId];
-      if (a) a.rating = rating;
+      if (a) {
+        a.rating = rating;
+        a.comment = comment ?? null;
+      }
+      return { externalUrl: rating >= db.venue.reviewThreshold ? db.venue.reviewUrl : null };
     });
-    return { externalUrl: rating >= DEMO_VENUE.reviewThreshold ? DEMO_VENUE.reviewUrl : null };
   },
 
   async sendReceipt(attemptId, email) {
@@ -114,7 +119,7 @@ export const fakeApi: DataApi = {
   async getMenu() {
     await latency();
     requireOnline();
-    return structuredClone(DEMO_MENU);
+    return read((db) => structuredClone(db.menu));
   },
 
   async getLink(code) {
@@ -123,7 +128,7 @@ export const fakeApi: DataApi = {
     const l = read((db) => db.links[code]);
     if (!l) throw new PayError('NOT_FOUND');
     const out: PaymentLinkPublic = {
-      code: l.code, venue: DEMO_VENUE, title: l.title, description: l.description,
+      code: l.code, venue: read((db) => structuredClone(db.venue)), title: l.title, description: l.description,
       amountMinor: l.amountMinor === null ? null : l.amountMinor - l.paidMinor, minAmountMinor: l.minAmountMinor, expiresAt: l.expiresAt, status: l.status,
     };
     return out;
@@ -148,6 +153,7 @@ export const fakeApi: DataApi = {
         id, billId: null, linkId: code, status: 'reserved', splitMode: 'link', shareMinor: amountMinor, tipMinor: 0, discountMinor: 0,
         amountMinor, method: null, cardLast4: null, receiptNo: null, failureCode: null, reservedUntil: null, createdAt: new Date().toISOString(),
         capturedAt: null, idempotencyKey, billVersion: null, claims: [], receiptEmail: null, rating: null,
+        tableId: null, staffId: null, refundedMinor: 0,
       };
       db.attempts[id] = row;
       db.idem[idempotencyKey] = id;

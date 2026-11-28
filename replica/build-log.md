@@ -42,3 +42,33 @@ Nothing is connected to Supabase or a PSP yet. Verified in the browser at 390 px
 5. Screenshots for replica-diff not saved to `replica/clone-screens/` (the browser tool doesn't write files); Playwright in replica-test will capture them.
 6. Production rewrite rules needed: `/t/*` → `/t/[token].html` family, `/l/*` → `/l/[code].html`.
 7. `/dev/*` routes must be excluded from production builds.
+
+## 2026-11-28: session 2 (M3 dashboard + parts of M4/M6)
+
+Data: the fake gained stateful venue settings, tables, staff, menu, refunds, an audit log and 14 days of deterministic payment history (`packages/api/src/fake/history.ts`). Role rules live in `packages/core/src/permissions.ts` (mirrors the RLS intent) and are enforced inside the fake, not just hidden in the UI. Tests: 29 passing (core 21, fake guest 4, fake dashboard 4).
+
+| ID | screen | status | notes / what's missing | harder than expected |
+| --- | --- | --- | --- | --- |
+| S50 | Sign-in | partial | **demo role picker only**; real phone/email OTP is replica-backend | |
+| shell | Nav + guard | done | sidebar ≥1024, scrollable chips on phones; nav items hidden by role; direct URL to a gated page shows "no access"; signed-out redirect | |
+| S51 | Overview | done | 6 KPIs, sales-by-day bars with screen-reader text, payment methods, empty period | |
+| S56 | Payments | done | range, status, search; waiter sees own tables only | |
+| S57 | Payment detail + refund | done | VAT content, refunds history, rating/comment; partial/full refund with confirm, cap, idempotency, role check; verified in browser | Real refunds are pending until the PSP webhook; fake settles instantly |
+| S58 | Reconciliation | partial | per Dubai business day; matched / mismatch / open; fee rate is a 2.5% placeholder; POS totals and payouts are simulated | Needs real POS EOD + PSP payout data |
+| S59 | Tips | done | per staff; waiters see own row; refunded payments excluded | Pooling rules UI not built |
+| S60 | Reviews | done | distribution + feed, private vs public routing | |
+| S53 | Tables & QR | done | add table/area, assign server, live open-bill status, 12 QR codes, A4 print sheet | First load compiles the QR lib (blank for a few seconds in dev) |
+| S54 | Menu manager | partial | 86 toggle (waiter+) reaches guest menus live; price edit (manager+); no create/modifiers/schedules/photos | |
+| S63 | Payment links | done | create fixed or open+minimum, expiry 1/7/30 days, copy, WhatsApp share URL, cancel | SMS/email share later |
+| S64 | Staff & roles | partial | add, change role, remove/restore; owner-only guard; can't edit self; real SMS invite is backend | |
+| S66 | Settings | partial | tip presets, service %, minimum payment, review threshold + URL with shared validation; no branding/hours | |
+| S67 | Reports | done | CSV for payments+VAT, tips, reconciliation (UTF-8 BOM so Excel shows Arabic) | |
+| S68 | Audit log | done | entries for refunds, roles, staff, menu, links, tables, settings | |
+| S52, S55, S61, S62, S65, S69, S70 | venues, orders, customers/club, campaigns, POS integrations, terminal devices, rewards insights | not started | | |
+
+Verified in browser: sign-in redirect, manager overview, refund AED 20 (part refunded + history), waiter nav/permission denied/own tips, owner reconciliation + tables/QR in Arabic RTL, payments at 390 px, dashboard 86 toggle persisted and audited (guest menu now live-reloads).
+
+New open issues:
+8. Metro hit `EMFILE: too many open files` during heavy file writes (no watchman); installing watchman (`brew install watchman`) usually fixes it. Not changed on your machine.
+9. Dashboard copy is inline bilingual (`L({en, ar})`); move to the message catalog before translation review.
+10. Seeded history only exists in the fake; real data needs replica-backend.

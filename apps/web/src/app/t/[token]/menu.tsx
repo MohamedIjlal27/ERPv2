@@ -32,6 +32,13 @@ export default function MenuScreen() {
     api.getMenu(g.ctx.venue.id).then(setMenu).catch((e: unknown) => setErr(e instanceof PayError ? e.code : 'UNKNOWN'));
   };
   useEffect(load, [g.ctx]);
+  // live: sold-out / price changes from the dashboard reach open menus (Realtime in Supabase)
+  useEffect(() => {
+    if (!g.ctx) return;
+    return api.subscribeTable(g.ctx.table.id, () => {
+      if (g.ctx) api.getMenu(g.ctx.venue.id).then(setMenu).catch(() => undefined);
+    });
+  }, [g.ctx]);
 
   const filtered = useMemo(() => {
     if (!menu) return [];
