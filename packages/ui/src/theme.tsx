@@ -1,0 +1,50 @@
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { Platform, useColorScheme, type TextStyle } from 'react-native';
+import { color, font, type ColorMode, type ColorRole } from './tokens';
+import { useI18n } from '@app/i18n';
+
+export type Palette = Record<ColorRole, string>;
+
+interface Theme {
+  mode: ColorMode;
+  c: Palette;
+}
+
+const ThemeCtx = createContext<Theme | null>(null);
+
+export function ThemeProvider({ children, mode: forced }: { children: ReactNode; mode?: ColorMode }) {
+  const system = useColorScheme();
+  const mode: ColorMode = forced ?? (system === 'dark' ? 'dark' : 'light');
+  const value = useMemo(() => ({ mode, c: color[mode] as Palette }), [mode]);
+  return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
+}
+
+export function useTheme(): Theme {
+  const t = useContext(ThemeCtx);
+  if (!t) throw new Error('useTheme must be used inside <ThemeProvider>');
+  return t;
+}
+
+export type Weight = 'regular' | 'medium' | 'semibold' | 'bold';
+export type Size = keyof typeof font.size;
+
+const weightNum: Record<Weight, '400' | '500' | '600' | '700'> = { regular: '400', medium: '500', semibold: '600', bold: '700' };
+
+/** Font family + weight + line height for the current script. Web uses CSS stacks, native uses loaded font names. */
+export function useType() {
+  const { locale } = useI18n();
+  const script = locale === 'ar' ? 'arabic' : 'latin';
+  return (size: Size, weight: Weight = 'regular'): TextStyle => {
+    const w = weightNum[weight];
+    const family =
+      Platform.OS === 'web'
+        ? locale === 'ar' ? font.family.arabic : font.family.sans
+        : font.native[locale === 'ar' ? 'arabic' : 'sans'][w];
+    return {
+      fontFamily: family,
+      fontWeight: Platform.OS === 'web' ? w : undefined,
+      fontSize: font.size[size],
+      lineHeight: font.lineHeight[script][size],
+    };
+  };
+}

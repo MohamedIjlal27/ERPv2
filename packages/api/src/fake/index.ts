@@ -1,0 +1,158 @@
+import { PayError, type Bill } from '@app/core';
+import type { Attempt, DataApi, GuestContext, PaymentLinkPublic } from '../types';
+import { DEMO_MENU, DEMO_TABLES, DEMO_VENUE } from './seed';
+import { read, release, reserve, subscribe, tx, type AttemptRow } from './store';
+
+export { fakePos, fakePsp, resetDb } from './store';
+
+/** Simulated network latency so loading states are real. ?latency=0 in the URL turns it off. */
+function latency(): Promise<void> {
+  let ms = 180 + Math.random() * 220;
+  if (typeof window !== 'undefined') {
+    const q = new URLSearchParams(window.location.search).get('latency');
+    if (q !== null) ms = Number(q) || 0;
+  }
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function online(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine !== false;
+}
+
+function requireOnline() {
+  if (!online()) throw new PayError('OFFLINE');
+}
+
+const publicAttempt = (a: AttemptRow): Attempt => {
+  const { idempotencyKey: _k, billVersion: _v, claims: _c, receiptEmail: _e, rating: _r, ...rest } = a;
+  return rest;
+};
+
+export const fakeApi: DataApi = {
+  mode: 'fake',
+
+  async guestSession(qrToken) {
+    await latency();
+    requireOnline();
+    const table = DEMO_TABLES.find((t) => t.qrToken === qrToken);
+    if (!table) throw new PayError('NOT_FOUND');
+    const ctx: GuestContext = {
+      sessionId: `sess-${qrToken}`,
+      venue: DEMO_VENUE,
+      table: { id: table.id, label: table.label, serverFirstName: table.serverFirstName },
+    };
+    return ctx;
+  },
+
+  async getOpenBill(tableId) {
+    await latency();
+    requireOnline();
+    return read((db): Bill | null => {
+      const id = db.openBillByTable[tableId];
+      return id && db.bills[id] ? structuredClone(db.bills[id]) : null;
+    });
+  },
+
+  subscribeTable(_tableId, onChange) {
+    return subscribe(onChange);
+  },
+
+  async reserve(input) {
+    await latency();
+    requireOnline();
+    const a = await tx((db) => reserve(db, { ...input, items: input.items ?? [] }));
+    return publicAttempt(a);
+  },
+
+  async startPayment(attemptId, method, returnPath) {
+    await latency();
+    requireOnline();
+    await tx((db) => {
+      const a = db.attempts[attemptId];
+      if (!a) throw new PayError('NOT_FOUND');
+      if (a.status === 'cancelled' && a.failureCode === 'BILL_CHANGED') throw new PayError('BILL_CHANGED');
+      if (a.status !== 'reserved' && a.status !== 'pending') throw new PayError('BILL_NOT_PAYABLE', { status: a.status });
+      a.status = 'pending';
+      a.method = method;
+    });
+    const q = new URLSearchParams({ attempt: attemptId, return: returnPath });
+    return { redirectUrl: `/dev/fake-psp?${q.toString()}` };
+  },
+
+  async getAttempt(attemptId) {
+    await latency();
+    const a = read((db) => db.attempts[attemptId]);
+    if (!a) throw new PayError('NOT_FOUND');
+    return publicAttempt(a);
+  },
+
+  async cancelAttempt(attemptId) {
+    await tx((db) => {
+      const a = db.attempts[attemptId];
+      if (a) release(db, a, 'cancelled', 'GUEST_CANCELLED');
+    });
+  },
+
+  async submitReview(attemptId, rating) {
+    await latency();
+    await tx((db) => {
+      const a = db.attempts[attemptId];
+      if (a) a.rating = rating;
+    });
+    return { externalUrl: rating >= DEMO_VENUE.reviewThreshold ? DEMO_VENUE.reviewUrl : null };
+  },
+
+  async sendReceipt(attemptId, email) {
+    await latency();
+    requireOnline();
+    await tx((db) => {
+      const a = db.attempts[attemptId];
+      if (a) a.receiptEmail = email;
+    });
+  },
+
+  async getMenu() {
+    await latency();
+    requireOnline();
+    return structuredClone(DEMO_MENU);
+  },
+
+  async getLink(code) {
+    await latency();
+    requireOnline();
+    const l = read((db) => db.links[code]);
+    if (!l) throw new PayError('NOT_FOUND');
+    const out: PaymentLinkPublic = {
+      code: l.code, venue: DEMO_VENUE, title: l.title, description: l.description,
+      amountMinor: l.amountMinor === null ? null : l.amountMinor - l.paidMinor, minAmountMinor: l.minAmountMinor, expiresAt: l.expiresAt, status: l.status,
+    };
+    return out;
+  },
+
+  async reserveLink(code, amountMinor, _payer, idempotencyKey) {
+    await latency();
+    requireOnline();
+    const a = await tx((db) => {
+      const existing = db.idem[idempotencyKey];
+      if (existing && db.attempts[existing]) return db.attempts[existing];
+      const l = db.links[code];
+      if (!l) throw new PayError('NOT_FOUND');
+      if (l.status === 'expired') throw new PayError('LINK_EXPIRED');
+      if (l.status === 'paid') throw new PayError('LINK_PAID');
+      if (l.status === 'cancelled') throw new PayError('LINK_CANCELLED');
+      const due = l.amountMinor === null ? null : l.amountMinor - l.paidMinor;
+      if (due !== null && amountMinor !== due) throw new PayError('EXCEEDS_REMAINING', { remainingMinor: due });
+      if (l.minAmountMinor !== null && amountMinor < l.minAmountMinor) throw new PayError('BELOW_MINIMUM');
+      const id = `att-${++db.seq}`;
+      const row: AttemptRow = {
+        id, billId: null, linkId: code, status: 'reserved', splitMode: 'link', shareMinor: amountMinor, tipMinor: 0, discountMinor: 0,
+        amountMinor, method: null, cardLast4: null, receiptNo: null, failureCode: null, reservedUntil: null, createdAt: new Date().toISOString(),
+        capturedAt: null, idempotencyKey, billVersion: null, claims: [], receiptEmail: null, rating: null,
+      };
+      db.attempts[id] = row;
+      db.idem[idempotencyKey] = id;
+      return row;
+    });
+    return publicAttempt(a);
+  },
+};

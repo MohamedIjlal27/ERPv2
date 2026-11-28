@@ -1,0 +1,121 @@
+feature,area,priority,original,clone,notes
+QR table landing resolves venue + table,pay-at-table,must,yes,no,S01; P2
+NFC table tag opens same route,pay-at-table,should,yes,no,P12; generic NTAG with URL
+Live bill from POS with line items,pay-at-table,must,yes,no,S02; FakePOS in clone
+5% VAT line + TRN on bill and receipt,pay-at-table,must,inferred,no,UAE requirement; S02 S10
+Service charge line,pay-at-table,must,inferred,no,configurable per venue
+Pay full bill,pay-at-table,must,yes,no,F01
+Split equally (people + shares),pay-at-table,must,yes,no,F02; P2
+Split by item incl. shared items,pay-at-table,must,yes,no,F03; P2
+Split by custom amount,pay-at-table,must,yes,no,F04; P2
+Remaining amount and paid-by-others shown live,pay-at-table,must,inferred,no,Realtime
+Tip presets + custom + no tip,pay-at-table,must,yes,no,S07; P2 P5
+Tip attributed to table's staff member,pay-at-table,must,inferred,no,P11 tips tracking
+Apple Pay / Google Pay,pay-at-table,must,yes,no,via PSP hosted/wallet; FakeProvider first
+Card via hosted PSP checkout only,pay-at-table,must,yes,no,no card fields in our code (PCI SAQ A)
+E-receipt (view / send / PDF),pay-at-table,must,yes,no,S10; P2 P5
+Review prompt with rating routing,pay-at-table,should,yes,no,F09; high->external low->private+alert
+Post-payment promo card,pay-at-table,could,yes,no,S12; P2
+Two guests paying one table concurrently,pay-at-table,must,inferred,no,F05; per-payer reservations
+Bill changed mid-payment handling,pay-at-table,must,inferred,no,F06; bill.version
+Partial payment leaves table open,pay-at-table,must,inferred,no,F07
+Failed payment retry,pay-at-table,must,inferred,no,F08
+Offline / slow network guest shell,pay-at-table,must,inferred,no,F28; pay disabled offline
+Table settled state,pay-at-table,must,inferred,no,S15
+Arabic + English with RTL on guest page,pay-at-table,must,yes,no,P10 lists EN+AR
+Live demo venue,marketing,should,yes,no,S96; P3 P4 link a live demo
+Browse menu by category,digital-menu,must,yes,no,S16; P4
+Item detail with modifiers,digital-menu,must,yes,no,S17; P3
+Allergen flags,digital-menu,must,yes,no,P3
+Item availability toggle (86),digital-menu,must,yes,no,P4 one-click hide
+Item + category availability schedules,digital-menu,should,yes,no,P4
+Real-time menu updates,digital-menu,must,yes,no,F19; Realtime
+Menu branding/theme per venue,digital-menu,should,yes,no,P4
+Menu translations EN/AR,digital-menu,must,inferred,no,
+Menu search + dietary filter,digital-menu,could,no,no,clone addition
+Cart with modifiers and notes,order-and-pay,must,yes,no,S18; P3
+Upsell suggestions,order-and-pay,should,yes,no,P3 P4
+Order pay now,order-and-pay,must,yes,no,F10
+Order pay later (add to table bill),order-and-pay,must,yes,no,F11; P12
+Order status tracking,order-and-pay,should,inferred,no,S19
+Order alerts to staff + accept/reject,order-and-pay,must,yes,no,S43; P3
+Push order to POS (adapter),order-and-pay,must,yes,no,FakePOS
+Standalone mode without POS,order-and-pay,must,yes,no,P3 P5
+Counter / poolside ordering,order-and-pay,should,yes,no,P3; Area entity
+Create payment link (fixed or open amount),payment-links,must,yes,no,S63; P12
+Share via WhatsApp / SMS / email / copy,payment-links,must,yes,no,P12; share sheet / deep links only
+Link expiry + expired page,payment-links,must,inferred,no,S21; scheduled job
+Link statuses (active/paid/expired/cancelled),payment-links,must,inferred,no,
+Deposits / partial link payments,payment-links,could,no,no,clone addition for reservations
+Terminal: retrieve bill by table,softpos,must,yes,no,S36; P5 P12
+Terminal: split on device,softpos,must,yes,no,S37; P5
+Terminal: preset tips on device,softpos,must,yes,no,S38; P5
+Terminal: tap-to-pay UI,softpos,must,yes,no,S39; FakeTerminalAdapter only
+Terminal: auto-close table in POS,softpos,should,yes,no,P5
+Terminal: standalone amount entry,softpos,must,yes,no,F15; P5
+Terminal: receipt by QR/SMS/email,softpos,should,yes,no,S40
+Terminal device registry,softpos,should,inferred,no,S69
+Real certified tap-to-pay,softpos,skip,yes,no,needs certified PSP SDK + entitlement + PSP approval
+Staff OTP login,staff-app,must,yes,no,S30; P11
+Role-based screens,staff-app,must,yes,no,P11 latest version
+Multi-venue switcher,staff-app,must,yes,no,P11
+Live floor view of tables,staff-app,must,yes,no,S32; P11
+Real-time payment notifications,staff-app,must,yes,no,S34; P11 P2
+Notification history with type badges,staff-app,should,yes,no,P11
+Announcements tab,staff-app,could,yes,no,S35; P11
+My tips view,staff-app,must,yes,no,S41; P11
+Missions / targets,staff-app,could,yes,no,S42; P11
+Low-review alert to team,staff-app,should,yes,no,P5
+Dashboard overview KPIs by venue/date,dashboard,must,inferred,no,S51
+Org > venue structure,dashboard,must,inferred,no,S52
+Tables and areas management,dashboard,must,inferred,no,S53
+QR code generation + print sheet,dashboard,must,inferred,no,S53
+Menu manager,dashboard,must,yes,no,S54; P4
+Orders list,dashboard,must,inferred,no,S55
+Payments list (QR/terminal/link),dashboard,must,yes,no,S56; P13 unified
+Transaction detail,dashboard,must,inferred,no,S57
+Refunds full/partial with reason,dashboard,must,inferred,no,F16
+Reconciliation report (POS vs PSP vs payouts),dashboard,must,yes,no,S58; P5
+Tips per staff report,dashboard,must,yes,no,S59
+Tip pooling rules,dashboard,should,no,no,clone addition
+Reviews and private feedback,dashboard,should,yes,no,S60
+Customers / club tiers / segments,dashboard,could,yes,no,S61; P11
+Campaign & rewards wizard,dashboard,could,yes,no,S62; P11
+Staff invite + roles per venue,dashboard,must,inferred,no,S64
+POS integration settings,dashboard,must,yes,no,S65
+Venue settings (tips/VAT/service/review URL/branding),dashboard,must,inferred,no,S66
+Send receipt from dashboard,dashboard,should,yes,no,P5
+Reports export (sales/VAT/tips/refunds),dashboard,must,inferred,no,S67
+Audit log,dashboard,must,no,no,clone requirement
+Rewards partner insights,dashboard,could,yes,no,S70; P7
+Diner phone OTP signup,rewards,must,yes,no,S80; P10
+PDPL consent capture + versioning,rewards,must,inferred,no,S80 S88
+Free trial then monthly subscription,rewards,must,yes,no,S81; P7; hosted PSP subscription
+Discover venues with offers (list/map),rewards,must,yes,no,S82; P7 P10
+Venue offer detail + claim voucher,rewards,must,yes,no,S83 S84; P7
+Discount auto-applied at checkout,rewards,must,yes,no,F24; P7
+Bank offers stacking,rewards,could,yes,no,needs bank deals; modelled only
+Scan QR from app,rewards,must,yes,no,S85; P10
+Wallet / transaction history,rewards,must,yes,no,S86; P10
+Points ledger,rewards,should,inferred,no,brief requirement; ref shows wallet balance
+Cancel subscription in app,rewards,must,yes,no,F25; P7
+Data export / delete,rewards,must,yes,no,S88 S23; P1 P10
+POS adapter interface,pos,must,yes,no,PosAdapter
+FakePOS (create/edit/void/close bills),pos,must,no,no,drives race tests
+Integrations directory page,marketing,should,yes,no,S92; P6
+Real POS integrations (Micros/Foodics/Revel/etc),pos,skip,yes,no,partner programmes + certification
+PSP adapter interface + FakeProvider,payments,must,no,no,PaymentProvider
+Idempotent payments,payments,must,inferred,no,idempotency_key per attempt
+Webhook event ledger with dedupe,payments,must,inferred,no,PspEvent unique event_id
+PSP onboarding / KYC / payouts,payments,skip,yes,no,needs licensed PSP + user accounts
+CBUAE licensing,payments,skip,n/a,no,legal; operate on licensed PSP rails
+Marketing home,marketing,must,yes,no,S90; original copy
+Product pages,marketing,must,yes,no,S91
+Book a demo form,marketing,must,yes,no,S94; P8 fields
+Use cases (hotels/lounges/pool/cafes),marketing,should,partial,no,S97
+Customer stories template,marketing,could,yes,no,S93; own content only
+Pricing page,marketing,should,no,no,S98; ref is quote-only
+Multi-country contact,marketing,skip,yes,no,UAE only
+Beauty / salon vertical,marketing,could,yes,no,out of scope
+Restaurant network and offers inventory,rewards,skip,yes,no,commercial asset
+qlub brand/content/stats/testimonials,brand,skip,yes,no,never copied

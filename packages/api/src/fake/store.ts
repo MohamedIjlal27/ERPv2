@@ -1,0 +1,344 @@
+/**
+ * In-browser fake backend. Mirrors the rules of supabase/migrations/0001_init.sql:
+ * reserve_bill_share, release_reservation, capture_attempt, apply_bill_totals,
+ * the provider_events dedupe and the idempotency keys. Persists to localStorage and
+ * serialises across tabs with the Web Locks API, so two-tab race tests behave like
+ * the real database (one wins, the other gets EXCEEDS_REMAINING).
+ */
+import {
+  computeTotals,
+  HOLDS_AMOUNT,
+  PayError,
+  RESERVATION_TTL_MS,
+  statusFor,
+  type Bill,
+  type BillItem,
+} from '@app/core';
+import type { Attempt, PayMethod } from '../types';
+import { DEMO_BILLS, DEMO_CHARGES, DEMO_TABLES, DEMO_VENUE, POS_CATALOG } from './seed';
+
+export interface AttemptRow extends Attempt {
+  idempotencyKey: string;
+  billVersion: number | null;
+  claims: { itemId: string; qty: number; amountMinor: number }[];
+  receiptEmail: string | null;
+  rating: number | null;
+}
+
+export interface LinkRow {
+  code: string;
+  title: string;
+  description: string | null;
+  amountMinor: number | null;
+  minAmountMinor: number | null;
+  paidMinor: number;
+  expiresAt: string;
+  status: 'active' | 'paid' | 'expired' | 'cancelled';
+}
+
+export interface FakeDb {
+  v: 2;
+  bills: Record<string, Bill>;
+  openBillByTable: Record<string, string>;
+  attempts: Record<string, AttemptRow>;
+  idem: Record<string, string>;
+  events: Record<string, true>;
+  receiptSeq: number;
+  links: Record<string, LinkRow>;
+  seq: number;
+}
+
+const KEY = 'fakedb:v2';
+const CHANNEL = 'fakedb';
+const now = () => new Date().toISOString();
+
+function newBill(db: FakeDb, tableId: string, items: BillItem[]): Bill {
+  const id = `bill-${++db.seq}`;
+  const totals = computeTotals(items, DEMO_CHARGES, { rateBp: DEMO_VENUE.vatRateBp, pricesIncludeVat: DEMO_VENUE.pricesIncludeVat });
+  const bill: Bill = {
+    id, venueId: DEMO_VENUE.id, tableId, version: 1, status: 'open', currency: 'AED', items,
+    paidMinor: 0, reservedMinor: 0, openedAt: now(), ...totals,
+  };
+  db.bills[id] = bill;
+  db.openBillByTable[tableId] = id;
+  return bill;
+}
+
+export function seedDb(): FakeDb {
+  const db: FakeDb = { v: 2, bills: {}, openBillByTable: {}, attempts: {}, idem: {}, events: {}, receiptSeq: 0, links: {}, seq: 0 };
+  for (const b of DEMO_BILLS) newBill(db, b.tableId, structuredClone(b.items));
+  const day = 86_400_000;
+  db.links = {
+    'cater-0412': { code: 'cater-0412', title: 'Office lunch catering, 40 guests', description: 'Mezze boxes and drinks, delivered Thursday 12:30.', amountMinor: 150_000, minAmountMinor: null, paidMinor: 0, expiresAt: new Date(Date.now() + 7 * day).toISOString(), status: 'active' },
+    'deposit-terrace': { code: 'deposit-terrace', title: 'Terrace booking deposit', description: 'Any amount from AED 100. Deducted from your bill on the night.', amountMinor: null, minAmountMinor: 10_000, paidMinor: 0, expiresAt: new Date(Date.now() + 2 * day).toISOString(), status: 'active' },
+    'event-old': { code: 'event-old', title: 'Iftar tasting menu', description: null, amountMinor: 32_000, minAmountMinor: null, paidMinor: 0, expiresAt: new Date(Date.now() - day).toISOString(), status: 'expired' },
+    'paid-done': { code: 'paid-done', title: 'Birthday cake order', description: null, amountMinor: 18_000, minAmountMinor: null, paidMinor: 18_000, expiresAt: new Date(Date.now() + day).toISOString(), status: 'paid' },
+  };
+  return db;
+}
+
+// ---------- persistence ----------
+let memory: FakeDb | null = null;
+const hasWindow = () => typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+
+function load(): FakeDb {
+  if (hasWindow()) {
+    try {
+      const raw = window.localStorage.getItem(KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as FakeDb;
+        if (parsed.v === 2) return parsed;
+      }
+    } catch {
+      /* corrupted or blocked: reseed */
+    }
+  }
+  return memory ?? (memory = seedDb());
+}
+
+function save(db: FakeDb) {
+  memory = db;
+  if (hasWindow()) {
+    try {
+      window.localStorage.setItem(KEY, JSON.stringify(db));
+    } catch {
+      /* storage full or blocked: in-memory only */
+    }
+  }
+}
+
+type Listener = () => void;
+const listeners = new Set<Listener>();
+let channel: BroadcastChannel | null = null;
+function ensureChannel() {
+  if (channel || typeof BroadcastChannel === 'undefined') return;
+  channel = new BroadcastChannel(CHANNEL);
+  channel.onmessage = () => listeners.forEach((l) => l());
+}
+
+export function subscribe(l: Listener): () => void {
+  ensureChannel();
+  listeners.add(l);
+  const onStorage = (e: StorageEvent) => e.key === KEY && l();
+  if (hasWindow()) window.addEventListener('storage', onStorage);
+  return () => {
+    listeners.delete(l);
+    if (hasWindow()) window.removeEventListener('storage', onStorage);
+  };
+}
+
+function notify() {
+  ensureChannel();
+  channel?.postMessage('changed');
+  listeners.forEach((l) => l());
+}
+
+/** Read-modify-write under a cross-tab lock (the fake's `select … for update`). */
+export async function tx<T>(fn: (db: FakeDb) => T): Promise<T> {
+  const run = () => {
+    const db = load();
+    sweep(db);
+    const out = fn(db);
+    save(db);
+    notify();
+    return out;
+  };
+  const locks = typeof navigator !== 'undefined' ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
+  if (locks) return locks.request('fakedb', async () => run());
+  return run();
+}
+
+export function read<T>(fn: (db: FakeDb) => T): T {
+  const db = load();
+  sweep(db);
+  return fn(db);
+}
+
+export function resetDb() {
+  const db = seedDb();
+  save(db);
+  notify();
+}
+
+// ---------- the money rules ----------
+function sweep(db: FakeDb) {
+  const t = Date.now();
+  for (const a of Object.values(db.attempts)) {
+    if (a.status === 'reserved' && a.reservedUntil && Date.parse(a.reservedUntil) < t) release(db, a, 'expired', 'TTL');
+  }
+  for (const l of Object.values(db.links)) if (l.status === 'active' && Date.parse(l.expiresAt) < t) l.status = 'expired';
+}
+
+export function reserve(
+  db: FakeDb,
+  input: { billId: string; billVersion: number; mode: AttemptRow['splitMode']; shareMinor: number; tipMinor: number; idempotencyKey: string; items?: AttemptRow['claims'] },
+): AttemptRow {
+  const existing = db.idem[input.idempotencyKey];
+  if (existing && db.attempts[existing]) return db.attempts[existing];
+  const b = db.bills[input.billId];
+  if (!b) throw new PayError('BILL_NOT_FOUND');
+  if (b.status !== 'open' && b.status !== 'part_paid') throw new PayError('BILL_NOT_PAYABLE', { status: b.status });
+  if (b.version !== input.billVersion) throw new PayError('BILL_CHANGED', { version: b.version });
+  const left = b.totalMinor - b.paidMinor - b.reservedMinor;
+  if (input.shareMinor < Math.min(DEMO_VENUE.minPaymentMinor, left)) throw new PayError('BELOW_MINIMUM');
+  if (input.shareMinor > left) throw new PayError('EXCEEDS_REMAINING', { remainingMinor: left });
+  for (const c of input.items ?? []) {
+    const it = b.items.find((i) => i.id === c.itemId);
+    if (!it || it.voided || it.claimedQty + c.qty > it.qty + 1e-9) throw new PayError('ITEM_UNAVAILABLE', { itemId: c.itemId });
+  }
+  for (const c of input.items ?? []) {
+    const it = b.items.find((i) => i.id === c.itemId)!;
+    it.claimedQty += c.qty;
+  }
+  const id = `att-${++db.seq}`;
+  const row: AttemptRow = {
+    id, billId: b.id, linkId: null, status: 'reserved', splitMode: input.mode, shareMinor: input.shareMinor, tipMinor: input.tipMinor,
+    discountMinor: 0, amountMinor: input.shareMinor + input.tipMinor, method: null, cardLast4: null, receiptNo: null, failureCode: null,
+    reservedUntil: new Date(Date.now() + RESERVATION_TTL_MS).toISOString(), createdAt: now(), capturedAt: null,
+    idempotencyKey: input.idempotencyKey, billVersion: b.version, claims: input.items ?? [], receiptEmail: null, rating: null,
+  };
+  db.attempts[id] = row;
+  db.idem[input.idempotencyKey] = id;
+  b.reservedMinor += input.shareMinor;
+  return row;
+}
+
+export function release(db: FakeDb, a: AttemptRow, to: 'cancelled' | 'expired' | 'failed', code?: string) {
+  if (!['reserved', 'pending', 'unknown'].includes(a.status)) return;
+  a.status = to;
+  a.failureCode = code ?? null;
+  const b = a.billId ? db.bills[a.billId] : undefined;
+  if (b) {
+    b.reservedMinor -= a.shareMinor;
+    for (const c of a.claims) {
+      const it = b.items.find((i) => i.id === c.itemId);
+      if (it) it.claimedQty = Math.max(0, it.claimedQty - c.qty);
+    }
+  }
+}
+
+/** capture_attempt: idempotent; late capture of a released attempt still records the money. */
+export function capture(db: FakeDb, a: AttemptRow, method: PayMethod) {
+  if (a.status === 'captured') return;
+  const b = a.billId ? db.bills[a.billId] : undefined;
+  if (b) {
+    if ((HOLDS_AMOUNT as readonly string[]).includes(a.status)) b.reservedMinor -= a.shareMinor;
+    b.paidMinor += a.shareMinor;
+    b.status = statusFor(b.totalMinor, b.paidMinor);
+    if (b.status === 'paid') delete db.openBillByTable[b.tableId ?? ''];
+  }
+  if (a.linkId) {
+    const l = db.links[a.linkId];
+    if (l) {
+      l.paidMinor += a.shareMinor;
+      if (l.amountMinor !== null && l.paidMinor >= l.amountMinor) l.status = 'paid';
+    }
+  }
+  a.status = 'captured';
+  a.method = method;
+  a.cardLast4 = method === 'card' ? '4242' : null;
+  a.capturedAt = now();
+  a.receiptNo = `HLK-${String(++db.receiptSeq).padStart(6, '0')}`;
+}
+
+/** Webhook ledger: (provider, event_id) unique. Returns false for a duplicate delivery. */
+export function recordEvent(db: FakeDb, eventId: string): boolean {
+  if (db.events[eventId]) return false;
+  db.events[eventId] = true;
+  return true;
+}
+
+/** apply_bill_totals: bump version, recompute, shed newest reservations if the new total can't hold them. */
+export function applyItems(db: FakeDb, b: Bill, items: BillItem[]) {
+  const totals = computeTotals(items, DEMO_CHARGES, { rateBp: DEMO_VENUE.vatRateBp, pricesIncludeVat: DEMO_VENUE.pricesIncludeVat });
+  b.items = items;
+  const holders = Object.values(db.attempts)
+    .filter((a) => a.billId === b.id && (a.status === 'reserved' || a.status === 'pending'))
+    .sort((x, y) => y.createdAt.localeCompare(x.createdAt) || y.id.localeCompare(x.id));
+  for (const a of holders) {
+    if (b.paidMinor + b.reservedMinor <= totals.totalMinor) break;
+    release(db, a, 'cancelled', 'BILL_CHANGED');
+  }
+  Object.assign(b, totals);
+  b.version += 1;
+  b.status = statusFor(b.totalMinor, b.paidMinor);
+}
+
+// ---------- Fake POS controls (dev page) ----------
+export const fakePos = {
+  tables: DEMO_TABLES,
+  catalog: POS_CATALOG,
+  async addItem(tableId: string, catalogIndex: number) {
+    await tx((db) => {
+      const p = POS_CATALOG[catalogIndex];
+      if (!p) return;
+      const billId = db.openBillByTable[tableId];
+      const b = billId ? db.bills[billId] : newBill(db, tableId, []);
+      if (!b) return;
+      const item: BillItem = { id: `pos-${++db.seq}`, name: p.name, nameAr: p.nameAr, qty: 1, unitPriceMinor: p.unit, lineTotalMinor: p.unit, modifiers: [], voided: false, claimedQty: 0 };
+      applyItems(db, b, [...b.items, item]);
+    });
+  },
+  async voidLastItem(tableId: string) {
+    await tx((db) => {
+      const b = db.bills[db.openBillByTable[tableId] ?? ''];
+      if (!b) return;
+      const idx = [...b.items].reverse().findIndex((i) => !i.voided && i.claimedQty === 0);
+      if (idx < 0) return;
+      const realIdx = b.items.length - 1 - idx;
+      applyItems(db, b, b.items.map((i, k) => (k === realIdx ? { ...i, voided: true } : i)));
+    });
+  },
+  async discount(tableId: string, pctBp: number) {
+    await tx((db) => {
+      const b = db.bills[db.openBillByTable[tableId] ?? ''];
+      if (!b) return;
+      const disc = Math.round((b.subtotalMinor * pctBp) / 10_000);
+      const totals = computeTotals(b.items, DEMO_CHARGES, { rateBp: DEMO_VENUE.vatRateBp, pricesIncludeVat: true }, disc);
+      applyItems(db, b, b.items);
+      Object.assign(b, totals);
+      b.status = statusFor(b.totalMinor, b.paidMinor);
+    });
+  },
+  async closeBill(tableId: string) {
+    await tx((db) => {
+      const id = db.openBillByTable[tableId];
+      if (!id || !db.bills[id]) return;
+      for (const a of Object.values(db.attempts)) if (a.billId === id) release(db, a, 'cancelled', 'BILL_CLOSED');
+      db.bills[id]!.status = 'closed';
+      delete db.openBillByTable[tableId];
+    });
+  },
+  snapshot() {
+    return read((db) => Object.values(db.bills).filter((b) => db.openBillByTable[b.tableId ?? ''] === b.id));
+  },
+  reset: resetDb,
+};
+
+// ---------- Fake PSP controls (hosted checkout stand-in) ----------
+export const fakePsp = {
+  async approve(attemptId: string, opts: { duplicateWebhook?: boolean } = {}) {
+    const deliver = () =>
+      tx((db) => {
+        const a = db.attempts[attemptId];
+        if (!a) throw new PayError('NOT_FOUND');
+        if (!recordEvent(db, `evt_${attemptId}_captured`)) return; // duplicate delivery -> no-op
+        capture(db, a, a.method ?? 'card');
+      });
+    await deliver();
+    if (opts.duplicateWebhook) await deliver();
+  },
+  async decline(attemptId: string) {
+    await tx((db) => {
+      const a = db.attempts[attemptId];
+      if (!a || !recordEvent(db, `evt_${attemptId}_failed`)) return;
+      release(db, a, 'failed', 'card_declined');
+    });
+  },
+  async timeout(attemptId: string) {
+    await tx((db) => {
+      const a = db.attempts[attemptId];
+      if (a && a.status === 'pending') a.status = 'unknown';
+    });
+  },
+};
