@@ -149,6 +149,16 @@ export const fakeApi: DataApi = {
     return out;
   },
 
+  async createLead(l) {
+    await latency();
+    requireOnline();
+    if (!l.consentContact) throw new PayError('BELOW_MINIMUM', { field: 'consent' });
+    if (l.name.trim().length < 2 || l.venueName.trim().length < 2 || l.phone.replace(/\D/g, '').length < 9) throw new PayError('BELOW_MINIMUM');
+    if (l.email && !/^\S+@\S+\.\S+$/.test(l.email)) throw new PayError('BELOW_MINIMUM', { field: 'email' });
+    await tx((db) => { db.leads.unshift({ ...l, at: new Date().toISOString() }); });
+    return { ok: true as const };
+  },
+
   async askForCardMachine(tableId) {
     await latency();
     requireOnline();

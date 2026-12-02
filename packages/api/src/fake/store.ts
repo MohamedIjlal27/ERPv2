@@ -110,6 +110,7 @@ export interface FakeDb {
   announcements: AnnouncementDb[];
   orders: Record<string, OrderDb>;
   rewards: RewardsDb;
+  leads: (import('../types').LeadInput & { at: string })[];
   cases: { ref: string; at: string; attemptId: string; reason: 'charged_wrong' | 'charged_twice' | 'discount_missing' | 'other'; text: string; status: 'open' | 'resolved'; resolution: string | null }[];
   bills: Record<string, Bill>;
   openBillByTable: Record<string, string>;
@@ -121,7 +122,7 @@ export interface FakeDb {
   seq: number;
 }
 
-const KEY = 'fakedb:v8';
+const KEY = 'fakedb:v9';
 const CHANNEL = 'fakedb';
 const now = () => new Date().toISOString();
 
@@ -141,7 +142,7 @@ export function seedDb(): FakeDb {
   const db: FakeDb = {
     v: 3, venue: structuredClone(DEMO_VENUE), charges: structuredClone(DEMO_CHARGES),
     tables: DEMO_TABLES.map((t, i) => ({ ...t, area: i < 8 ? 'Indoor' : 'Terrace', staffId: DEMO_STAFF.find((s) => s.name === t.serverFirstName)?.id ?? null })),
-    staff: structuredClone(DEMO_STAFF), menu: structuredClone(DEMO_MENU), refunds: {}, audit: [], notifications: [], orders: {}, rewards: seedRewards(), cases: [],
+    staff: structuredClone(DEMO_STAFF), menu: structuredClone(DEMO_MENU), refunds: {}, audit: [], notifications: [], orders: {}, rewards: seedRewards(), cases: [], leads: [],
     announcements: [
       { id: 'an-1', at: new Date(Date.now() - 3 * 3_600_000).toISOString(), by: 'Karim', title: 'Kibbeh is off tonight', body: 'Supplier delay. Suggest the halloumi instead.' },
       { id: 'an-2', at: new Date(Date.now() - 26 * 3_600_000).toISOString(), by: 'Noura', title: 'Weekend brunch starts Friday', body: 'Breakfast menu runs until 15:00 on Fridays and Saturdays.' },

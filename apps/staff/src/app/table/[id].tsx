@@ -27,6 +27,7 @@ export default function TableDetail() {
           onPress={() => router.push(`/terminal?table=${String(id)}`)} />
       ) : undefined}
     >
+      {s.data ? <Button variant="secondary" testID="open-bill-builder" label={bill ? L({ en: 'Add items to the bill', ar: 'إضافة عناصر إلى الفاتورة' }) : L({ en: 'Start a bill', ar: 'بدء فاتورة' })} onPress={() => router.push(`/table/add?id=${String(id)}`)} /> : null}
       {s.error ? <ErrorBox code={s.error} onRetry={s.reload} /> : !s.data ? <Loading /> : !bill ? (
         <Card><Text variant="body" tone="text-muted">{L({ en: 'No open bill on this table.', ar: 'لا توجد فاتورة مفتوحة على هذه الطاولة.' })}</Text></Card>
       ) : (

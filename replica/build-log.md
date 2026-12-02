@@ -149,3 +149,18 @@ Open: the diner app's web preview has its own demo data (separate origin); point
 | F7 100% tips to staff | done | staff My tips + dashboard tips copy |
 | F8 offer windows | done | diner venue chips (valid now / days + hours); member discount only inside the window (tested) |
 Tests: 43 passing (+3).
+
+## 2026-12-02: marketing site (M10) + staff bill builder
+
+| ID | screen | status | notes |
+| --- | --- | --- | --- |
+| S90 | Home | done | positioning A from fixes.md; original copy EN/AR; verified at 1280 px |
+| S91 | Product pages ×6 | done | static params; terminal page states it is not live |
+| S92 | Integrations | done | honest status: only standalone/WhatsApp/CSV "available", every POS/PSP "planned" |
+| S93 | Customer stories | not built | no own customers yet; never reuse the reference's stories |
+| S94 | Book a demo | done | consent required; lead stored (verified) |
+| S96 | Demo hub | done | moved to /demo |
+| S97 | Use cases | done | |
+| S98 | Pricing | placeholder | numbers come from replica-launch |
+| S99 | Privacy / terms | draft | marked not in force; need UAE counsel |
+| staff | Bill builder | done | table → Add items / Start a bill, entered orders auto-accepted (for venues without a POS) |

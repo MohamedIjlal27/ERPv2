@@ -23,7 +23,7 @@ Failed payment retry,pay-at-table,must,inferred,yes,F08 | build: S13; new idempo
 Offline / slow network guest shell,pay-at-table,must,inferred,partial,F28; pay disabled offline | build: static HTML shell + offline banner + pay disabled; no service-worker cache yet
 Table settled state,pay-at-table,must,inferred,yes,S15 | build: S15
 Arabic + English with RTL on guest page,pay-at-table,must,yes,yes,P10 lists EN+AR | build: AR copy is a draft for native review
-Live demo venue,marketing,should,yes,partial,S96; P3 P4 link a live demo | build: home page links demo tables; no marketing page yet
+Live demo venue,marketing,should,yes,yes,S96; P3 P4 link a live demo | build: home page links demo tables; no marketing page yet
 Browse menu by category,digital-menu,must,yes,yes,S16; P4 | build: S16 read-only
 Item detail with modifiers,digital-menu,must,yes,yes,"S17; P3 | build: S17 single/multi groups, min/max, sold-out modifiers, qty, kitchen note, live price"
 Allergen flags,digital-menu,must,yes,yes,P3
@@ -102,19 +102,19 @@ Cancel subscription in app,rewards,must,yes,yes,F25; P7 | build: keeps benefits 
 Data export / delete,rewards,must,yes,yes,"S88 S23; P1 P10 | build: S88 JSON export; delete scrubs PII, cancels, unlinks payments"
 POS adapter interface,pos,must,yes,partial,PosAdapter | build: FakePOS only; interface formalised in backend
 FakePOS (create/edit/void/close bills),pos,must,no,yes,drives race tests | build: /dev/fake-pos
-Integrations directory page,marketing,should,yes,no,S92; P6
+Integrations directory page,marketing,should,yes,yes,S92; P6
 Real POS integrations (Micros/Foodics/Revel/etc),pos,skip,yes,no,partner programmes + certification
 PSP adapter interface + FakeProvider,payments,must,no,partial,PaymentProvider | build: fake behind DataApi; standalone PaymentProvider package pending backend
 Idempotent payments,payments,must,inferred,yes,idempotency_key per attempt | build: fake + SQL
 Webhook event ledger with dedupe,payments,must,inferred,yes,PspEvent unique event_id | build: fake + SQL; duplicate webhook verified in browser
 PSP onboarding / KYC / payouts,payments,skip,yes,no,needs licensed PSP + user accounts
 CBUAE licensing,payments,skip,n/a,no,legal; operate on licensed PSP rails
-Marketing home,marketing,must,yes,no,S90; original copy
-Product pages,marketing,must,yes,no,S91
-Book a demo form,marketing,must,yes,no,S94; P8 fields
-Use cases (hotels/lounges/pool/cafes),marketing,should,partial,no,S97
+Marketing home,marketing,must,yes,yes,S90; original copy
+Product pages,marketing,must,yes,yes,S91
+Book a demo form,marketing,must,yes,yes,S94; P8 fields
+Use cases (hotels/lounges/pool/cafes),marketing,should,partial,yes,S97
 Customer stories template,marketing,could,yes,no,S93; own content only
-Pricing page,marketing,should,no,no,S98; ref is quote-only
+Pricing page,marketing,should,no,partial,S98; ref is quote-only
 Multi-country contact,marketing,skip,yes,no,UAE only
 Beauty / salon vertical,marketing,could,yes,no,out of scope
 Restaurant network and offers inventory,rewards,skip,yes,no,commercial asset
@@ -127,3 +127,4 @@ Ask for the card machine button (alerts server),pay-at-table,should,no,yes,F5 en
 "Report a problem with this payment (case + reference, dashboard)",pay-at-table,should,no,yes,F6 entrepreneur: theme 7
 "100% of tips to staff, shown in staff app",staff-app,should,no,yes,"F7 entrepreneur: theme 8 (thin, competitor)"
 Offer validity windows shown before visiting; auto-applied,rewards,should,no,yes,F8 entrepreneur: theme 5
+Staff bill builder (add menu items to a table bill without a POS),staff-app,should,no,yes,build: staff table detail → Add items / Start a bill; uses live menu + server pricing; entered orders auto-accepted

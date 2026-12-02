@@ -130,6 +130,8 @@ export interface DataApi {
   sendReceipt(attemptId: string, email: string): Promise<void>;
   getMenu(venueId: string): Promise<Menu>;
   getLink(code: string): Promise<PaymentLinkPublic>;
+  /** S94 demo request from the marketing site */
+  createLead(l: LeadInput): Promise<{ ok: true }>;
   /** F5: guest prefers the card machine; alerts the table's server */
   askForCardMachine(tableId: string): Promise<void>;
   /** F6: guest reports a problem with a payment; returns a case reference */
@@ -536,4 +538,16 @@ export interface CaseRow {
   text: string;
   status: 'open' | 'resolved';
   resolution: string | null;
+}
+
+export interface LeadInput {
+  name: string;
+  venueName: string;
+  phone: string;
+  email: string;
+  city: string;
+  tablesBucket: 'none' | '0-10' | '11-20' | '21-40' | '40+';
+  products: string[];
+  posSystem: string;
+  consentContact: boolean;
 }
