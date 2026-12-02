@@ -65,6 +65,8 @@ export interface ReserveInput {
   idempotencyKey: string;
   /** server recomputes the member discount from the signed-in diner; never trusted from the client */
   applyMemberDiscount?: boolean;
+  /** points to spend on this payment (1 point = 1 fil); server checks the balance */
+  redeemPoints?: number;
 }
 
 export interface MenuModifier {
@@ -128,6 +130,10 @@ export interface DataApi {
   sendReceipt(attemptId: string, email: string): Promise<void>;
   getMenu(venueId: string): Promise<Menu>;
   getLink(code: string): Promise<PaymentLinkPublic>;
+  /** F5: guest prefers the card machine; alerts the table's server */
+  askForCardMachine(tableId: string): Promise<void>;
+  /** F6: guest reports a problem with a payment; returns a case reference */
+  reportProblem(attemptId: string, reason: 'charged_wrong' | 'charged_twice' | 'discount_missing' | 'other', text: string): Promise<{ caseRef: string }>;
   reserveLink(code: string, amountMinor: Minor, payer: { name: string; phone: string }, idempotencyKey: string): Promise<Attempt>;
 }
 
@@ -285,6 +291,8 @@ export interface DashboardApi {
   createLink(i: { title: string; description: string | null; amountMinor: Minor | null; minAmountMinor: Minor | null; expiresInDays: number }): Promise<{ code: string }>;
   cancelLink(code: string): Promise<void>;
   audit(): Promise<AuditRow[]>;
+  cases(): Promise<CaseRow[]>;
+  resolveCase(caseRef: string, note: string): Promise<void>;
   exportCsv(kind: 'payments' | 'tips' | 'recon', range: Range): Promise<string>;
 }
 
@@ -305,7 +313,7 @@ export interface FloorTable {
 export interface StaffNotification {
   id: string;
   at: string;
-  type: 'payment' | 'review_low' | 'link_paid' | 'refund' | 'order';
+  type: 'payment' | 'review_low' | 'link_paid' | 'refund' | 'order' | 'assist' | 'case';
   title: string;
   body: string;
   read: boolean;
@@ -415,6 +423,8 @@ export interface DinerSubscription {
   trialEnd: string | null;
   periodEnd: string;
   cancelAtPeriodEnd: boolean;
+  lastChargeAt: string | null;
+  lastRefundAt: string | null;
 }
 
 export interface DinerProfile {
@@ -445,6 +455,9 @@ export interface RewardOffer {
   maxDiscountMinor: Minor | null;
   memberOnly: boolean;
   validTo: string | null;
+  /** when the offer applies, in venue time (null = always) */
+  schedule: { days: number[]; from: string; to: string } | null;
+  validNow: boolean;
 }
 
 export interface RewardVenue {
@@ -478,9 +491,11 @@ export interface WalletRow {
 
 export interface MemberDiscount {
   eligible: boolean;
-  reason: 'ok' | 'signed_out' | 'not_member' | 'no_offer';
+  reason: 'ok' | 'signed_out' | 'not_member' | 'no_offer' | 'not_now';
   discountMinor: Minor;
   offerTitle: I18nText | null;
+  /** spendable points for the signed-in diner (1 point = 1 fil) */
+  pointsBalance: number;
 }
 
 export interface DinerApi {
@@ -508,4 +523,17 @@ export interface DinerApi {
   exportData(): Promise<string>;
   deleteAccount(): Promise<void>;
   memberDiscount(venueId: string, shareMinor: Minor): Promise<MemberDiscount>;
+}
+
+export interface CaseRow {
+  ref: string;
+  at: string;
+  attemptId: string;
+  receiptNo: string | null;
+  tableLabel: string | null;
+  amountMinor: Minor;
+  reason: 'charged_wrong' | 'charged_twice' | 'discount_missing' | 'other';
+  text: string;
+  status: 'open' | 'resolved';
+  resolution: string | null;
 }

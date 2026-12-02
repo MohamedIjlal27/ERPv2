@@ -47,6 +47,12 @@ export default function Venue() {
                   {o.memberOnly ? <Pill tone="highlight" label={L({ en: 'Members', ar: 'للأعضاء' })} /> : null}
                 </Row>
                 <Text variant="label" weight="regular" tone="text-muted">{tx(o.terms)}</Text>
+                {o.schedule ? (
+                  <Row gap={2}>
+                    <Pill tone={o.validNow ? 'success' : 'neutral'} label={o.validNow ? L({ en: 'Valid now', ar: 'متاح الآن' }) : L({ en: 'Not right now', ar: 'غير متاح الآن' })} />
+                    <Text variant="caption" tone="text-muted">{`${o.schedule.days.length === 7 ? L({ en: 'Every day', ar: 'كل يوم' }) : o.schedule.days.map((d) => L([{ en: 'Sun', ar: 'أحد' }, { en: 'Mon', ar: 'اثنين' }, { en: 'Tue', ar: 'ثلاثاء' }, { en: 'Wed', ar: 'أربعاء' }, { en: 'Thu', ar: 'خميس' }, { en: 'Fri', ar: 'جمعة' }, { en: 'Sat', ar: 'سبت' }][d]!)).join(', ')} · ${o.schedule.from}–${o.schedule.to}`}</Text>
+                  </Row>
+                ) : null}
                 {o.type === 'pct_off_bill' ? (
                   <Text variant="caption" tone={me?.isMember ? 'success' : 'text-muted'}>{me?.isMember ? L({ en: 'Applied automatically when you pay by QR here.', ar: 'يُطبّق تلقائيًا عند الدفع عبر رمز QR هنا.' }) : L({ en: 'Become a member to get this.', ar: 'كن عضوًا للحصول على هذا العرض.' })}</Text>
                 ) : (

@@ -34,6 +34,10 @@ export default function Profile() {
             <Text variant="h3">{L({ en: 'Membership', ar: 'العضوية' })}</Text>
             <Pill tone={me?.isMember ? 'success' : 'neutral'} label={!sub ? L({ en: 'Not a member', ar: 'غير عضو' }) : sub.status === 'trialing' ? L({ en: 'Free month', ar: 'الشهر المجاني' }) : sub.status === 'active' ? L({ en: 'Active', ar: 'نشطة' }) : L({ en: 'Ended', ar: 'منتهية' })} />
           </Row>
+          {sub?.lastRefundAt && !me?.isMember ? <Banner tone="success" body={L({ en: 'Cancelled within 48 hours of the charge, so it was refunded in full.', ar: 'تم الإلغاء خلال 48 ساعة من الخصم، لذلك تم رد المبلغ بالكامل.' })} /> : null}
+          {sub && me?.isMember && sub.status === 'trialing' && !sub.cancelAtPeriodEnd && sub.trialEnd && Date.parse(sub.trialEnd) - Date.now() < 3 * 86_400_000 ? (
+            <Banner tone="warning" body={L({ en: `Your free month ends on ${fmtDate(sub.trialEnd, locale)}. You'll be charged ${money(sub.priceMinor)} unless you cancel.`, ar: `ينتهي شهرك المجاني في ${fmtDate(sub.trialEnd, locale)}. سيتم خصم ${money(sub.priceMinor)} ما لم تلغِ.` })} />
+          ) : null}
           {sub && me?.isMember ? (
             <>
               <Text variant="body">{sub.cancelAtPeriodEnd

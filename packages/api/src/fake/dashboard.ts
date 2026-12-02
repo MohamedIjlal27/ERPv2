@@ -401,6 +401,26 @@ export const fakeDashboard: DashboardApi = {
     return read((db) => db.audit.slice(0, 200));
   },
 
+  async cases() {
+    guard('payments.view');
+    await wait();
+    return read((db) => db.cases.map((c) => {
+      const a = db.attempts[c.attemptId];
+      return { ...c, receiptNo: a?.receiptNo ?? null, tableLabel: db.tables.find((t) => t.id === a?.tableId)?.label ?? null, amountMinor: a?.amountMinor ?? 0 };
+    }));
+  },
+
+  async resolveCase(caseRef, note) {
+    const s = guard('payments.refund');
+    await tx((db) => {
+      const c = db.cases.find((x) => x.ref === caseRef);
+      if (!c) throw new PayError('NOT_FOUND');
+      c.status = 'resolved';
+      c.resolution = note.trim() || 'Resolved';
+      audit(db, s.name, 'case.resolve', 'case', `${caseRef}: ${c.resolution}`);
+    });
+  },
+
   async exportCsv(kind, range) {
     guard('reports.export');
     if (kind === 'payments') {

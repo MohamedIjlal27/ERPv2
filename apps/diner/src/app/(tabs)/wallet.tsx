@@ -28,7 +28,7 @@ export default function WalletScreen() {
           <AmountText minor={me?.savedMinor ?? 0} variant="h2" />
         </Card>
       </View>
-      <Text variant="caption" tone="text-muted">{L({ en: 'You earn 1 point for every AED 1 you pay as a member (placeholder rule). Redeeming points comes later.', ar: 'تحصل على نقطة لكل درهم تدفعه كعضو (قاعدة مؤقتة). استبدال النقاط لاحقًا.' })}</Text>
+      <Text variant="caption" tone="text-muted">{L({ en: 'How points work: 1 point for every AED 1 you pay as a member. 100 points = AED 1 off, at any partner, any day. Tick “Use points” when you pay. Points last 12 months.', ar: 'كيف تعمل النقاط: نقطة لكل درهم تدفعه كعضو. 100 نقطة = خصم درهم واحد لدى أي شريك وفي أي يوم. اختر "استخدم النقاط" عند الدفع. تبقى النقاط صالحة 12 شهرًا.' })}</Text>
       <ScrollView horizontal contentContainerStyle={{ gap: space[2] }}>
         <Chip label={L({ en: 'History', ar: 'السجل' })} selected={tab === 'history'} onPress={() => setTab('history')} />
         <Chip label={L({ en: 'Vouchers', ar: 'القسائم' })} selected={tab === 'vouchers'} onPress={() => setTab('vouchers')} />

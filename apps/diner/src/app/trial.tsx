@@ -46,7 +46,7 @@ export default function Trial() {
         <Stack gap={2}>
           <Row gap={2}><Gift size={22} color={c.accent} /><Text variant="h2">{L({ en: 'Membership', ar: 'العضوية' })}</Text></Row>
           <Text variant="body">{L({ en: `Free until ${endsOn}, then ${price} a month.`, ar: `مجانًا حتى ${endsOn}، ثم ${price} شهريًا.` })}</Text>
-          <Text variant="label" weight="regular" tone="text-muted">{L({ en: '• Member discounts at partner venues, applied when you pay\n• Points on every member payment\n• Cancel any time in the app; you keep benefits until the period ends', ar: '• خصومات للأعضاء لدى المطاعم الشريكة تُطبّق عند الدفع\n• نقاط على كل دفعة للأعضاء\n• ألغِ في أي وقت من التطبيق، وتبقى المزايا حتى نهاية الفترة' })}</Text>
+          <Text variant="label" weight="regular" tone="text-muted">{L({ en: '• Member discounts at partner venues, applied when you pay\n• Points on every member payment, spendable on any bill\n• Cancel in one tap, no fee. Cancel within 48 hours of a charge and we refund it in full', ar: '• خصومات للأعضاء لدى المطاعم الشريكة تُطبّق عند الدفع\n• نقاط على كل دفعة للأعضاء يمكن استخدامها في أي فاتورة\n• ألغِ بنقرة واحدة بدون رسوم. إذا ألغيت خلال 48 ساعة من الخصم نرد المبلغ بالكامل' })}</Text>
         </Stack>
       </Card>
       <Text variant="caption" tone="text-muted">{L({ en: `We'll ask for a card on our payment partner's secure page. Nothing is charged today. We remind you 3 days before the free month ends. Placeholder price: ${price}.`, ar: `سنطلب بطاقة في صفحة شريك الدفع الآمنة. لن يتم خصم أي مبلغ اليوم. سنذكّرك قبل 3 أيام من انتهاء الشهر المجاني. سعر مؤقت: ${price}.` })}</Text>

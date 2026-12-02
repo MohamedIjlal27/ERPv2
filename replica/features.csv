@@ -119,3 +119,11 @@ Multi-country contact,marketing,skip,yes,no,UAE only
 Beauty / salon vertical,marketing,could,yes,no,out of scope
 Restaurant network and offers inventory,rewards,skip,yes,no,commercial asset
 qlub brand/content/stats/testimonials,brand,skip,yes,no,never copied
+No guest-paid fee to pay by phone (stated on bill + checkout),pay-at-table,must,no,yes,"F1 entrepreneur: theme 2, 20 low / 3 sources"
+Tip never preselected; venue cannot enable a default tip,pay-at-table,must,no,yes,F2 entrepreneur: theme 4
+No subscription sign-up in the payment flow; reminder before first charge; no-fee cancel; 48h refund,rewards,must,no,partial,"F3 entrepreneur: theme 1, 20 low / 3 sources | build: in-app banner reminder only; real push/SMS reminder needs backend + messaging"
+"Spend points at checkout at any partner (100 pts = AED 1, 12-month life)",rewards,must,no,yes,"F4 entrepreneur: theme 3, 26 low / 1 source"
+Ask for the card machine button (alerts server),pay-at-table,should,no,yes,F5 entrepreneur: themes 2+10
+"Report a problem with this payment (case + reference, dashboard)",pay-at-table,should,no,yes,F6 entrepreneur: theme 7
+"100% of tips to staff, shown in staff app",staff-app,should,no,yes,"F7 entrepreneur: theme 8 (thin, competitor)"
+Offer validity windows shown before visiting; auto-applied,rewards,should,no,yes,F8 entrepreneur: theme 5

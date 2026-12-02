@@ -135,8 +135,11 @@ export default function PayScreen() {
     if (step !== 'checkout' || !venue || !share) return;
     rewards.memberDiscount(venue.id, share).then(setMember).catch(() => setMember(null));
   }, [step, venue, share, memberTick]);
+  const [usePoints, setUsePoints] = useState(false);
   const discountMinor = member?.eligible && applyMember ? member.discountMinor : 0;
-  const total = share + tipMinor - discountMinor;
+  // F4: points (1 point = 1 fil) capped so the share stays payable; the server re-checks the balance
+  const pointsMinor = usePoints && member ? Math.max(0, Math.min(member.pointsBalance, share - discountMinor - 100)) : 0;
+  const total = share + tipMinor - discountMinor - pointsMinor;
 
   // ---------- loading / not payable ----------
   if (!bill || !venue || g.billPhase !== 'ready') {
@@ -186,6 +189,7 @@ export default function PayScreen() {
         shareMinor: share,
         tipMinor,
         applyMemberDiscount: !!member?.eligible && applyMember,
+        redeemPoints: pointsMinor || undefined,
         items: split.lines,
         idempotencyKey: idemKey,
       });
@@ -362,11 +366,23 @@ export default function PayScreen() {
           {summaryRow(t('checkout.share'), share)}
           {summaryRow(t('checkout.tip'), tipMinor)}
           {discountMinor ? summaryRow(t('checkout.memberDiscount'), -discountMinor) : null}
+          {pointsMinor ? summaryRow(t('checkout.points'), -pointsMinor) : null}
           <Divider />
           {summaryRow(t('checkout.total'), total, true)}
         </Stack>
       </Card>
       <MemberBox member={member} apply={applyMember} onToggle={setApplyMember} onSignedIn={() => setMemberTick((n) => n + 1)} />
+      {member && member.pointsBalance >= 100 && share - discountMinor > 200 ? (
+        <Card>
+          <Pressable role="switch" aria-checked={usePoints} testID="use-points" onPress={() => setUsePoints(!usePoints)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
+            <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: usePoints ? c.accent : c['border-input'], backgroundColor: usePoints ? c.accent : 'transparent' }} />
+            <View style={{ flex: 1 }}>
+              <Text variant="body" weight="semibold">{t('checkout.usePoints', { points: Math.min(member.pointsBalance, share - discountMinor - 100), amount: money(Math.min(member.pointsBalance, share - discountMinor - 100)) })}</Text>
+              <Text variant="caption" tone="text-muted">{t('checkout.pointsHelp')}</Text>
+            </View>
+          </Pressable>
+        </Card>
+      ) : null}
       <TextField label={t('checkout.receiptEmail')} value={email} onChangeText={setEmail} inputMode="email" autoComplete="email" ltr />
       {!g.online ? <Banner tone="offline" body={t('checkout.offline')} /> : null}
       <Stack gap={2}>
@@ -377,7 +393,7 @@ export default function PayScreen() {
       </Stack>
       <Row gap={2} style={{ alignItems: 'flex-start' }}>
         <Lock color={c['text-muted']} size={16} />
-        <Text variant="caption" tone="text-muted" style={{ flex: 1 }}>{t('checkout.secureNote')}</Text>
+        <Text variant="caption" tone="text-muted" style={{ flex: 1 }}>{`${t('checkout.noFee')} ${t('checkout.secureNote')}`}</Text>
       </Row>
     </Stack>
   );
@@ -429,6 +445,9 @@ function MemberBox({ member, apply, onToggle, onSignedIn }: { member: MemberDisc
     );
   }
   if (member.reason === 'no_offer') return null;
+  if (member.reason === 'not_now') {
+    return <Text variant="caption" tone="text-muted">{t('checkout.memberNotNow', { offer: member.offerTitle ? (locale === 'ar' && member.offerTitle.ar ? member.offerTitle.ar : member.offerTitle.en) : '' })}</Text>;
+  }
   if (member.reason === 'not_member') {
     return <Text variant="caption" tone="text-muted">{locale === 'ar' ? 'لست عضوًا بعد. ابدأ شهرك المجاني من تطبيق المكافآت لتحصل على خصم هنا.' : 'Not a member yet. Start your free month in the rewards app to save here.'}</Text>;
   }

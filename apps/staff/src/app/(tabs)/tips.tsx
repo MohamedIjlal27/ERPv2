@@ -29,6 +29,7 @@ export default function MyTips() {
           </Stack>
         </Card>
       )}
+      <Text variant="caption" tone="text-muted">{L({ en: 'You receive 100% of your tips. Nothing is deducted; card fees on tips are paid by the venue.', ar: 'تحصل على 100% من إكرامياتك. لا يُخصم أي شيء؛ وتتحمل المنشأة رسوم البطاقات على الإكراميات.' })}</Text>
       <Text variant="h2">{L({ en: 'Missions', ar: 'المهام' })}</Text>
       {missions.error ? <ErrorBox code={missions.error} onRetry={missions.reload} /> : !missions.data ? <Loading rows={2} /> : missions.data.map((m) => {
         const pct = Math.min(100, Math.round((m.current / m.target) * 100));

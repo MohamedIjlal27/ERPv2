@@ -135,3 +135,17 @@ Not done: upsell suggestions, counter pickup flow, real POS order push, kitchen 
 Verified in browser: guest web: demo member sign-in at checkout → 20% off AED 399.30 = −79.86 → paid AED 319.44; capture recorded discount 7986 and +399 points. Diner app: sign-up with only the required consent → free month via fake checkout → member Discover → voucher saved → cancel (benefits until 28 Dec) → consent toggle appended → delete account (PII scrubbed, signed out) → Arabic wallet. Fixed: receipt was missing the member-discount line; consent "latest" picked the wrong row on equal timestamps (now append order).
 
 Open: the diner app's web preview has its own demo data (separate origin); points redemption; map view; real subscriptions/renewal reminders; dashboard rewards insights.
+
+## 2026-12-02: entrepreneur fixes F1–F8 (from replica/fixes.md)
+
+| fix | status | where |
+| --- | --- | --- |
+| F1 no guest fee, stated | done | bill footer + checkout note; there is no fee setting anywhere |
+| F2 tip never preselected | done | guest tip defaults to "Not this time"; settings copy; no default-tip option |
+| F3 no sign-up in payment flow, reminder, no-fee cancel, 48 h refund | partial | guest page never starts a subscription; diner profile shows a reminder banner in the last 3 days; cancel within 48 h of a charge refunds and ends now (tested); a real push/SMS reminder needs the backend |
+| F4 spend points anywhere | done | "Use points" at checkout (server re-checks balance, deducts once on capture, 12-month life); wallet explains it (tested) |
+| F5 card machine button | done | guest bill → alert to the table's server (verified) |
+| F6 report a problem | done | receipt form → CASE-xxxx reference, manager alert, dashboard "Guest cases" with resolve (verified) |
+| F7 100% tips to staff | done | staff My tips + dashboard tips copy |
+| F8 offer windows | done | diner venue chips (valid now / days + hours); member discount only inside the window (tested) |
+Tests: 43 passing (+3).

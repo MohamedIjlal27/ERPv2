@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { useRouter } from 'expo-router';
+import { api } from '@app/api';
 import { CheckCircle2, Receipt, WifiOff } from 'lucide-react-native';
 import { remainingMinor, unpaidMinor } from '@app/core';
 import { useI18n } from '@app/i18n';
@@ -13,6 +15,7 @@ export default function BillScreen() {
   const { t, money, locale } = useI18n();
   const { c } = useTheme();
   const router = useRouter();
+  const [machineAsked, setMachineAsked] = useState(false);
 
   const venue = g.ctx?.venue;
   const title = t('bill.title');
@@ -80,6 +83,7 @@ export default function BillScreen() {
       footer={
         <Stack gap={2}>
           {bill.reservedMinor > 0 ? <Text variant="caption" tone="text-muted" align="center" live>{t('bill.inProgress', { amount: money(bill.reservedMinor) })}</Text> : null}
+          <Text variant="caption" tone="text-muted" align="center">{t('checkout.noFee')}</Text>
           <Button
             size="lg"
             full
@@ -88,6 +92,12 @@ export default function BillScreen() {
             disabled={!canPay}
             onPress={() => router.push(`/t/${g.token}/pay`)}
           />
+          {machineAsked ? (
+            <Text variant="caption" tone="success" align="center" live>{t('bill.cardMachineSent')}</Text>
+          ) : (
+            <Button full variant="ghost" testID="ask-card-machine" label={t('bill.cardMachine')}
+              onPress={() => { if (g.ctx) void api.askForCardMachine(g.ctx.table.id).then(() => setMachineAsked(true)).catch(() => undefined); }} />
+          )}
         </Stack>
       }
     >

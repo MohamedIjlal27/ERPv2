@@ -32,12 +32,13 @@ export interface AttemptRow extends Attempt {
   refundedMinor: number;
   channel?: 'qr' | 'terminal' | 'link';
   dinerId?: string | null;
+  pointsRedeemed?: number;
 }
 
 export interface NotificationDb {
   id: string;
   at: string;
-  type: 'payment' | 'review_low' | 'link_paid' | 'refund' | 'order';
+  type: 'payment' | 'review_low' | 'link_paid' | 'refund' | 'order' | 'assist' | 'case';
   staffId: string | null; // null = everyone with access
   title: string;
   body: string;
@@ -109,6 +110,7 @@ export interface FakeDb {
   announcements: AnnouncementDb[];
   orders: Record<string, OrderDb>;
   rewards: RewardsDb;
+  cases: { ref: string; at: string; attemptId: string; reason: 'charged_wrong' | 'charged_twice' | 'discount_missing' | 'other'; text: string; status: 'open' | 'resolved'; resolution: string | null }[];
   bills: Record<string, Bill>;
   openBillByTable: Record<string, string>;
   attempts: Record<string, AttemptRow>;
@@ -119,7 +121,7 @@ export interface FakeDb {
   seq: number;
 }
 
-const KEY = 'fakedb:v7';
+const KEY = 'fakedb:v8';
 const CHANNEL = 'fakedb';
 const now = () => new Date().toISOString();
 
@@ -139,7 +141,7 @@ export function seedDb(): FakeDb {
   const db: FakeDb = {
     v: 3, venue: structuredClone(DEMO_VENUE), charges: structuredClone(DEMO_CHARGES),
     tables: DEMO_TABLES.map((t, i) => ({ ...t, area: i < 8 ? 'Indoor' : 'Terrace', staffId: DEMO_STAFF.find((s) => s.name === t.serverFirstName)?.id ?? null })),
-    staff: structuredClone(DEMO_STAFF), menu: structuredClone(DEMO_MENU), refunds: {}, audit: [], notifications: [], orders: {}, rewards: seedRewards(),
+    staff: structuredClone(DEMO_STAFF), menu: structuredClone(DEMO_MENU), refunds: {}, audit: [], notifications: [], orders: {}, rewards: seedRewards(), cases: [],
     announcements: [
       { id: 'an-1', at: new Date(Date.now() - 3 * 3_600_000).toISOString(), by: 'Karim', title: 'Kibbeh is off tonight', body: 'Supplier delay. Suggest the halloumi instead.' },
       { id: 'an-2', at: new Date(Date.now() - 26 * 3_600_000).toISOString(), by: 'Noura', title: 'Weekend brunch starts Friday', body: 'Breakfast menu runs until 15:00 on Fridays and Saturdays.' },
@@ -252,7 +254,7 @@ function sweep(db: FakeDb) {
 
 export function reserve(
   db: FakeDb,
-  input: { billId: string; billVersion: number; mode: AttemptRow['splitMode']; shareMinor: number; tipMinor: number; idempotencyKey: string; items?: AttemptRow['claims']; discountMinor?: number; dinerId?: string | null },
+  input: { billId: string; billVersion: number; mode: AttemptRow['splitMode']; shareMinor: number; tipMinor: number; idempotencyKey: string; items?: AttemptRow['claims']; discountMinor?: number; dinerId?: string | null; pointsRedeemed?: number },
 ): AttemptRow {
   const existing = db.idem[input.idempotencyKey];
   if (existing && db.attempts[existing]) return db.attempts[existing];
@@ -277,7 +279,7 @@ export function reserve(
     discountMinor: input.discountMinor ?? 0, amountMinor: input.shareMinor + input.tipMinor - (input.discountMinor ?? 0), method: null, cardLast4: null, receiptNo: null, failureCode: null,
     reservedUntil: new Date(Date.now() + RESERVATION_TTL_MS).toISOString(), createdAt: now(), capturedAt: null,
     idempotencyKey: input.idempotencyKey, billVersion: b.version, claims: input.items ?? [], receiptEmail: null, rating: null,
-    tableId: b.tableId, staffId: db.tables.find((t) => t.id === b.tableId)?.staffId ?? null, refundedMinor: 0, dinerId: input.dinerId ?? null,
+    tableId: b.tableId, staffId: db.tables.find((t) => t.id === b.tableId)?.staffId ?? null, refundedMinor: 0, dinerId: input.dinerId ?? null, pointsRedeemed: input.pointsRedeemed ?? 0,
   };
   db.attempts[id] = row;
   db.idem[input.idempotencyKey] = id;
@@ -321,6 +323,9 @@ export function capture(db: FakeDb, a: AttemptRow, method: PayMethod) {
   a.cardLast4 = method === 'card' ? '4242' : null;
   a.capturedAt = now();
   a.receiptNo = `HLK-${String(++db.receiptSeq).padStart(6, '0')}`;
+  if (a.dinerId && a.pointsRedeemed && !db.rewards.points.some((x) => x.key === `redeem:${a.id}`)) {
+    db.rewards.points.push({ id: `pt-${++db.seq}`, dinerId: a.dinerId, delta: -a.pointsRedeemed, reason: 'redeem', attemptId: a.id, key: `redeem:${a.id}`, at: now() });
+  }
   if (a.dinerId && !db.rewards.points.some((x) => x.key === `earn:${a.id}`)) {
     // placeholder rule: 1 point per AED 1 of the bill share (set in replica-launch)
     db.rewards.points.push({ id: `pt-${++db.seq}`, dinerId: a.dinerId, delta: Math.floor(a.shareMinor / 100), reason: 'earn_payment', attemptId: a.id, key: `earn:${a.id}`, at: now() });

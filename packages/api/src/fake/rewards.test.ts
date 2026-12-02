@@ -48,3 +48,32 @@ describe('fake rewards', () => {
     expect(a.discountMinor).toBe(0);
   });
 });
+
+describe('entrepreneur fixes (F3, F4, F8)', () => {
+  it('F4 spends points against the real balance and deducts once on capture', async () => {
+    resetDb();
+    await r.signIn('dn-1'); // seeded with 120 points
+    const bill = read((db) => db.bills[db.openBillByTable['table-12']!]!);
+    const a = await fakeApi.reserve({ billId: bill.id, billVersion: bill.version, mode: 'custom', shareMinor: 10_000, tipMinor: 0, idempotencyKey: 'P1', redeemPoints: 5_000 });
+    expect(a.discountMinor).toBe(120); // capped to balance
+    await tx((db) => { capture(db, db.attempts[a.id]!, 'card'); capture(db, db.attempts[a.id]!, 'card'); });
+    const me = await r.me();
+    expect(me.points).toBe(0 + 100); // 120 spent, 100 earned on the 100 AED share
+  });
+  it('F3 cancelling within 48h of a charge refunds and ends now; no fee', async () => {
+    resetDb();
+    await r.signIn('dn-1');
+    await tx((db) => { const d = db.rewards.diners.find((x) => x.id === 'dn-1')!; d.sub = { ...d.sub!, status: 'active', lastChargeAt: new Date(Date.now() - 3_600_000).toISOString() }; });
+    const p = await r.cancelSubscription();
+    expect(p.subscription?.status).toBe('cancelled');
+    expect(p.subscription?.lastRefundAt).not.toBeNull();
+    expect(p.isMember).toBe(false);
+  });
+  it('F8 time-windowed offers only apply inside the window', async () => {
+    const { validNow } = await import('./rewards');
+    const sched = { schedule: { days: [1, 2, 3, 4, 5], from: '12:00', to: '17:00' }, validTo: null };
+    expect(validNow(sched, new Date('2026-12-07T10:00:00Z'))).toBe(true);  // Mon 14:00 Dubai
+    expect(validNow(sched, new Date('2026-12-07T15:00:00Z'))).toBe(false); // Mon 19:00 Dubai
+    expect(validNow(sched, new Date('2026-12-05T10:00:00Z'))).toBe(false); // Sat
+  });
+});

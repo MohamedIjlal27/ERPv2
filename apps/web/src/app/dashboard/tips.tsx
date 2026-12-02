@@ -16,7 +16,7 @@ export default function Tips() {
     <DashShell title={{ en: 'Tips', ar: 'الإكراميات' }} requires="tips.view_own" action={<RangePicker value={range} onChange={setRange} />}>
       <Stack gap={3}>
         {!can(session?.role, 'tips.view_all') ? <Banner tone="info" body={L({ en: 'You are seeing your own tips only.', ar: 'تظهر لك إكرامياتك فقط.' })} /> : null}
-        <Text variant="body" tone="text-muted">{L({ en: 'Tips go to the server assigned to the table when the guest paid. Refunded payments are left out.', ar: 'تذهب الإكرامية إلى النادل المسؤول عن الطاولة وقت الدفع. لا تُحتسب المدفوعات المستردة.' })}</Text>
+        <Text variant="body" tone="text-muted">{L({ en: 'Staff receive 100% of their tips: nothing is deducted, and card fees on tips are paid by the venue. Tips go to the server assigned to the table when the guest paid. Refunded payments are left out.', ar: 'يحصل الموظفون على 100% من إكرامياتهم: لا يُخصم أي شيء، وتتحمل المنشأة رسوم البطاقات على الإكراميات. تذهب الإكرامية إلى النادل المسؤول عن الطاولة وقت الدفع. لا تُحتسب المدفوعات المستردة.' })}</Text>
         <LoadState state={s}>
           <DataTable<TipRow>
             caption={L({ en: 'Tips by staff', ar: 'الإكراميات حسب الموظف' })}

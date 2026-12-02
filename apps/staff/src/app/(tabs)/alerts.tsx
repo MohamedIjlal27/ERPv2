@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Banknote, Link2, Megaphone, Star, Undo2, UtensilsCrossed } from 'lucide-react-native';
+import { Banknote, CreditCard, LifeBuoy, Link2, Megaphone, Star, Undo2, UtensilsCrossed } from 'lucide-react-native';
 import { staff, type StaffNotification } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { Button, Card, Row, Stack, Text, space, useTheme } from '@app/ui';
@@ -17,7 +17,7 @@ export default function Alerts() {
   const unread = (notes.data ?? []).filter((n) => !n.read).length;
 
   const icon = (t: StaffNotification['type']) => {
-    const map = { payment: [Banknote, c.success], review_low: [Star, c.warning], link_paid: [Link2, c.info], refund: [Undo2, c.info], order: [UtensilsCrossed, c.accent] } as const;
+    const map = { payment: [Banknote, c.success], review_low: [Star, c.warning], link_paid: [Link2, c.info], refund: [Undo2, c.info], order: [UtensilsCrossed, c.accent], assist: [CreditCard, c.warning], case: [LifeBuoy, c.danger] } as const;
     const [I, col] = map[t];
     return <I size={20} color={col} />;
   };

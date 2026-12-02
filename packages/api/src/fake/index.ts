@@ -1,7 +1,7 @@
 import { PayError, type Bill } from '@app/core';
 import type { Attempt, DataApi, GuestContext, PaymentLinkPublic } from '../types';
 import { notify_, read, release, reserve, subscribe, tx, type AttemptRow } from './store';
-import { computeMemberDiscount, currentDinerId } from './rewards';
+import { computeMemberDiscount, currentDinerId, pointsBalance } from './rewards';
 
 export { fakePos, fakePsp, resetDb } from './store';
 
@@ -67,7 +67,12 @@ export const fakeApi: DataApi = {
       const bill = db.bills[input.billId];
       // member discount is recomputed here from the signed-in diner; the client only asks for it
       const disc = input.applyMemberDiscount && bill ? computeMemberDiscount(db, bill.venueId, input.shareMinor) : null;
-      return reserve(db, { ...input, items: input.items ?? [], discountMinor: disc?.eligible ? disc.discountMinor : 0, dinerId: disc?.eligible ? currentDinerId() : null });
+      const memberMinor = disc?.eligible ? disc.discountMinor : 0;
+      // F4: points are spent on the server against the real balance, capped so the share stays payable
+      const diner = currentDinerId();
+      const balance = diner ? pointsBalance(db, diner) : 0;
+      const points = diner && input.redeemPoints ? Math.max(0, Math.min(Math.floor(input.redeemPoints), balance, input.shareMinor - memberMinor - 100)) : 0;
+      return reserve(db, { ...input, items: input.items ?? [], discountMinor: memberMinor + points, dinerId: memberMinor || points ? diner : null, pointsRedeemed: points });
     });
     return publicAttempt(a);
   },
@@ -142,6 +147,31 @@ export const fakeApi: DataApi = {
       amountMinor: l.amountMinor === null ? null : l.amountMinor - l.paidMinor, minAmountMinor: l.minAmountMinor, expiresAt: l.expiresAt, status: l.status,
     };
     return out;
+  },
+
+  async askForCardMachine(tableId) {
+    await latency();
+    requireOnline();
+    await tx((db) => {
+      const t = db.tables.find((x) => x.id === tableId);
+      if (!t) throw new PayError('NOT_FOUND');
+      notify_(db, { type: 'assist', staffId: t.staffId, title: `Table ${t.label} wants the card machine`, body: 'The guest prefers to pay with the card machine.' });
+    });
+  },
+
+  async reportProblem(attemptId, reason, text) {
+    await latency();
+    requireOnline();
+    return tx((db) => {
+      const a = db.attempts[attemptId];
+      if (!a) throw new PayError('NOT_FOUND');
+      const existing = db.cases.find((c) => c.attemptId === attemptId && c.status === 'open');
+      if (existing) return { caseRef: existing.ref };
+      const ref = `CASE-${String(db.cases.length + 1001)}`;
+      db.cases.unshift({ ref, at: new Date().toISOString(), attemptId, reason, text: text.trim().slice(0, 1000), status: 'open', resolution: null });
+      notify_(db, { type: 'case', staffId: null, title: `${ref}: guest reported a problem`, body: `${a.receiptNo ?? a.id} · ${reason.replace('_', ' ')}` });
+      return { caseRef: ref };
+    });
   },
 
   async reserveLink(code, amountMinor, _payer, idempotencyKey) {

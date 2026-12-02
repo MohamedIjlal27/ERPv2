@@ -5,7 +5,7 @@ import { CheckCircle2, Clock, Star, XCircle } from 'lucide-react-native';
 import { vatIncluded } from '@app/core';
 import { api, type Attempt } from '@app/api';
 import { useI18n } from '@app/i18n';
-import { AmountText, Banner, Button, Card, Divider, Row, Skeleton, StateView, Stack, Text, TextField, space, useTheme } from '@app/ui';
+import { AmountText, Banner, Button, Card, ChoiceGrid, Divider, Row, Skeleton, StateView, Stack, Text, TextField, space, useTheme } from '@app/ui';
 import { GuestShell } from '@/components/GuestShell';
 import { useGuest } from '@/features/guest/GuestContext';
 
@@ -98,6 +98,7 @@ export default function ReturnScreen() {
       <AmountText minor={a.amountMinor} variant="display" style={{ textAlign: 'center' }} />
       <Receipt attempt={a} venueName={locale === 'ar' && venue.name.ar ? venue.name.ar : venue.name.en} legalName={venue.legalName} trn={venue.trn} vatRateBp={venue.vatRateBp} />
       <Review attempt={a} />
+      <ReportProblem attemptId={a.id} />
       {backToBill}
     </GuestShell>
   );
@@ -126,7 +127,7 @@ function Receipt({ attempt: a, venueName, legalName, trn, vatRateBp }: { attempt
         {/* share is VAT-inclusive; VAT shown is the share's VAT content */}
         {row(t('bill.vatIncluded', { rate: vatRateBp / 100 }), vatIncluded(a.shareMinor, vatRateBp))}
         {a.tipMinor ? row(t('checkout.tip'), a.tipMinor) : null}
-        {a.discountMinor ? row(t('checkout.memberDiscount'), -a.discountMinor) : null}
+        {a.discountMinor ? row(`${t('checkout.memberDiscount')} / ${t('checkout.points')}`, -a.discountMinor) : null}
         <Divider />
         {row(t('checkout.total'), a.amountMinor, true)}
         <Text variant="caption" tone="text-muted">{t('result.method', { method: `${METHOD_LABEL[a.method ?? 'card'] ?? ''}${a.cardLast4 ? ` ••${a.cardLast4}` : ''}` })}</Text>
@@ -186,6 +187,30 @@ function Review({ attempt }: { attempt: Attempt }) {
           <Button label={t('review.submit')} disabled={!rating} onPress={async () => setDone(await api.submitReview(attempt.id, rating, comment))} />
           <Button variant="ghost" label={t('review.skip')} onPress={() => setSkipped(true)} />
         </Row>
+      </Stack>
+    </Card>
+  );
+}
+
+/** F6: a payment problem becomes a case with a reference the guest can quote. */
+function ReportProblem({ attemptId }: { attemptId: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<'charged_wrong' | 'charged_twice' | 'discount_missing' | 'other' | null>(null);
+  const [text, setText] = useState('');
+  const [ref, setRef] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (ref) return <Banner tone="success" body={t('report.sent', { ref })} />;
+  if (!open) return <Button variant="ghost" testID="report-problem" label={t('report.title')} onPress={() => setOpen(true)} />;
+  return (
+    <Card>
+      <Stack gap={3}>
+        <Text variant="h3">{t('report.title')}</Text>
+        <ChoiceGrid label={t('report.title')} columns={2} value={reason} onChange={setReason}
+          options={(['charged_wrong', 'charged_twice', 'discount_missing', 'other'] as const).map((r) => ({ value: r, label: t(`report.${r}`) }))} />
+        <TextField multiline label={t('report.details')} value={text} onChangeText={setText} />
+        <Button label={t('report.send')} testID="report-send" disabled={!reason} loading={busy}
+          onPress={async () => { if (!reason) return; setBusy(true); try { setRef((await api.reportProblem(attemptId, reason, text)).caseRef); } finally { setBusy(false); } }} />
       </Stack>
     </Card>
   );

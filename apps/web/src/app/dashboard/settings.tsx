@@ -85,7 +85,7 @@ export default function Settings() {
                 ))}
               </Row>
               {e('tipPresetsBp') ? <Text variant="caption" tone="danger">{e('tipPresetsBp')}</Text> : null}
-              <Text variant="caption" tone="text-muted">{L({ en: '"No tip" is always shown with the same weight as the others.', ar: 'يظهر خيار "بدون إكرامية" دائمًا بنفس وزن الخيارات الأخرى.' })}</Text>
+              <Text variant="caption" tone="text-muted">{L({ en: '"No tip" is always shown with the same weight as the others, and no tip is ever preselected for the guest. There is no fee for guests paying by phone.', ar: 'يظهر خيار "بدون إكرامية" دائمًا بنفس وزن الخيارات الأخرى، ولا تُحدَّد أي إكرامية مسبقًا للضيف. لا توجد رسوم على الضيوف للدفع عبر الهاتف.' })}</Text>
             </Stack>
           </Card>
           <Card>
