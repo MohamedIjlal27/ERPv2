@@ -1,0 +1,10 @@
+select t_eq(hit_rate_limit('k', 2, 60), true, 'rate limit: 1st allowed');
+select t_eq(hit_rate_limit('k', 2, 60), true, 'rate limit: 2nd allowed');
+select t_eq(hit_rate_limit('k', 2, 60), false, 'rate limit: 3rd blocked');
+select t_eq(left(open_support_case((select id from payment_attempts where idempotency_key='A'), 'other', 'x'), 5), 'CASE-', 'case reference issued');
+select t_eq(open_support_case((select id from payment_attempts where idempotency_key='A'), 'other', 'again'), (select ref from support_cases limit 1), 'one open case per payment');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e2';
+select t_eq((select count(*) from support_cases), 0::bigint, 'other org cannot see the case');
+select t_raises($$select hit_rate_limit('x',1,60)$$, 'permission denied', 'rate limiter not callable by clients');
+reset role;

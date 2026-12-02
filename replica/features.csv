@@ -128,3 +128,8 @@ Ask for the card machine button (alerts server),pay-at-table,should,no,yes,F5 en
 "100% of tips to staff, shown in staff app",staff-app,should,no,yes,"F7 entrepreneur: theme 8 (thin, competitor)"
 Offer validity windows shown before visiting; auto-applied,rewards,should,no,yes,F8 entrepreneur: theme 5
 Staff bill builder (add menu items to a table bill without a POS),staff-app,should,no,yes,build: staff table detail → Add items / Start a bill; uses live menu + server pricing; entered orders auto-accepted
+Guest-safe reads (venue context / public menu / public link) via RPC,backend,must,yes,yes,"0004_guest_reads.sql; 40_guest.sql"
+Edge Functions bundled (8) with zod validation + rate limits,backend,must,yes,yes,"packages/server; smoke-tested under Deno shim; not deployed"
+Supabase guest adapter (EXPO_PUBLIC_DATA=supabase),backend,must,yes,partial,"guest flow only; dashboard/staff/orders/rewards still fake; not run live"
+Email receipts,backend,should,yes,no,"needs Resend/Postmark + your domain"
+Payment link reserve on Supabase,payment-links,must,yes,partial,"fake works; link-reserve Edge Function not written"

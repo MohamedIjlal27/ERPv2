@@ -10,6 +10,7 @@
     "react-native": "*"
   },
   "dependencies": {
-    "@app/core": "*"
+    "@app/core": "*",
+    "@supabase/supabase-js": "2.120.0"
   }
 }

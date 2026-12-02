@@ -8,3 +8,6 @@ web-build/
 !.env.example
 coverage/
 replica/screens/
+
+# built by packages/server/build-functions.mjs
+supabase/functions/*/index.js

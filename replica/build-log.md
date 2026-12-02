@@ -164,3 +164,15 @@ Tests: 43 passing (+3).
 | S98 | Pricing | placeholder | numbers come from replica-launch |
 | S99 | Privacy / terms | draft | marked not in force; need UAE counsel |
 | staff | Bill builder | done | table → Add items / Start a bill, entered orders auto-accepted (for venues without a POS) |
+
+## replica-backend (2026-12-02)
+
+| Item | Status | Notes |
+|---|---|---|
+| Migrations 0001–0004 | done | 66 DB checks pass on local Postgres 16 |
+| Server handlers + providers | done | 58 vitest tests pass (incl. offers) |
+| supabaseRepo | written | typechecked, not run live |
+| Edge Functions | bundled | 8 × ~686 KB, smoke-tested (signature, auth, CORS) |
+| Client guest adapter | written | env switch; fake build excludes supabase-js (bundle unchanged) |
+| card-machine | fixed | now requires the guest to be bound to the table |
+| npm audit | partly | critical fixed; 3 moderate in Expo CLI tooling remain |

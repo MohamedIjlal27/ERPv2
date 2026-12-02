@@ -1,14 +1,18 @@
 import { fakeApi } from './fake';
+import { supabaseGuestApi } from './supabase/guest';
 import type { DataApi } from './types';
 
 export * from './types';
 export { fakePos, fakePsp, resetDb } from './fake';
 
 /**
- * The data layer every screen imports. EXPO_PUBLIC_DATA=supabase switches to the real
- * implementation once replica-backend adds it; until then everything runs on the fake.
+ * The guest data layer every screen imports. EXPO_PUBLIC_DATA=supabase (plus EXPO_PUBLIC_SUPABASE_URL
+ * and EXPO_PUBLIC_SUPABASE_ANON_KEY) switches to Supabase; default is the in-browser fake.
  */
-export const api: DataApi = fakeApi;
+const useSupabase = process.env.EXPO_PUBLIC_DATA === 'supabase';
+export const api: DataApi = useSupabase
+  ? supabaseGuestApi(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '')
+  : fakeApi;
 
 import { fakeDashboard } from './fake/dashboard';
 import type { DashboardApi } from './types';
