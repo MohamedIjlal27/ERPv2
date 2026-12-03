@@ -1,0 +1,27 @@
+{
+  "name": "Halabill",
+  "name_ar": "هلا بِل",
+  "status": "screening only; trademark clearance to run (replica/brand.md)",
+  "avoid": {
+    "names": ["qlub", "qlub+", "qlub.io", "TablePay", "working name", "اسم مؤقت"],
+    "domains": ["qlub.io", "cdn.qlub.io"],
+    "colors": ["#7D00D4", "#7E22CE"],
+    "fonts": ["Poppins", "Plus Jakarta Sans"],
+    "identifiers": ["com.example"]
+  },
+  "domains": {
+    "halabill.com": "not registered per whois 2026-12-03 (register before store submission)",
+    "halabill.ae": "no data per whois 2026-12-03 (likely free; register via an .ae registrar)"
+  },
+  "bundle_ids": { "staff": "ae.halabill.staff", "diner": "ae.halabill.rewards" },
+  "colors": {
+    "accent": "#0E6655",
+    "accent_dark": "#3DB89F",
+    "bg": "#FAF8F4",
+    "surface": "#FFFFFF",
+    "text": "#1F1C18",
+    "highlight": "#F2B544"
+  },
+  "fonts": ["IBM Plex Sans", "IBM Plex Sans Arabic"],
+  "voice": ["plain", "warm", "exact"]
+}

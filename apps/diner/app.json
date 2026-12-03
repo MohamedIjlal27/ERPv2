@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "TablePay Rewards (working name)",
-    "slug": "tablepay-rewards",
+    "name": "Halabill Rewards",
+    "slug": "halabill-rewards",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.example.tablepay.rewards",
+      "bundleIdentifier": "ae.halabill.rewards",
       "infoPlist": {
         "NSCameraUsageDescription": "Used to scan the QR code on your table so you can pay and use your member discount."
       }
@@ -21,7 +21,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.example.tablepay.rewards",
+      "package": "ae.halabill.rewards",
       "permissions": [
         "android.permission.CAMERA"
       ]
@@ -45,6 +45,6 @@
         }
       ]
     ],
-    "scheme": "tablepay-rewards"
+    "scheme": "halabill-rewards"
   }
 }

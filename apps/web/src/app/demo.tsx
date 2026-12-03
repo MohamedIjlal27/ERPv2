@@ -13,7 +13,7 @@ export default function DemoHub() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, alignItems: 'center', padding: space[4] }}>
       <View style={{ width: '100%', maxWidth: layout['guest-max'], gap: space[4] }}>
-        <Text variant="h1">TablePay (working name)</Text>
+        <Text variant="h1">Halabill live demo</Text>
         <Text variant="body" tone="text-muted">{t('app.demoBanner')}</Text>
         <Card>
           <Stack gap={1}>

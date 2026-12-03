@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "TablePay (working name)",
-    "slug": "tablepay-web",
+    "name": "Halabill",
+    "slug": "halabill-web",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -28,7 +28,7 @@
       "expo-font",
       "expo-status-bar"
     ],
-    "scheme": "tablepay",
+    "scheme": "halabill",
     "experiments": {
       "typedRoutes": false
     }

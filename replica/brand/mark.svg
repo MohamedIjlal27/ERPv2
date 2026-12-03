@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Interim Halabill mark: an empty plate seen from above (nothing added) with a lowercase h in the centre. Replace with the designer's mark (replica/brand.md, logo brief). -->
+  <rect width="1024" height="1024" fill="#0E6655"/>
+  <circle cx="512" cy="512" r="330" fill="#FAF8F4"/>
+  <circle cx="512" cy="512" r="262" fill="none" stroke="#E3DED4" stroke-width="14"/>
+  <path d="M440 352 v320 M440 520 q0 -64 72 -64 q72 0 72 64 v152" fill="none" stroke="#0E6655" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

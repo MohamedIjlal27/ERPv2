@@ -39,7 +39,7 @@ export default function Login() {
           </Stack>
         </Card>
         <View style={{ height: space[4] }} />
-        <Text variant="caption" tone="text-muted" align="center">{L({ en: 'Staff app · working name', ar: 'تطبيق الموظفين · اسم مؤقت' })}</Text>
+        <Text variant="caption" tone="text-muted" align="center">{L({ en: 'Halabill for staff', ar: 'Halabill للموظفين' })}</Text>
       </Stack>
     </Screen>
   );

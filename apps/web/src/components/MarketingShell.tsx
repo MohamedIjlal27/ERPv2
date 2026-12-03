@@ -6,7 +6,7 @@ import { useI18n } from '@app/i18n';
 import { Button, Row, Stack, Text, layout, radius, space, useTheme } from '@app/ui';
 import { LangToggle } from '@/components/GuestShell';
 
-export const BRAND = 'TablePay'; // working name until replica-brand
+export const BRAND = 'Halabill'; // replica/brand.md: screening done, trademark clearance still to run
 
 export function useM() {
   const { locale } = useI18n();
@@ -59,7 +59,7 @@ export function MarketingShell({ children }: { children: ReactNode }) {
               <Link key={n.href} href={n.href as never}><Text variant="label" weight="regular" tone="text-inverse">{M(n.label)}</Text></Link>
             ))}
           </Row>
-          <Text variant="caption" tone="text-inverse">{M({ en: 'Working name. Payments are processed by a licensed payment partner. Demo pages use fake payments.', ar: 'اسم مؤقت. تتم معالجة المدفوعات عبر شريك دفع مرخّص. صفحات العرض تستخدم مدفوعات وهمية.' })}</Text>
+          <Text variant="caption" tone="text-inverse">{M({ en: 'Payments are processed by a licensed payment partner. Demo pages use fake payments.', ar: 'تتم معالجة المدفوعات عبر شريك دفع مرخّص. صفحات العرض تستخدم مدفوعات وهمية.' })}</Text>
         </View>
       </View>
     </ScrollView>

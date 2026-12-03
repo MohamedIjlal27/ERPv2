@@ -162,7 +162,7 @@ export function DashShell({ title, action, children, requires }: { title: { en: 
     <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column', backgroundColor: c.bg, minHeight: '100%' as never }}>
       {wide ? (
         <View style={{ width: layout.sidebar, borderEndWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: space[4], gap: space[6] }}>
-          <Row gap={2}><BarChart3 size={22} color={c.accent} /><Text variant="h3">TablePay</Text></Row>
+          <Row gap={2}><BarChart3 size={22} color={c.accent} /><Text variant="h3">Halabill</Text></Row>
           {nav}
           <View style={{ marginTop: 'auto' }}>{userBox}</View>
         </View>

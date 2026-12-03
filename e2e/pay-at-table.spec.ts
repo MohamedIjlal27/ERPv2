@@ -6,7 +6,7 @@ test.describe('Pay at table', () => {
     await axe(page, 'S01 landing');
     await page.getByRole('link', { name: 'View the bill' }).click();
     await expect(page.getByRole('heading', { name: 'Your bill' })).toBeVisible();
-    await expect(page.getByText('No extra fee for paying by phone.')).toBeVisible();
+    await expect(page.getByText('Nothing added for paying by phone.')).toBeVisible();
     await axe(page, 'S02 bill');
     await page.getByRole('button', { name: /^Pay ·/ }).click();
     await axe(page, 'S03 split');
@@ -14,7 +14,7 @@ test.describe('Pay at table', () => {
     await expect(page.getByRole('radio', { name: 'Not this time' })).toBeChecked(); // F7: no preselected tip
     await axe(page, 'S07 tip');
     await payFrom(page);
-    await expect(page.getByRole('heading', { name: 'Payment done' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Paid. Thank you.' })).toBeVisible();
     await expect(page.getByText(/Receipt no\. HLK-\d{6}/)).toBeVisible();
     await expect(page.getByText(/TRN \d{15}/)).toBeVisible();
     await axe(page, 'S10 receipt');
@@ -32,7 +32,7 @@ test.describe('Pay at table', () => {
     await page.getByRole('radio', { name: /^10%/ }).click();
     await expect(page.getByRole('button', { name: /^Continue/ })).toHaveText(aed('146.41'));
     await payFrom(page);
-    await expect(page.getByRole('heading', { name: 'Payment done' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Paid. Thank you.' })).toBeVisible();
     await page.goto('/t/demo-12/bill');
     await expect(page.getByRole('heading', { name: /266 dirhams and 20 fils/ })).toBeVisible(); // 399.30 - 133.10
   });
@@ -77,7 +77,7 @@ test.describe('Pay at table', () => {
     await page.goto('/t/demo-3/pay');
     await page.getByRole('button', { name: /You pay/ }).click();
     await payFrom(page, 'Pay by card', 'Approve + duplicate webhook');
-    await expect(page.getByRole('heading', { name: 'Payment done' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Paid. Thank you.' })).toBeVisible();
     await login(page, 'Noura · Owner');
     await page.goto('/dashboard/payments');
     await expect(page.getByRole('row', { name: /Table 3.*71 dirhams and 50 fils/ })).toHaveCount(1);
@@ -117,7 +117,7 @@ test.describe('Pay at table', () => {
     await expect(b.getByText('Someone at your table is paying now')).toBeVisible({ timeout: 10_000 });
     await expect(b).not.toHaveURL(/fake-psp/);
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Payment done' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Paid. Thank you.' })).toBeVisible();
   });
 
   test('TC-BUG-003 quick tap on Continue right after the tip screen appears is not lost', async ({ page }) => {

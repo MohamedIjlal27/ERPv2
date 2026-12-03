@@ -184,3 +184,7 @@ Tests: 43 passing (+3).
 ## replica-diff (2026-12-03)
 
 Feature parity 78.0%, layout 85, must-haves 59/22/2 (done/partial/missing). Verdict: not shippable until the PSP, OTP and Supabase adapters land. See replica/parity.md.
+
+## replica-brand (2026-12-03)
+
+Name Halabill (screening only; trademark checks to run), interim plate+h mark on all app icons/favicons, voice pass on key strings, sweep clean. See replica/brand.md.
