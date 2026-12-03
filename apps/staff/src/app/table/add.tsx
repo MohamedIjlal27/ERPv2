@@ -6,7 +6,7 @@ import { newIdempotencyKey, PayError, priceLine } from '@app/core';
 import { api, orders, type MenuItem } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Pill, Row, Stack, Text, space, useTheme } from '@app/ui';
-import { ErrorBox, Loading, Screen, useL, useLoad } from '@/features/kit';
+import { ErrorBox, Loading, Screen, useL, useLoad, useSession } from '@/features/kit';
 
 /**
  * Bill builder: staff tap menu items onto a table's bill (opens one if needed). Lets a venue
@@ -18,7 +18,8 @@ export default function AddItems() {
   const { c } = useTheme();
   const { locale, money, isRTL } = useI18n();
   const router = useRouter();
-  const menu = useLoad(() => api.getMenu('venue-demo'), []);
+  const { session } = useSession();
+  const menu = useLoad(() => api.getMenu(session?.venueId ?? ''), []);
   const [qty, setQty] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);

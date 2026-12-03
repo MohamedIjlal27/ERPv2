@@ -5,7 +5,7 @@ import { Zap } from 'lucide-react-native';
 import { staff, type FloorTable } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Button, Pill, Row, Text, radius, space, useTheme } from '@app/ui';
-import { Chip, ErrorBox, Loading, Screen, useL, useLoad, useSession } from '@/features/kit';
+import { Chip, ErrorBox, Loading, Screen, VenueSwitcher, useL, useLoad, useSession } from '@/features/kit';
 
 /** S32 live floor: every table, colour + text status, remaining amount, minutes open, mine first. */
 export default function Floor() {
@@ -28,6 +28,7 @@ export default function Floor() {
   return (
     <Screen
       title={L({ en: 'Floor', ar: 'الصالة' })}
+      right={<VenueSwitcher compact />}
       onRefresh={s.reload}
       refreshing={s.refreshing && !!s.data}
       footer={<Button full size="lg" icon={<Zap size={20} color={c['on-accent']} />} label={L({ en: 'Take a payment', ar: 'استلام دفعة' })} testID="take-payment" onPress={() => router.push('/terminal')} />}

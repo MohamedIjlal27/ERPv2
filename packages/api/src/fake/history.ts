@@ -1,5 +1,5 @@
 import { mulBp } from '@app/core';
-import type { FakeDb } from './store';
+import { nextReceiptNo, type FakeDb } from './store';
 
 /** Small deterministic PRNG so every fresh demo shows the same history. */
 function rng(seed: number) {
@@ -34,7 +34,7 @@ export function seedHistory(db: FakeDb) {
         id, billId: null, linkId: null, status: 'captured', splitMode: MODES[Math.floor(r() * MODES.length)]!,
         shareMinor: share, tipMinor: tip, discountMinor: 0, amountMinor: share + tip,
         method: METHODS[Math.floor(r() * METHODS.length)]!, cardLast4: r() < 0.4 ? String(1000 + Math.floor(r() * 9000)) : null,
-        receiptNo: `HLK-${String(++db.receiptSeq).padStart(6, '0')}`, failureCode: null, reservedUntil: null,
+        receiptNo: nextReceiptNo(db), failureCode: null, reservedUntil: null,
         createdAt: at, capturedAt: at, idempotencyKey: `seed-${id}`, billVersion: null, claims: [], receiptEmail: null,
         rating, comment: rating !== null && rating <= 3 ? 'Food took a while to arrive.' : null,
         tableId: table.id, staffId: table.staffId, refundedMinor: 0,

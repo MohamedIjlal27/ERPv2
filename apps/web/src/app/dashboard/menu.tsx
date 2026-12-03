@@ -9,7 +9,7 @@ import { DashShell, LoadState, useL, useLoad, useSession } from '@/features/dash
 export default function MenuManager() {
   const L = useL();
   const { session } = useSession();
-  const s = useLoad(() => api.getMenu('venue-demo'), []);
+  const s = useLoad(() => api.getMenu(session?.venueId ?? ''), []);
   const canPrice = can(session?.role, 'menu.manage');
 
   return (

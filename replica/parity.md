@@ -6,8 +6,8 @@ brand, copy and visuals are original on purpose.
 
 ## Verdict: **not shippable** (yet)
 
-- Feature parity **78.0%** (weighted; must 3, should 2, could 1; partial = half).
-- Must-haves: **59 done, 22 partial, 2 missing of 83**. Any must-have not done = not shippable.
+- Feature parity **81.1%** (weighted; must 3, should 2, could 1; partial = half). Was 78.0% before the 2026-12-03 update below.
+- Must-haves: **63 done, 20 partial, 0 missing of 83**. Partial must-haves still mean not shippable.
 - Bugs: no open S1 or S2 (`replica/bugs.md`).
 - Most of the 22 partials are blocked on things only the owner can provide (a PSP account, an SMS/OTP
   provider, EAS dev builds, a Supabase project, POS partner access), not on code that is missing here.
@@ -23,13 +23,13 @@ offers inventory, the reference's brand/content/stats/testimonials.
 
 | Area | Score | Why |
 |---|---|---|
-| POS | 50% | FakePOS pushes and edits bills; no formal `PosAdapter` interface type, no settings screen (S65) |
+| POS | 100% | typed `PosAdapter`, S65 settings screen, FakePOS; real partner adapters are `skip` (licensed) |
 | Digital menu | 68% | no schedules, no per-venue theme; live 86 works in the fake only |
 | Backend | 68% | guest flow on Supabase written, other apps still fake; no email receipts |
 | SoftPOS | 69% | full flow on a fake terminal; no device registry, no receipt by QR/SMS |
 | Payment links | 70% | copy + WhatsApp only; no `link-reserve` Edge Function yet |
-| Dashboard | 70% | single venue; menu manager is 86/price only; POS settings missing |
-| Staff app | 75% | no multi-venue switcher; push needs a dev build |
+| Dashboard | 79% | multi-venue switcher + POS settings done; menu manager is 86/price only |
+| Staff app | 88% | venue switcher done; push needs a dev build |
 | Rewards | 76% | OTP shape only; no map; native QR scan untested on device |
 | Order-and-Pay | 81% | no upsells; POS push via fake |
 | Pay at table | 87% | wallets/card via fake hosted page; no receipt PDF; no NFC |
@@ -41,8 +41,8 @@ offers inventory, the reference's brand/content/stats/testimonials.
 1. **PSP adapter, real** (wallets + card via hosted checkout): Stripe adapter written, untested; Network International / Checkout.com not written. *Needs your PSP account.*
 2. **Supabase adapters for dashboard, staff, orders, rewards** + `link-reserve` function (SQL and RLS exist and pass tests).
 3. **Real OTP** for staff and diners (Supabase Auth phone + an SMS provider with a UAE sender ID). *Needs your accounts.*
-4. **Multi-venue**: venue switcher in dashboard and staff app (RLS already per venue). *missing*
-5. **POS integration settings (S65)** + a typed `PosAdapter` interface. *missing*
+4. ~~Multi-venue switcher~~ **done 2026-12-03** (dashboard + staff app, role per venue, data scoped per venue).
+5. ~~POS integration settings (S65) + typed `PosAdapter`~~ **done 2026-12-03** (fake adapter; partner POSes refused with a clear message).
 6. Menu manager: create items, modifiers, schedules, photos (Storage bucket).
 7. Venue settings: branding.
 8. Receipt PDF + email sending (needs Resend/Postmark + domain).
@@ -101,5 +101,20 @@ shorter because they carry no customer logos, stats or testimonials (not ours to
 1. Connect a real PSP in test mode (your account) and run F01/F08/F16 against it.
 2. Supabase adapters for dashboard/staff/orders/rewards + `link-reserve`; run the e2e suite with `EXPO_PUBLIC_DATA=supabase` against a staging project.
 3. Real OTP sign-in (staff, diners) with your SMS provider.
-4. Multi-venue switcher + POS settings screen with a typed `PosAdapter`.
+4. Menu manager: create items, modifiers, schedules, photos.
 5. 4-tap core flow (skip the split chooser when nobody else has paid) and receipt PDF/email.
+
+## Update 2026-12-03: missing must-haves built
+
+| Must-have | Before | Now | Proof |
+|---|---|---|---|
+| Multi-venue switcher (staff app) | no | yes | floor pill + More list; `e2e/venues-pos.spec.ts`, `packages/api/src/fake/venues.test.ts` |
+| Org > venue structure (dashboard) | partial | yes | sidebar venue switcher, per-venue roles, data scoped per venue; second demo branch (Marina, tables M1–M6, receipts `HLM-`) |
+| POS integration settings (S65) | no | yes | `/dashboard/pos`; owner connects/disconnects, owner+manager options and sync; migration 0005 + `supabase/tests/50_pos.sql` (15 checks) |
+| POS adapter interface | partial | yes | typed `PosAdapter` in `packages/api/src/types.ts` |
+
+Not changed by this: real POS partner adapters (Foodics, Oracle Simphony, Toast, Lightspeed, Revel) still need each
+partner's programme; the screen says so instead of pretending to connect. The Supabase client adapter for the dashboard
+is still fake (the SQL and RLS behind it are tested).
+
+**Verdict unchanged: not shippable** while 20 must-haves are partial (mostly PSP, OTP and Supabase adapters).

@@ -3,7 +3,7 @@ import { can } from '@app/core';
 import { api, dashboard, staff } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Row, Stack, Text, radius, space, useTheme } from '@app/ui';
-import { ROLE, Screen, useL, useLoad, useSession } from '@/features/kit';
+import { ROLE, Screen, VenueSwitcher, useL, useLoad, useSession } from '@/features/kit';
 
 /** S44 manager home (role-gated KPIs) + quick 86 list + language + sign out + demo tools. */
 export default function More() {
@@ -13,7 +13,7 @@ export default function More() {
   const { session, setSession } = useSession();
   const isMgr = can(session?.role, 'overview.view');
   const kpi = useLoad(() => (isMgr ? dashboard.overview('today') : Promise.resolve(null)), [isMgr]);
-  const menu = useLoad(() => api.getMenu('venue-demo'), []);
+  const menu = useLoad(() => api.getMenu(session?.venueId ?? ''), []);
   const floor = useLoad(() => staff.floor(), []);
 
   return (
@@ -22,6 +22,7 @@ export default function More() {
         <Stack gap={1}>
           <Text variant="h3">{session?.name}</Text>
           <Text variant="caption" tone="text-muted">{`${L(ROLE[session?.role ?? 'waiter']!)} · ${session?.venueName ?? ''}`}</Text>
+          <VenueSwitcher />
         </Stack>
       </Card>
 

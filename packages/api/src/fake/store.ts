@@ -16,7 +16,7 @@ import {
 } from '@app/core';
 import type { ChargeRule } from '@app/core';
 import type { Attempt, Menu, PayMethod, VenuePublic } from '../types';
-import { DEMO_BILLS, DEMO_CHARGES, DEMO_MENU, DEMO_STAFF, DEMO_TABLES, DEMO_VENUE, POS_CATALOG, type SeedStaff, type SeedTable } from './seed';
+import { DEMO_BILLS, DEMO_CHARGES, DEMO_MENU, DEMO_TABLES, DEMO_VENUE, MARINA_BILLS, MARINA_TABLES, POS_CATALOG, VENUES, staffForVenue, type SeedStaff, type SeedTable } from './seed';
 import { seedHistory } from './history';
 import { seedRewards, type RewardsDb } from './rewards-seed';
 
@@ -120,9 +120,33 @@ export interface FakeDb {
   receiptSeq: number;
   links: Record<string, LinkRow>;
   seq: number;
+  pos: PosConfigDb;
 }
 
-const KEY = 'fakedb:v9';
+/** S65: this venue's POS connection (fake adapter in the demo; real adapters are partner work). */
+export interface PosConfigDb {
+  provider: import('../types').PosProviderId;
+  status: 'not_connected' | 'connected' | 'error';
+  locationRef: string | null;
+  connectedAt: string | null;
+  lastSyncAt: string | null;
+  options: { autoCloseWhenPaid: boolean; postTipsToPos: boolean; syncMenu: boolean };
+  log: { at: string; level: 'info' | 'error'; text: string }[];
+}
+
+const KEY_BASE = 'fakedb:v10';
+const keyFor = (venueId: string) => `${KEY_BASE}:${venueId}`;
+
+// ---------- active venue (RLS stand-in: every read/write is scoped to one venue) ----------
+let activeVenue = DEMO_VENUE.id;
+/** Which venue the fake reads and writes. Guest pages set it from the QR token; staff from their session. */
+export function setActiveVenue(venueId: string) {
+  if (VENUES.some((v) => v.venue.id === venueId)) activeVenue = venueId;
+}
+export const getActiveVenue = () => activeVenue;
+export const venueForToken = (token: string) => VENUES.find((v) => token.startsWith(v.tokenPrefix))?.venue.id ?? null;
+const receiptPrefix = () => VENUES.find((v) => v.venue.id === activeVenue)?.receiptPrefix ?? 'HLK';
+export const nextReceiptNo = (db: FakeDb) => `${receiptPrefix()}-${String(++db.receiptSeq).padStart(6, '0')}`;
 const CHANNEL = 'fakedb';
 const now = () => new Date().toISOString();
 
@@ -138,17 +162,31 @@ export function newBill(db: FakeDb, tableId: string, items: BillItem[]): Bill {
   return bill;
 }
 
-export function seedDb(): FakeDb {
+export function seedDb(venueId: string = activeVenue): FakeDb {
+  const meta = VENUES.find((v) => v.venue.id === venueId) ?? VENUES[0]!;
+  const marina = meta.venue.id === 'venue-marina';
+  const staff = staffForVenue(meta.venue.id);
+  const seedTables = marina ? MARINA_TABLES : DEMO_TABLES;
   const db: FakeDb = {
-    v: 3, venue: structuredClone(DEMO_VENUE), charges: structuredClone(DEMO_CHARGES),
-    tables: DEMO_TABLES.map((t, i) => ({ ...t, area: i < 8 ? 'Indoor' : 'Terrace', staffId: DEMO_STAFF.find((s) => s.name === t.serverFirstName)?.id ?? null })),
-    staff: structuredClone(DEMO_STAFF), menu: structuredClone(DEMO_MENU), refunds: {}, audit: [], notifications: [], orders: {}, rewards: seedRewards(), cases: [], leads: [],
+    v: 3, venue: structuredClone(meta.venue), charges: structuredClone(DEMO_CHARGES),
+    tables: seedTables.map((t, i) => ({ ...t, area: marina ? 'Café' : i < 8 ? 'Indoor' : 'Terrace', staffId: staff.find((s) => s.name === t.serverFirstName)?.id ?? null })),
+    staff: structuredClone(staff), menu: structuredClone(DEMO_MENU), refunds: {}, audit: [], notifications: [], orders: {}, rewards: seedRewards(), cases: [], leads: [],
     announcements: [
       { id: 'an-1', at: new Date(Date.now() - 3 * 3_600_000).toISOString(), by: 'Karim', title: 'Kibbeh is off tonight', body: 'Supplier delay. Suggest the halloumi instead.' },
       { id: 'an-2', at: new Date(Date.now() - 26 * 3_600_000).toISOString(), by: 'Noura', title: 'Weekend brunch starts Friday', body: 'Breakfast menu runs until 15:00 on Fridays and Saturdays.' },
     ],
     bills: {}, openBillByTable: {}, attempts: {}, idem: {}, events: {}, receiptSeq: 0, links: {}, seq: 0,
+    pos: marina
+      ? { provider: 'none', status: 'not_connected', locationRef: null, connectedAt: null, lastSyncAt: null, options: { autoCloseWhenPaid: true, postTipsToPos: true, syncMenu: false }, log: [] }
+      : { provider: 'fake', status: 'connected', locationRef: 'FAKE-LOC-001', connectedAt: new Date(Date.now() - 30 * 86_400_000).toISOString(), lastSyncAt: new Date(Date.now() - 4 * 60_000).toISOString(), options: { autoCloseWhenPaid: true, postTipsToPos: true, syncMenu: true }, log: [{ at: new Date(Date.now() - 4 * 60_000).toISOString(), level: 'info', text: 'Menu synced: 11 items' }] },
   };
+  db.menu.venueId = meta.venue.id;
+  if (marina) {
+    seedHistory(db);
+    for (const b of MARINA_BILLS) newBill(db, b.tableId, structuredClone(b.items));
+    db.links = {};
+    return db;
+  }
   seedHistory(db);
   for (const b of DEMO_BILLS) newBill(db, b.tableId, structuredClone(b.items));
   const day = 86_400_000;
@@ -162,13 +200,13 @@ export function seedDb(): FakeDb {
 }
 
 // ---------- persistence ----------
-let memory: FakeDb | null = null;
+const memory = new Map<string, FakeDb>();
 const hasWindow = () => typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
 
 function load(): FakeDb {
   if (hasWindow()) {
     try {
-      const raw = window.localStorage.getItem(KEY);
+      const raw = window.localStorage.getItem(keyFor(activeVenue));
       if (raw) {
         const parsed = JSON.parse(raw) as FakeDb;
         if (parsed.v === 3) return parsed;
@@ -177,14 +215,18 @@ function load(): FakeDb {
       /* corrupted or blocked: reseed */
     }
   }
-  return memory ?? (memory = seedDb());
+  const m = memory.get(activeVenue);
+  if (m) return m;
+  const fresh = seedDb(activeVenue);
+  memory.set(activeVenue, fresh);
+  return fresh;
 }
 
 function save(db: FakeDb) {
-  memory = db;
+  memory.set(db.venue.id, db);
   if (hasWindow()) {
     try {
-      window.localStorage.setItem(KEY, JSON.stringify(db));
+      window.localStorage.setItem(keyFor(db.venue.id), JSON.stringify(db));
     } catch {
       /* storage full or blocked: in-memory only */
     }
@@ -203,7 +245,7 @@ function ensureChannel() {
 export function subscribe(l: Listener): () => void {
   ensureChannel();
   listeners.add(l);
-  const onStorage = (e: StorageEvent) => e.key === KEY && l();
+  const onStorage = (e: StorageEvent) => e.key?.startsWith(KEY_BASE) && l();
   if (hasWindow()) window.addEventListener('storage', onStorage);
   return () => {
     listeners.delete(l);
@@ -238,9 +280,9 @@ export function read<T>(fn: (db: FakeDb) => T): T {
   return fn(db);
 }
 
+/** Resets every venue's demo data. */
 export function resetDb() {
-  const db = seedDb();
-  save(db);
+  for (const v of VENUES) save(seedDb(v.venue.id));
   notify();
 }
 
@@ -323,7 +365,7 @@ export function capture(db: FakeDb, a: AttemptRow, method: PayMethod) {
   a.method = method;
   a.cardLast4 = method === 'card' ? '4242' : null;
   a.capturedAt = now();
-  a.receiptNo = `HLK-${String(++db.receiptSeq).padStart(6, '0')}`;
+  a.receiptNo = nextReceiptNo(db);
   if (a.dinerId && a.pointsRedeemed && !db.rewards.points.some((x) => x.key === `redeem:${a.id}`)) {
     db.rewards.points.push({ id: `pt-${++db.seq}`, dinerId: a.dinerId, delta: -a.pointsRedeemed, reason: 'redeem', attemptId: a.id, key: `redeem:${a.id}`, at: now() });
   }
@@ -374,7 +416,9 @@ export function applyItems(db: FakeDb, b: Bill, items: BillItem[]) {
 
 // ---------- Fake POS controls (dev page) ----------
 export const fakePos = {
-  tables: DEMO_TABLES,
+  get tables() {
+    return read((db) => db.tables.map(({ id, label, qrToken, serverFirstName }) => ({ id, label, qrToken, serverFirstName })));
+  },
   catalog: POS_CATALOG,
   async addItem(tableId: string, catalogIndex: number) {
     await tx((db) => {

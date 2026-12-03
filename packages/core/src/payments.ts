@@ -47,7 +47,10 @@ export type PayErrorCode =
   | 'LINK_EXPIRED'
   | 'LINK_PAID'
   | 'LINK_CANCELLED'
-  | 'NOT_FOUND';
+  | 'NOT_FOUND'
+  | 'INVALID_INPUT'
+  | 'PARTNER_REQUIRED'
+  | 'POS_NOT_CONNECTED';
 
 export class PayError extends Error {
   constructor(

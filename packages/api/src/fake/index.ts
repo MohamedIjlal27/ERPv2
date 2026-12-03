@@ -1,9 +1,9 @@
 import { PayError, type Bill } from '@app/core';
 import type { Attempt, DataApi, GuestContext, PaymentLinkPublic } from '../types';
-import { notify_, read, release, reserve, subscribe, tx, type AttemptRow } from './store';
+import { notify_, read, release, reserve, setActiveVenue, subscribe, tx, venueForToken, type AttemptRow } from './store';
 import { computeMemberDiscount, currentDinerId, pointsBalance } from './rewards';
 
-export { fakePos, fakePsp, resetDb } from './store';
+export { fakePos, fakePsp, resetDb, setActiveVenue, getActiveVenue } from './store';
 
 /** Simulated network latency so loading states are real. ?latency=0 in the URL turns it off. */
 function latency(): Promise<void> {
@@ -34,6 +34,9 @@ export const fakeApi: DataApi = {
   async guestSession(qrToken) {
     await latency();
     requireOnline();
+    const venueId = venueForToken(qrToken);
+    if (!venueId) throw new PayError('NOT_FOUND');
+    setActiveVenue(venueId); // the QR token decides which venue this guest tab talks to
     return read((db) => {
       const table = db.tables.find((t) => t.qrToken === qrToken);
       if (!table) throw new PayError('NOT_FOUND');

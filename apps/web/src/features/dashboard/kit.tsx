@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Link, usePathname, useRouter } from 'expo-router';
 import {
-  BarChart3, Banknote, BookOpen, ClipboardList, FileDown, Grid3x3, HandCoins, LayoutDashboard, Link2, LogOut, Scale, Settings, ShieldAlert, Star, Users, UtensilsCrossed, LifeBuoy,
+  BarChart3, Banknote, BookOpen, Building2, Check, ClipboardList, FileDown, Grid3x3, HandCoins, LayoutDashboard, Link2, LogOut, Plug, Scale, Settings, ShieldAlert, Star, Users, UtensilsCrossed, LifeBuoy,
 } from 'lucide-react-native';
 import { can, PayError, type Action, type Minor } from '@app/core';
 import { dashboard, type Range, type StaffSession } from '@app/api';
@@ -55,6 +55,8 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): AsyncState<T>
   const [loading, setLoading] = useState(true);
   const [n, setN] = useState(0);
   const reload = useCallback(() => setN((x) => x + 1), []);
+  // every page reloads when the active venue changes (data is scoped per venue, like RLS)
+  const venueId = useContext(Ctx)?.session?.venueId ?? null;
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -66,7 +68,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): AsyncState<T>
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, n]);
+  }, [...deps, n, venueId]);
   useEffect(() => dashboard.subscribe(reload), [reload]);
   return { data, error, loading, reload };
 }
@@ -92,8 +94,48 @@ const NAV: NavItem[] = [
   { href: '/dashboard/staff', label: { en: 'Staff & roles', ar: 'الموظفون والأدوار' }, icon: Users, action: 'staff.manage' },
   { href: '/dashboard/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: FileDown, action: 'reports.export' },
   { href: '/dashboard/audit', label: { en: 'Audit log', ar: 'سجل التدقيق' }, icon: ClipboardList, action: 'audit.view' },
+  { href: '/dashboard/pos', label: { en: 'POS connection', ar: 'ربط نقاط البيع' }, icon: Plug, action: 'pos.manage' },
   { href: '/dashboard/settings', label: { en: 'Settings', ar: 'الإعدادات' }, icon: Settings, action: 'settings.manage' },
 ];
+
+/** Venue switcher (S52 org > venue): shown only to people who work at more than one venue. */
+export function VenueSwitcher() {
+  const { session, setSession } = useSession();
+  const L = useL();
+  const { c } = useTheme();
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!session || session.venues.length < 2) return null;
+  const pick = async (venueId: string) => {
+    if (venueId === session.venueId || busy) return;
+    setBusy(venueId);
+    try {
+      setSession(await dashboard.switchVenue(venueId));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Stack gap={1}>
+      <Text variant="caption" weight="semibold" tone="text-muted" nativeID="venue-switch-label">{L({ en: 'Venue', ar: 'المنشأة' })}</Text>
+      <View role="radiogroup" aria-labelledby="venue-switch-label" style={{ gap: space[1] }}>
+        {session.venues.map((v) => {
+          const on = v.venueId === session.venueId;
+          return (
+            <Pressable key={v.venueId} role="radio" aria-checked={on} aria-busy={busy === v.venueId || undefined} onPress={() => void pick(v.venueId)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44, paddingHorizontal: space[3], borderRadius: radius.md, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c['accent-soft'] : c.surface }}>
+              <Building2 size={16} color={on ? c['on-accent-soft'] : c['text-muted']} />
+              <View style={{ flex: 1 }}>
+                <Text variant="label" weight={on ? 'semibold' : 'medium'} tone={on ? 'on-accent-soft' : 'text'}>{v.name}</Text>
+                <Text variant="caption" tone={on ? 'on-accent-soft' : 'text-muted'}>{L(ROLE_LABEL[v.role] ?? { en: v.role, ar: v.role })}</Text>
+              </View>
+              {on ? <Check size={16} color={c['on-accent-soft']} /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+    </Stack>
+  );
+}
 
 export const ROLE_LABEL: Record<string, { en: string; ar: string }> = {
   owner: { en: 'Owner', ar: 'المالك' }, manager: { en: 'Manager', ar: 'المدير' }, cashier: { en: 'Cashier', ar: 'أمين الصندوق' }, waiter: { en: 'Waiter', ar: 'النادل' },
@@ -163,12 +205,14 @@ export function DashShell({ title, action, children, requires }: { title: { en: 
       {wide ? (
         <View style={{ width: layout.sidebar, borderEndWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: space[4], gap: space[6] }}>
           <Row gap={2}><BarChart3 size={22} color={c.accent} /><Text variant="h3">Halabill</Text></Row>
+          <VenueSwitcher />
           {nav}
           <View style={{ marginTop: 'auto' }}>{userBox}</View>
         </View>
       ) : (
         <View style={{ backgroundColor: c.surface, borderBottomWidth: 1, borderColor: c.border, padding: space[3], gap: space[2] }}>
           {userBox}
+          <VenueSwitcher />
           <ScrollView horizontal showsHorizontalScrollIndicator={false}><Row gap={1}>{items.map((n) => {
             const active = n.href === '/dashboard' ? path === '/dashboard' : path.startsWith(n.href);
             return (

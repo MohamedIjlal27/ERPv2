@@ -58,7 +58,7 @@ Terminal device registry,softpos,should,inferred,no,S69 | build: S69 not built
 Real certified tap-to-pay,softpos,skip,yes,no,needs certified PSP SDK + entitlement + PSP approval
 Staff OTP login,staff-app,must,yes,partial,S30; P11 | build: S30 phone + code UI shape; demo picker; real OTP in backend
 Role-based screens,staff-app,must,yes,yes,"P11 latest version | build: tabs + content gated by role (manager KPIs, 86 list)"
-Multi-venue switcher,staff-app,must,yes,no,P11 | build: single demo venue (S31 not built)
+Multi-venue switcher,staff-app,must,yes,yes,P11 | build: single demo venue (S31 not built) | 2026-12-03: staff app floor pill + More list; role follows venue; e2e/unit
 Live floor view of tables,staff-app,must,yes,yes,"S32; P11 | build: S32 mine/open/all, status text + colour, remaining, minutes open; live"
 Real-time payment notifications,staff-app,must,yes,partial,S34; P11 P2 | build: in-app feed + unread badge on capture; OS push needs dev build + EAS
 Notification history with type badges,staff-app,should,yes,yes,P11 | build: S34
@@ -67,7 +67,7 @@ My tips view,staff-app,must,yes,yes,S41; P11 | build: S41
 Missions / targets,staff-app,could,yes,yes,S42; P11 | build: S42 computed from own payments
 Low-review alert to team,staff-app,should,yes,yes,P5 | build: rating below threshold -> alert to all staff
 Dashboard overview KPIs by venue/date,dashboard,must,inferred,yes,"S51 | build: S51: sales, tips, avg, refunds, rating, open tables, by-day chart (+SR text), methods"
-Org > venue structure,dashboard,must,inferred,partial,S52 | build: single demo venue; venue switcher + multi-venue RLS in backend
+Org > venue structure,dashboard,must,inferred,yes,"S52 | build: single demo venue; venue switcher + multi-venue RLS in backend | 2026-12-03: org staff with per-venue roles, dashboard venue switcher, data scoped per venue (fake) + RLS per venue (SQL)"
 Tables and areas management,dashboard,must,inferred,yes,"S53 | build: S53 add table + area, assign server, live open-bill status"
 QR code generation + print sheet,dashboard,must,inferred,yes,"S53 | build: qrcode lib, A4 print sheet via window.print"
 Menu manager,dashboard,must,yes,partial,S54; P4 | build: S54: 86 toggle (live to guests) + price edit; no create/modifiers/schedules/photos yet
@@ -82,7 +82,7 @@ Reviews and private feedback,dashboard,should,yes,yes,S60 | build: S60 distribut
 Customers / club tiers / segments,dashboard,could,yes,no,S61; P11
 Campaign & rewards wizard,dashboard,could,yes,no,S62; P11
 Staff invite + roles per venue,dashboard,must,inferred,partial,S64 | build: S64 add/role/remove with owner-only guard; real SMS OTP invite in backend; per-venue roles need multi-venue
-POS integration settings,dashboard,must,yes,no,S65 | build: S65 not built
+POS integration settings,dashboard,must,yes,yes,"S65 | build: S65 not built | 2026-12-03: S65 /dashboard/pos: connect (owner), options + sync (owner/manager), log, audit; partner POSes refused honestly; migration 0005 + 50_pos.sql"
 Venue settings (tips/VAT/service/review URL/branding),dashboard,must,inferred,partial,"S66 | build: S66 tips/service/min/review routing, shared validation; no branding"
 Send receipt from dashboard,dashboard,should,yes,no,P5
 Reports export (sales/VAT/tips/refunds),dashboard,must,inferred,yes,S67 | build: S67 CSV with BOM for Arabic Excel
@@ -100,7 +100,7 @@ Wallet / transaction history,rewards,must,yes,yes,"S86; P10 | build: S86 points,
 Points ledger,rewards,should,inferred,partial,"brief requirement; ref shows wallet balance | build: earn on capture, idempotent; no redemption yet"
 Cancel subscription in app,rewards,must,yes,yes,F25; P7 | build: keeps benefits to period end; resume
 Data export / delete,rewards,must,yes,yes,"S88 S23; P1 P10 | build: S88 JSON export; delete scrubs PII, cancels, unlinks payments"
-POS adapter interface,pos,must,yes,partial,PosAdapter | build: FakePOS only; interface formalised in backend
+POS adapter interface,pos,must,yes,yes,"PosAdapter | build: FakePOS only; interface formalised in backend | 2026-12-03: typed PosAdapter (connect, fetchOpenBills, postPayment, pushOrder, fetchMenu); FakePOS only, real adapters are partner work (skip row)"
 FakePOS (create/edit/void/close bills),pos,must,no,yes,drives race tests | build: /dev/fake-pos
 Integrations directory page,marketing,should,yes,yes,S92; P6
 Real POS integrations (Micros/Foodics/Revel/etc),pos,skip,yes,no,partner programmes + certification

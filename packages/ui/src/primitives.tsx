@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -97,6 +97,12 @@ export function Button({ label, onPress, variant = 'primary', size = 'md', disab
   // double-tap guard: ignore a repeat of the SAME action within 600 ms. Keyed by label so a reused
   // button whose action changed (e.g. a footer that moves Tip -> Checkout) accepts the next tap at once.
   const lastPress = useRef<{ at: number; label: string }>({ at: 0, label: '' });
+  // once the previous action has finished (loading true -> false), the next tap is deliberate: let it through
+  const wasLoading = useRef(!!loading);
+  useEffect(() => {
+    if (wasLoading.current && !loading) lastPress.current = { at: 0, label: '' };
+    wasLoading.current = !!loading;
+  }, [loading]);
   const palette: Record<ButtonVariant, { bg: string; fg: string; border: string; hover: string }> = {
     primary: { bg: c.accent, fg: c['on-accent'], border: c.accent, hover: c['accent-hover'] },
     secondary: { bg: c.surface, fg: c.text, border: c['border-input'], hover: c['surface-2'] },

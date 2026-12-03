@@ -12,25 +12,26 @@ and legal work only you can do.
 
 | Area | What exists | Proof |
 |---|---|---|
-| Guest web (static) | QR landing, live bill, split 4 ways (all / evenly / by item / amount), tip with nothing preselected, checkout via a hosted page, receipt (VAT, TRN), review routing, problem reports, card-machine request, menu, ordering (pay now / later), payment links, EN/AR RTL | 62/62 Playwright e2e on phone + desktop with axe |
-| Dashboard | 14 pages: overview, payments + refunds, reconciliation, tips per staff, reviews, tables & QR, menu (86 + prices), links, staff & roles, settings, audit log, reports, orders, guest cases | e2e, unit |
+| Guest web (static) | QR landing, live bill, split 4 ways (all / evenly / by item / amount), tip with nothing preselected, checkout via a hosted page, receipt (VAT, TRN), review routing, problem reports, card-machine request, menu, ordering (pay now / later), payment links, EN/AR RTL | 72/72 Playwright e2e on phone + desktop with axe |
+| Dashboard | 15 pages (incl. POS connection) with a venue switcher: overview, payments + refunds, reconciliation, tips per staff, reviews, tables & QR, menu (86 + prices), links, staff & roles, settings, audit log, reports, orders, guest cases | e2e, unit |
 | Staff app (Expo) | floor, table detail, bill builder, alerts, tips, SoftPOS flow on a **fake** terminal | unit, bundle |
 | Diner app (Expo) | trial with consent, wallet, offers with schedules, QR scan, points at checkout, one-tap cancel with 48 h refund, account deletion | unit, bundle |
-| Backend | Supabase schema + RLS, money functions (reservations, version locking, idempotency, webhook ledger dedupe), refunds, points, subscriptions, cases, rate limits, 8 Edge Functions, guest Supabase adapter | 66/66 SQL checks incl. second-user RLS, 58/58 unit |
+| Backend | Supabase schema + RLS, money functions (reservations, version locking, idempotency, webhook ledger dedupe), refunds, points, subscriptions, cases, rate limits, POS settings, 8 Edge Functions, guest Supabase adapter | 81/81 SQL checks incl. second-user RLS, 62/62 unit |
 | Payments | `PaymentProvider` with a signed fake provider; Stripe hosted-Checkout adapter written from public docs (**not tested against Stripe**) | unit (signature, replay, dedupe) |
-| POS | interface stub + fake POS that pushes and edits bills | e2e (bill changed mid-payment) |
+| POS | typed `PosAdapter`, POS settings screen (S65) per venue, fake POS that pushes and edits bills | e2e, 15 SQL checks |
+| Multi-venue | second demo branch, venue switcher in dashboard and staff app, role per venue, data scoped per venue | e2e, unit |
 | Research | 260 real public reviews with links, ranked themes, 8 fixes built, positioning | `reviews.csv`, `feedback.md`, `fixes.md` |
 | Brand | name **Halabill** (web screening + whois run; trademark checks to run), palette (AA, 0 failures), interim mark, voice, clean sweep | `brand.md` |
 | Launch | landing + FAQ, pricing page (placeholders + rationale), store listings within limits, onboarding, UAE plan | `launch/` |
 | Deploy prep | preflight gate, `scripts/deploy-supabase.sh`, EAS profiles, static security headers, DNS table | `deploy.md` |
 
-12 bugs found in testing, 11 fixed (including one S1: any signed-in user could page any table's server; and one
+13 bugs found in testing, 12 fixed (including one S1: any signed-in user could page any table's server; and one
 S2: in the two-payer race the second guest's total silently dropped to AED 0). One S4 open (modifier names stay
 English on the Arabic bill).
 
 ## Not done
 
-- Feature parity **78%**: 59 of 83 must-haves done, 22 partial, 2 missing (multi-venue switcher, POS settings page). Order in `parity.md`.
+- Feature parity **81%**: 63 of 83 must-haves done, 20 partial, 0 missing (multi-venue switcher and POS settings built 2026-12-03). Order in `parity.md`.
 - Supabase adapters for dashboard, staff, orders and rewards (guest flow only); `link-reserve` function.
 - Network International / Checkout.com adapters; Stripe adapter untested.
 - Real OTP sign-in, email receipts/invites, push notifications, receipt PDF, menu create/import, rewards map.

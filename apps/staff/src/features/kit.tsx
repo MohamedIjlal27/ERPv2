@@ -36,6 +36,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
   const [refreshing, setRefreshing] = useState(false);
   const [n, setN] = useState(0);
   const reload = useCallback(() => setN((x) => x + 1), []);
+  const venueId = useContext(SessionCtx)?.session?.venueId ?? null; // reload when the venue changes
   useEffect(() => {
     let alive = true;
     setRefreshing(true);
@@ -44,7 +45,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Loaded<T> {
       .finally(() => alive && setRefreshing(false));
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, n]);
+  }, [...deps, n, venueId]);
   useEffect(() => dashboard.subscribe(reload), [reload]);
   return { data, error, refreshing, reload };
 }
@@ -99,3 +100,44 @@ export const ago = (iso: string, locale: string) => {
   if (m < 60 * 24) return rtf.format(-Math.round(m / 60), 'hour');
   return rtf.format(-Math.round(m / 1440), 'day');
 };
+
+/** Venue switcher for staff who work at more than one venue (S31). */
+export function VenueSwitcher({ compact = false }: { compact?: boolean }) {
+  const { session, setSession } = useSession();
+  const L = useL();
+  const { c } = useTheme();
+  const [busy, setBusy] = useState(false);
+  if (!session || session.venues.length < 2) return null;
+  const go = async (venueId: string) => {
+    if (venueId === session.venueId || busy) return;
+    setBusy(true);
+    try { setSession(await dashboard.switchVenue(venueId)); } finally { setBusy(false); }
+  };
+  if (compact) {
+    const next = session.venues.find((v) => v.venueId !== session.venueId)!;
+    return (
+      <Pressable role="button" aria-label={L({ en: `Venue: ${session.venueName}. Switch to ${next.name}`, ar: `المنشأة: ${session.venueName}. التبديل إلى ${next.name}` })}
+        onPress={() => void go(next.venueId)} disabled={busy}
+        style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: space[3], borderRadius: radius.pill, borderWidth: 1, borderColor: c['border-input'], maxWidth: 180 }}>
+        <Text variant="caption" weight="semibold" numberOfLines={1}>{session.venueName}</Text>
+      </Pressable>
+    );
+  }
+  return (
+    <Stack gap={2}>
+      <Text variant="label" weight="semibold" nativeID="staff-venue-label">{L({ en: 'Venue', ar: 'المنشأة' })}</Text>
+      <View role="radiogroup" aria-labelledby="staff-venue-label" style={{ gap: space[2] }}>
+        {session.venues.map((v) => {
+          const on = v.venueId === session.venueId;
+          return (
+            <Pressable key={v.venueId} role="radio" aria-checked={on} onPress={() => void go(v.venueId)}
+              style={{ minHeight: 48, padding: space[3], borderRadius: radius.md, borderWidth: on ? 2 : 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c['accent-soft'] : c.surface }}>
+              <Text variant="body" weight={on ? 'semibold' : 'medium'} tone={on ? 'on-accent-soft' : 'text'}>{v.name}</Text>
+              <Text variant="caption" tone={on ? 'on-accent-soft' : 'text-muted'}>{L(ROLE[v.role] ?? { en: v.role, ar: v.role })}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </Stack>
+  );
+}

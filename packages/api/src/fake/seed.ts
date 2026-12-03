@@ -125,3 +125,47 @@ export const DEMO_STAFF: SeedStaff[] = [
   { id: 'st-sana', name: 'Sana', phone: '+971500000106', role: 'waiter', active: true },
   { id: 'st-ravi', name: 'Ravi', phone: '+971500000107', role: 'waiter', active: true },
 ];
+
+// ---------- multi-venue (org "Harbour Lane Group", two branches) ----------
+/** Second invented branch for the multi-venue demo. */
+export const MARINA_VENUE: VenuePublic = {
+  ...DEMO_VENUE,
+  id: 'venue-marina',
+  slug: 'marina',
+  name: { en: 'Harbour Lane Café, Marina', ar: 'مقهى حارة الميناء، المارينا' },
+  legalName: 'Harbour Lane Kitchen LLC (demo), Marina branch',
+  tipPresetsBp: [500, 1000, 1500],
+  minPaymentMinor: 300,
+};
+
+export const VENUES: { venue: VenuePublic; receiptPrefix: string; tokenPrefix: string }[] = [
+  { venue: DEMO_VENUE, receiptPrefix: 'HLK', tokenPrefix: 'demo-' },
+  { venue: MARINA_VENUE, receiptPrefix: 'HLM', tokenPrefix: 'marina-' },
+];
+
+export const MARINA_TABLES: SeedTable[] = Array.from({ length: 6 }, (_, i) => ({
+  id: `m-table-${i + 1}`,
+  label: `M${i + 1}`,
+  qrToken: `marina-${i + 1}`,
+  serverFirstName: ['Zain', 'Omar'][i % 2] ?? null,
+}));
+
+export const MARINA_BILLS: { tableId: string; items: BillItem[] }[] = [
+  { tableId: 'm-table-2', items: [line('ml1', 'Flat white', 'فلات وايت', 2, 2300), line('ml2', 'Shakshuka', 'شكشوكة', 1, 4200)] },
+];
+
+/** Staff belong to the org; each has a role per venue (RLS: staff_roles with venue_id). */
+export const ORG_STAFF: (Omit<SeedStaff, 'role'> & { roles: Record<string, SeedStaff['role']> })[] = [
+  { id: 'st-owner', name: 'Noura', phone: '+971500000101', active: true, roles: { 'venue-demo': 'owner', 'venue-marina': 'owner' } },
+  { id: 'st-mgr', name: 'Karim', phone: '+971500000102', active: true, roles: { 'venue-demo': 'manager' } },
+  { id: 'st-cash', name: 'Aisha', phone: '+971500000103', active: true, roles: { 'venue-demo': 'cashier' } },
+  { id: 'st-maya', name: 'Maya', phone: '+971500000104', active: true, roles: { 'venue-demo': 'waiter' } },
+  { id: 'st-omar', name: 'Omar', phone: '+971500000105', active: true, roles: { 'venue-demo': 'waiter', 'venue-marina': 'waiter' } },
+  { id: 'st-sana', name: 'Sana', phone: '+971500000106', active: true, roles: { 'venue-demo': 'waiter' } },
+  { id: 'st-ravi', name: 'Ravi', phone: '+971500000107', active: true, roles: { 'venue-demo': 'waiter' } },
+  { id: 'st-layla', name: 'Layla', phone: '+971500000108', active: true, roles: { 'venue-marina': 'manager' } },
+  { id: 'st-zain', name: 'Zain', phone: '+971500000109', active: true, roles: { 'venue-marina': 'waiter' } },
+];
+
+export const staffForVenue = (venueId: string): SeedStaff[] =>
+  ORG_STAFF.filter((s) => s.roles[venueId]).map(({ roles, ...s }) => ({ ...s, role: roles[venueId]! }));

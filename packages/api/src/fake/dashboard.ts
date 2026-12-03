@@ -1,8 +1,40 @@
 import { can, mulBp, PayError, PLACEHOLDER_FEE_BP, refundableMinor, validateSettings, type Action, type StaffRole } from '@app/core';
-import type { DashboardApi, PaymentDetail, PaymentRow, Range, ReconDay, StaffSession } from '../types';
-import { audit, read, subscribe, tx, type AttemptRow, type FakeDb } from './store';
+import type { DashboardApi, PaymentDetail, PaymentRow, PosProviderInfo, PosSettings, Range, ReconDay, StaffSession } from '../types';
+import { ORG_STAFF, POS_CATALOG, VENUES } from './seed';
+import { audit, getActiveVenue, read, setActiveVenue, subscribe, tx, type AttemptRow, type FakeDb } from './store';
 
-const SESSION_KEY = 'fake-staff-session';
+/** POS systems shown in S65. Only the fake one connects in the demo; the rest need a partner agreement. */
+const POS_PROVIDERS: PosProviderInfo[] = [
+  { id: 'fake', name: 'Demo POS (fake)', availability: 'demo', auth: 'none' },
+  { id: 'foodics', name: 'Foodics', availability: 'partner_required', auth: 'oauth' },
+  { id: 'oracle_simphony', name: 'Oracle Simphony', availability: 'partner_required', auth: 'on_prem_agent' },
+  { id: 'toast', name: 'Toast', availability: 'partner_required', auth: 'api_key' },
+  { id: 'lightspeed', name: 'Lightspeed Restaurant', availability: 'partner_required', auth: 'oauth' },
+  { id: 'revel', name: 'Revel', availability: 'partner_required', auth: 'api_key' },
+];
+
+/** Session for one staff member at one venue, built from org-level roles. */
+function sessionFor(staffId: string, venueId?: string): StaffSession {
+  const st = ORG_STAFF.find((x) => x.id === staffId && x.active);
+  if (!st) throw new PayError('FORBIDDEN');
+  const venues = VENUES.filter((v) => st.roles[v.venue.id]).map((v) => ({ venueId: v.venue.id, name: v.venue.name.en, role: st.roles[v.venue.id]! }));
+  const pick = venues.find((v) => v.venueId === venueId) ?? venues[0];
+  if (!pick) throw new PayError('FORBIDDEN');
+  return { staffId: st.id, name: st.name, role: pick.role, venueId: pick.venueId, venueName: pick.name, venues };
+}
+
+function persist(s: StaffSession | null) {
+  cached = s;
+  if (s) setActiveVenue(s.venueId);
+  try {
+    if (s) window.localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+    else window.localStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* in-memory only */
+  }
+}
+
+const SESSION_KEY = 'fake-staff-session:v2';
 const DAY = 86_400_000;
 
 const dubaiDate = (iso: string | number | Date) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
@@ -27,12 +59,14 @@ function currentSession(): StaffSession | null {
   } catch {
     cached = null;
   }
+  if (cached) setActiveVenue(cached.venueId); // every read below is scoped to this venue
   return cached;
 }
 
 function guard(action: Action): StaffSession {
   const s = currentSession();
   if (!s) throw new PayError('FORBIDDEN', { reason: 'signed_out' });
+  if (getActiveVenue() !== s.venueId) setActiveVenue(s.venueId);
   if (!can(s.role, action)) throw new PayError('FORBIDDEN', { action });
   return s;
 }
@@ -84,23 +118,94 @@ const aed = (minor: number) => (minor / 100).toFixed(2);
 
 export const fakeDashboard: DashboardApi = {
   demoRoles() {
-    return read((db) => db.staff.filter((s) => s.active).map((s) => ({ staffId: s.id, name: s.name, role: s.role })));
+    // org-level list: the role shown is the person's role at their first venue
+    return ORG_STAFF.filter((s) => s.active).map((s) => ({ staffId: s.id, name: s.name, role: Object.values(s.roles)[0]! }));
   },
 
   async signIn(staffId) {
     await wait();
-    const s = read((db) => {
-      const st = db.staff.find((x) => x.id === staffId && x.active);
-      if (!st) throw new PayError('FORBIDDEN');
-      return { staffId: st.id, name: st.name, role: st.role, venueName: db.venue.name.en } satisfies StaffSession;
-    });
-    cached = s;
-    try {
-      window.localStorage.setItem(SESSION_KEY, JSON.stringify(s));
-    } catch {
-      /* in-memory only */
-    }
+    const s = sessionFor(staffId);
+    persist(s);
     return s;
+  },
+
+  async switchVenue(venueId) {
+    await wait(80);
+    const cur = currentSession();
+    if (!cur) throw new PayError('FORBIDDEN', { reason: 'signed_out' });
+    if (!cur.venues.some((v) => v.venueId === venueId)) throw new PayError('FORBIDDEN'); // not staff there
+    const next = sessionFor(cur.staffId, venueId);
+    persist(next);
+    return next;
+  },
+
+  posProviders: () => POS_PROVIDERS,
+
+  async posSettings() {
+    guard('pos.manage');
+    await wait(80);
+    return read((db) => structuredClone(db.pos) as PosSettings);
+  },
+
+  async posConnect(provider, locationRef) {
+    const s = guard('pos.connect');
+    await wait();
+    const info = POS_PROVIDERS.find((p) => p.id === provider);
+    if (!info) throw new PayError('NOT_FOUND');
+    const ref = locationRef.trim();
+    if (!/^[A-Za-z0-9._-]{3,64}$/.test(ref)) throw new PayError('INVALID_INPUT', { field: 'locationRef' });
+    return tx((db) => {
+      const at = new Date().toISOString();
+      if (info.availability !== 'demo') {
+        // interface exists, adapter does not: record it honestly instead of pretending
+        db.pos.log.unshift({ at, level: 'error', text: `${info.name}: needs a partner agreement and credentials. Not connected.` });
+        db.pos.status = db.pos.provider === 'none' ? 'not_connected' : db.pos.status;
+        audit(db, s.name, 'pos.connect_failed', 'pos', `${info.name} (partner required)`);
+        throw new PayError('PARTNER_REQUIRED', { provider });
+      }
+      db.pos = { ...db.pos, provider, status: 'connected', locationRef: ref, connectedAt: at, lastSyncAt: at };
+      db.pos.log.unshift({ at, level: 'info', text: `Connected to ${info.name}, location ${ref}` });
+      audit(db, s.name, 'pos.connect', 'pos', `${info.name} ${ref}`);
+      return structuredClone(db.pos) as PosSettings;
+    });
+  },
+
+  async posDisconnect() {
+    const s = guard('pos.connect');
+    await wait();
+    return tx((db) => {
+      const at = new Date().toISOString();
+      const was = POS_PROVIDERS.find((p) => p.id === db.pos.provider)?.name ?? db.pos.provider;
+      db.pos = { ...db.pos, provider: 'none', status: 'not_connected', locationRef: null, connectedAt: null };
+      db.pos.log.unshift({ at, level: 'info', text: `Disconnected from ${was}. Bills are now built in the staff app.` });
+      audit(db, s.name, 'pos.disconnect', 'pos', was);
+      return structuredClone(db.pos) as PosSettings;
+    });
+  },
+
+  async posSetOptions(o) {
+    const s = guard('pos.manage');
+    await wait(100);
+    return tx((db) => {
+      db.pos.options = { autoCloseWhenPaid: !!o.autoCloseWhenPaid, postTipsToPos: !!o.postTipsToPos, syncMenu: !!o.syncMenu };
+      audit(db, s.name, 'pos.options', 'pos', Object.entries(db.pos.options).map(([k, v]) => `${k}=${v ? 'on' : 'off'}`).join(', '));
+      return structuredClone(db.pos) as PosSettings;
+    });
+  },
+
+  async posSyncNow() {
+    const s = guard('pos.manage');
+    await wait();
+    return tx((db) => {
+      if (db.pos.status !== 'connected') throw new PayError('POS_NOT_CONNECTED');
+      const at = new Date().toISOString();
+      const open = Object.keys(db.openBillByTable).length;
+      db.pos.lastSyncAt = at;
+      db.pos.log.unshift({ at, level: 'info', text: `Synced: ${open} open bills${db.pos.options.syncMenu ? `, ${POS_CATALOG.length} POS menu items` : ''}` });
+      db.pos.log = db.pos.log.slice(0, 20);
+      audit(db, s.name, 'pos.sync', 'pos', `${open} open bills`);
+      return structuredClone(db.pos) as PosSettings;
+    });
   },
 
   async signOut() {

@@ -7,7 +7,10 @@ import { GuestProvider } from '@/features/guest/GuestContext';
  * host rewrites /t/* to the pre-rendered shell, and the token is read on the client.
  */
 export async function generateStaticParams(): Promise<{ token: string }[]> {
-  return Array.from({ length: 12 }, (_, i) => ({ token: `demo-${i + 1}` }));
+  return [
+    ...Array.from({ length: 12 }, (_, i) => ({ token: `demo-${i + 1}` })),
+    ...Array.from({ length: 6 }, (_, i) => ({ token: `marina-${i + 1}` })), // second demo branch
+  ];
 }
 
 export default function GuestLayout() {

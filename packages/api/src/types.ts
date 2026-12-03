@@ -147,8 +147,51 @@ export type Range = 'today' | '7d' | '30d';
 export interface StaffSession {
   staffId: string;
   name: string;
+  /** role at the active venue */
   role: StaffRole;
+  venueId: string;
   venueName: string;
+  /** every venue this person works at, with their role there (RLS: staff_roles per venue) */
+  venues: { venueId: string; name: string; role: StaffRole }[];
+}
+
+// ---------------------------------------------------------------- POS (S65)
+export type PosProviderId = 'none' | 'fake' | 'foodics' | 'oracle_simphony' | 'toast' | 'lightspeed' | 'revel';
+
+export interface PosProviderInfo {
+  id: Exclude<PosProviderId, 'none'>;
+  name: string;
+  /** 'demo' = fake adapter that works here; 'partner_required' = interface only, needs a partner agreement + credentials */
+  availability: 'demo' | 'partner_required';
+  auth: 'none' | 'oauth' | 'api_key' | 'on_prem_agent';
+}
+
+export interface PosSettings {
+  provider: PosProviderId;
+  status: 'not_connected' | 'connected' | 'error';
+  locationRef: string | null;
+  connectedAt: string | null;
+  lastSyncAt: string | null;
+  options: { autoCloseWhenPaid: boolean; postTipsToPos: boolean; syncMenu: boolean };
+  log: { at: string; level: 'info' | 'error'; text: string }[];
+}
+
+/**
+ * What every POS integration implements (server side, per venue). The demo ships FakePos only;
+ * Foodics / Oracle Simphony / Toast / Lightspeed / Revel adapters need each partner's programme and credentials.
+ */
+export interface PosAdapter {
+  readonly id: Exclude<PosProviderId, 'none'>;
+  /** verify credentials and return the POS location the venue picked */
+  connect(i: { locationRef: string; credentialRef: string | null }): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** open bills for the venue's tables, with line items (POS → us) */
+  fetchOpenBills(): Promise<{ posBillRef: string; tableRef: string; items: { posLineRef: string; name: string; qty: number; unitPriceMinor: Minor }[] }[]>;
+  /** a captured guest payment (us → POS), so the POS shows the table as paid */
+  postPayment(p: { posBillRef: string; amountMinor: Minor; tipMinor: Minor; method: string; reference: string }): Promise<void>;
+  /** an order placed from the table (us → POS kitchen) */
+  pushOrder(o: { tableRef: string; lines: { posItemRef: string | null; name: string; qty: number; notes: string | null }[] }): Promise<{ posOrderRef: string }>;
+  /** menu items, prices and availability (POS → us) */
+  fetchMenu(): Promise<{ posItemRef: string; name: string; priceMinor: Minor; available: boolean }[]>;
 }
 
 export interface PaymentRow {
@@ -287,6 +330,14 @@ export interface DashboardApi {
   setActive(staffId: string, active: boolean): Promise<void>;
   getSettings(): Promise<VenueSettingsInput & { venueName: string; trn: string }>;
   saveSettings(s: VenueSettingsInput): Promise<void>;
+  /** switch the active venue (multi-venue staff only) */
+  switchVenue(venueId: string): Promise<StaffSession>;
+  posProviders(): PosProviderInfo[];
+  posSettings(): Promise<PosSettings>;
+  posConnect(provider: Exclude<PosProviderId, 'none'>, locationRef: string): Promise<PosSettings>;
+  posDisconnect(): Promise<PosSettings>;
+  posSetOptions(o: PosSettings['options']): Promise<PosSettings>;
+  posSyncNow(): Promise<PosSettings>;
   setItemAvailable(itemId: string, available: boolean): Promise<void>;
   setItemPrice(itemId: string, priceMinor: Minor): Promise<void>;
   listLinks(): Promise<LinkRow[]>;

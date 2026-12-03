@@ -17,6 +17,7 @@ S2 feature broken no workaround, S3 broken with workaround or visibly wrong, S4 
 | BUG-010 | S3 | a11y | Wide dashboard tables scroll sideways but can't be reached by keyboard | fixed |
 | BUG-004 | S4 | a11y | Marketing pages have 2–5 `h1`s (CTA band and every section) | fixed |
 | BUG-011 | S4 | copy | When another guest holds the bill, the sheet said "Something was added or removed" | fixed ("Someone at your table is paying now") |
+| BUG-013 | S3 | ui | Tapping the same button again right after its action failed (e.g. Connect after an error) was ignored for 0.6 s | fixed (guard resets when `loading` ends); covered by POS-H1 |
 | BUG-012 | S4 | i18n | Bill item modifiers ("Extra nuts") stay English on the Arabic bill (no `name_ar` on modifiers) | open |
 
 ## Details
@@ -56,11 +57,11 @@ table scroll region focusable, `Section hero` is the page's only h1.
 
 | Suite | Cases | Passed | Failed |
 |---|---|---|---|
-| Playwright e2e (31 specs × phone + desktop, axe on 40+ screens) | 62 | 62 | 0 |
-| vitest unit (core, api fake, server) | 58 | 58 | 0 |
-| SQL on local Postgres 16 (money, RLS, helpers, guest reads) | 66 | 66 | 0 |
+| Playwright e2e (36 specs × phone + desktop, axe on 40+ screens) | 72 | 72 | 0 |
+| vitest unit (core, api fake, server) | 62 | 62 | 0 |
+| SQL on local Postgres 16 (money, RLS, helpers, guest reads, POS) | 81 | 81 | 0 |
 
-Bugs found: 12 (S1 1, S2 1, S3 6, S4 4). Fixed: 11. Open: 1 (S4). **No open S1 or S2.**
+Bugs found: 13 (S1 1, S2 1, S3 7, S4 4). Fixed: 12. Open: 1 (S4). **No open S1 or S2.**
 Screenshots: `replica/clone-screens/` (36: phone + desktop, EN + AR, dashboard).
 
 ## Test-harness notes

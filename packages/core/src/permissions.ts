@@ -16,6 +16,8 @@ export type Action =
   | 'staff.manage'
   | 'staff.grant_owner'
   | 'settings.manage'
+  | 'pos.manage'
+  | 'pos.connect'
   | 'audit.view';
 
 const MATRIX: Record<Action, readonly StaffRole[]> = {
@@ -33,6 +35,9 @@ const MATRIX: Record<Action, readonly StaffRole[]> = {
   'staff.manage': ['owner', 'manager'],
   'staff.grant_owner': ['owner'],
   'settings.manage': ['owner', 'manager'],
+  'pos.manage': ['owner', 'manager'],
+  /** connecting or disconnecting a POS changes where bills come from: owner only */
+  'pos.connect': ['owner'],
   'audit.view': ['owner', 'manager'],
 };
 
