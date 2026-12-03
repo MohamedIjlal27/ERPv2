@@ -29,7 +29,7 @@ Item detail with modifiers,digital-menu,must,yes,yes,"S17; P3 | build: S17 singl
 Allergen flags,digital-menu,must,yes,yes,P3
 Item availability toggle (86),digital-menu,must,yes,yes,P4 one-click hide | build: dashboard toggle -> guest menu updates live; audited
 Item + category availability schedules,digital-menu,should,yes,no,P4
-Real-time menu updates,digital-menu,must,yes,no,F19; Realtime
+Real-time menu updates,digital-menu,must,yes,partial,F19; Realtime | diff: 86 toggle reaches open guest tabs live in the fake (BroadcastChannel); Supabase menu topic not wired
 Menu branding/theme per venue,digital-menu,should,yes,no,P4
 Menu translations EN/AR,digital-menu,must,inferred,yes,
 Menu search + dietary filter,digital-menu,could,no,partial,clone addition | build: search yes; dietary filter no
@@ -44,7 +44,7 @@ Standalone mode without POS,order-and-pay,must,yes,yes,P3 P5 | build: orders cre
 Counter / poolside ordering,order-and-pay,should,yes,partial,P3; Area entity | build: works for any table/area QR (e.g. pool loungers as tables); no counter pickup flow
 Create payment link (fixed or open amount),payment-links,must,yes,yes,"S63; P12 | build: S63 create fixed/open+min, expiry 1/7/30 d"
 Share via WhatsApp / SMS / email / copy,payment-links,must,yes,partial,P12; share sheet / deep links only | build: copy + WhatsApp share URL (staff picks recipient); SMS/email later
-Link expiry + expired page,payment-links,must,inferred,partial,S21; scheduled job | build: guest expired page yes; expiry job is backend
+Link expiry + expired page,payment-links,must,inferred,yes,S21; scheduled job | build: guest expired page yes; expiry job is backend | backend: pg_cron expire-links + expiry applied on read (40_guest.sql)
 Link statuses (active/paid/expired/cancelled),payment-links,must,inferred,yes,build: guest side | build: guest + dashboard; cancel from dashboard
 Deposits / partial link payments,payment-links,could,no,partial,clone addition for reservations | build: open-amount link with minimum
 Terminal: retrieve bill by table,softpos,must,yes,yes,S36; P5 P12 | build: S33/S36 from live bill
@@ -128,8 +128,8 @@ Ask for the card machine button (alerts server),pay-at-table,should,no,yes,F5 en
 "100% of tips to staff, shown in staff app",staff-app,should,no,yes,"F7 entrepreneur: theme 8 (thin, competitor)"
 Offer validity windows shown before visiting; auto-applied,rewards,should,no,yes,F8 entrepreneur: theme 5
 Staff bill builder (add menu items to a table bill without a POS),staff-app,should,no,yes,build: staff table detail → Add items / Start a bill; uses live menu + server pricing; entered orders auto-accepted
-Guest-safe reads (venue context / public menu / public link) via RPC,backend,must,yes,yes,"0004_guest_reads.sql; 40_guest.sql"
-Edge Functions bundled (8) with zod validation + rate limits,backend,must,yes,yes,"packages/server; smoke-tested under Deno shim; not deployed"
-Supabase guest adapter (EXPO_PUBLIC_DATA=supabase),backend,must,yes,partial,"guest flow only; dashboard/staff/orders/rewards still fake; not run live"
-Email receipts,backend,should,yes,no,"needs Resend/Postmark + your domain"
-Payment link reserve on Supabase,payment-links,must,yes,partial,"fake works; link-reserve Edge Function not written"
+Guest-safe reads (venue context / public menu / public link) via RPC,backend,must,yes,yes,0004_guest_reads.sql; 40_guest.sql
+Edge Functions bundled (8) with zod validation + rate limits,backend,must,yes,yes,packages/server; smoke-tested under Deno shim; not deployed
+Supabase guest adapter (EXPO_PUBLIC_DATA=supabase),backend,must,yes,partial,guest flow only; dashboard/staff/orders/rewards still fake; not run live
+Email receipts,backend,should,yes,no,needs Resend/Postmark + your domain
+Payment link reserve on Supabase,payment-links,must,yes,partial,fake works; link-reserve Edge Function not written

@@ -180,3 +180,7 @@ Tests: 43 passing (+3).
 ## replica-test (2026-12-03)
 
 62/62 e2e (phone + desktop, axe, console/5xx guard), 58/58 unit, 66/66 SQL. 12 bugs found, 11 fixed (incl. S1 card-machine authorisation, S2 silent re-pricing in the two-payer race), 1 S4 open. See replica/bugs.md, replica/test-plan.md, replica/clone-screens/.
+
+## replica-diff (2026-12-03)
+
+Feature parity 78.0%, layout 85, must-haves 59/22/2 (done/partial/missing). Verdict: not shippable until the PSP, OTP and Supabase adapters land. See replica/parity.md.

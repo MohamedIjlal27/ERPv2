@@ -1,0 +1,105 @@
+# Parity report (replica-diff)
+
+Date: 2026-12-03. Compared against the reference as mapped in `replica/recon.md` (public pages, store
+listings, help pages, public videos). Parity means "does the same job", not "looks the same": the clone's
+brand, copy and visuals are original on purpose.
+
+## Verdict: **not shippable** (yet)
+
+- Feature parity **78.0%** (weighted; must 3, should 2, could 1; partial = half).
+- Must-haves: **59 done, 22 partial, 2 missing of 83**. Any must-have not done = not shippable.
+- Bugs: no open S1 or S2 (`replica/bugs.md`).
+- Most of the 22 partials are blocked on things only the owner can provide (a PSP account, an SMS/OTP
+  provider, EAS dev builds, a Supabase project, POS partner access), not on code that is missing here.
+- The entrepreneur fixes (no guest fee, no preselected tip, usable points, one-tap cancel with a 48 h refund,
+  card-machine option, problem reports, offer schedules, 100% tips copy) are built, so once the gaps close the
+  target is **"better than the original"**, not a straight copy.
+
+Excluded from scoring (licensed / not cloneable, `skip`): certified tap-to-pay, real POS integrations, PSP
+onboarding/KYC/payouts, CBUAE licensing, multi-country contact, the reference's restaurant network and
+offers inventory, the reference's brand/content/stats/testimonials.
+
+## Feature parity by area (weakest first)
+
+| Area | Score | Why |
+|---|---|---|
+| POS | 50% | FakePOS pushes and edits bills; no formal `PosAdapter` interface type, no settings screen (S65) |
+| Digital menu | 68% | no schedules, no per-venue theme; live 86 works in the fake only |
+| Backend | 68% | guest flow on Supabase written, other apps still fake; no email receipts |
+| SoftPOS | 69% | full flow on a fake terminal; no device registry, no receipt by QR/SMS |
+| Payment links | 70% | copy + WhatsApp only; no `link-reserve` Edge Function yet |
+| Dashboard | 70% | single venue; menu manager is 86/price only; POS settings missing |
+| Staff app | 75% | no multi-venue switcher; push needs a dev build |
+| Rewards | 76% | OTP shape only; no map; native QR scan untested on device |
+| Order-and-Pay | 81% | no upsells; POS push via fake |
+| Pay at table | 87% | wallets/card via fake hosted page; no receipt PDF; no NFC |
+| Marketing | 88% | no customer stories (needs your own) |
+| Payments core | 100% | idempotency, ledger, locking, refunds: tested in SQL, server and e2e |
+
+## Missing and partial must-haves, in build order
+
+1. **PSP adapter, real** (wallets + card via hosted checkout): Stripe adapter written, untested; Network International / Checkout.com not written. *Needs your PSP account.*
+2. **Supabase adapters for dashboard, staff, orders, rewards** + `link-reserve` function (SQL and RLS exist and pass tests).
+3. **Real OTP** for staff and diners (Supabase Auth phone + an SMS provider with a UAE sender ID). *Needs your accounts.*
+4. **Multi-venue**: venue switcher in dashboard and staff app (RLS already per venue). *missing*
+5. **POS integration settings (S65)** + a typed `PosAdapter` interface. *missing*
+6. Menu manager: create items, modifiers, schedules, photos (Storage bucket).
+7. Venue settings: branding.
+8. Receipt PDF + email sending (needs Resend/Postmark + domain).
+9. Staff push notifications (EAS dev build).
+10. Terminal split by item on device; rewards map; payment-link SMS/email share.
+
+## Layout comparison (structure only)
+
+No pixel comparison was possible or wanted: the reference's guest flow has no public live session, and recon
+recorded screen structure from public pages, store screenshots and videos, not images saved to `replica/screens/`.
+Scores below compare **regions and hierarchy** (the components recon lists per screen) with the clone at
+390×844 and 1366×900 (`replica/clone-screens/`). Colour and type are ignored.
+
+| Screen | Recon components | Clone | Score |
+|---|---|---|---|
+| S01 Table landing | venue header, EN/AR toggle, action cards | all present | 95 match |
+| S02 Bill | lines, VAT, service, totals, paid-by-others, remaining | all present; paid-by-others shown as "Left to pay" | 90 match |
+| S03 Split chooser | 4-way segmented control | same 4 options | 95 match |
+| S04 Equal | people + shares steppers, preview | same | 95 match |
+| S05 By item | selectable lines, part quantities, claimed badge | same | 85 close |
+| S06 Custom | AED amount input | same (western digits only) | 85 close |
+| S07 Tip | % chips, custom, no tip, staff name | same; **no tip preselected** (deliberate) | 95 match |
+| S08 Checkout | summary, member/bank offers, wallets, card, receipt email | no bank offers | 85 close |
+| S10 Receipt | receipt card (VAT, TRN), send, PDF | no PDF | 80 close |
+| S16 Menu | sticky category tabs, cards, search, dietary filter, sold out | tabs not sticky, no dietary filter | 75 close |
+| S21 Payment link | merchant, description, fixed/open amount, expiry, payer fields | same | 95 match |
+| S50 Dashboard login | OTP / magic link | demo role picker (OTP UI not wired) | 50 partly |
+| S56 Payments | table + filters (method, venue, staff, status) | date + status tabs, free-text search | 80 close |
+| S58 Reconciliation | table, mismatch badge, CSV export | same | 90 match |
+| S82 Discover (diner) | map toggle, venue cards, filters | list + search, no map | 65 partly |
+| S90 Marketing home | products, venue types, CTA | same structure, original copy | 90 match |
+
+**Layout score: 85** (mean of 16 key screens). Page lengths are comparable; the clone's marketing pages are
+shorter because they carry no customer logos, stats or testimonials (not ours to use).
+
+## Behaviour diff
+
+| Flow | Reference does | Clone does | Fix or keep |
+|---|---|---|---|
+| F01 core pay | ~5 taps (inferred from marketing; target to beat 4) | 5 taps: View bill, Pay, You pay, Continue, wallet/card | **fix**: skip S03 when nobody else has paid (Pay → tip directly) = 4 taps |
+| F07 tip | reviews report tips preselected | nothing preselected, "Not this time" default | keep (fix F7) |
+| Guest fee | reviews report a fee to pay by QR at some venues | no guest fee; "No extra fee" stated on bill + checkout | keep (fix F1) |
+| F05 two payers | amount locking (inferred) | amount reservations; second guest told "someone at your table is paying now" | keep |
+| F06 bill edited mid-pay | re-confirm (inferred) | "The bill was updated" sheet, payment on old version refused | keep |
+| F08 declined | error + retry | error, nothing taken, retry with a new idempotency key | keep |
+| Points | reviews: points hard to use | points spendable at checkout, server-checked | keep (fix F4) |
+| Subscription cancel | reviews: hard to cancel, charged after | one tap; refund if cancelled within 48 h of a charge | keep (fix F2) |
+| Problem with a payment | reviews: no support | "Something wrong?" opens a case with a reference | keep (fix F6) |
+| Card machine | waiter brings one | guest can ask for it from the bill; server alerted | keep (fix F5) |
+| Remembered between visits | language, member session | language (after hydration), member session (diner app) | same |
+| Emails | e-receipt email | not sent (no email provider yet) | **fix** after your email account |
+| Offline | inferred cached shell | offline banner, pay disabled; no service worker | partly; add SW cache |
+
+## Top five to build next
+
+1. Connect a real PSP in test mode (your account) and run F01/F08/F16 against it.
+2. Supabase adapters for dashboard/staff/orders/rewards + `link-reserve`; run the e2e suite with `EXPO_PUBLIC_DATA=supabase` against a staging project.
+3. Real OTP sign-in (staff, diners) with your SMS provider.
+4. Multi-venue switcher + POS settings screen with a typed `PosAdapter`.
+5. 4-tap core flow (skip the split chooser when nobody else has paid) and receipt PDF/email.
