@@ -55,19 +55,19 @@ IDs match a domain you own.
 
 ## Palette
 
-Kept the token roles and values from replica-design (`replica/design/tokens.json`); they were designed
-original and already pass WCAG AA (54 pairs, 0 failures, `replica/design/contrast-report.md`).
+**v2 (2026-12-03):** cool neutrals with a deeper emerald, Inter + IBM Plex Sans Arabic (see `replica/redesign/`).
+Same token roles; 54 contrast pairs, 0 failures (`replica/design/contrast-report.md`).
 
 | Role | Light | Dark | Note |
 |---|---|---|---|
-| accent (brand) | `#0E6655` deep green | `#3DB89F` | majlis green: trust, money, hospitality |
-| surface / bg | `#FFFFFF` / `#FAF8F4` warm paper | `#171C1B` / `#0F1312` | |
-| highlight | `#F2B544` amber | same | sparingly: offers, member savings |
-| text | `#1F1C18` | `#F1EFEA` | |
+| accent (brand) | `#047857` emerald | `#34D399` | trust, money, hospitality |
+| surface / bg | `#FFFFFF` / `#F6F7F9` | `#111827` / `#0B1120` | |
+| highlight | `#F5B841` amber | same | sparingly: offers, member savings |
+| text | `#0F172A` | `#F1F5F9` | |
 
 **Different family from the reference:** the reference's primary is violet `#7D00D4` (accent `#7E22CE`), with
 Poppins/Plus Jakarta Sans and pill-shaped buttons (read 2026-12-03 from its public home page, for this avoid list
-only). Ours is green with warm neutrals, IBM Plex Sans + IBM Plex Sans Arabic, 8–12 px rounded rectangles.
+only). Ours is emerald with cool neutrals, Inter + IBM Plex Sans Arabic, 10–14 px rounded rectangles (the reference uses Poppins/Plus Jakarta Sans and pill buttons).
 The reference colours are in `brand.json` → `avoid.colors` for the sweep.
 
 ## Logo brief
