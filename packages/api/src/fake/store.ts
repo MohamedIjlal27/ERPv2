@@ -8,6 +8,7 @@
 import {
   computeTotals,
   HOLDS_AMOUNT,
+  orderDiscountMinor,
   PayError,
   RESERVATION_TTL_MS,
   statusFor,
@@ -30,7 +31,7 @@ export interface AttemptRow extends Attempt {
   tableId: string | null;
   staffId: string | null;
   refundedMinor: number;
-  channel?: 'qr' | 'terminal' | 'link';
+  channel?: 'qr' | 'terminal' | 'link' | 'pos';
   dinerId?: string | null;
   pointsRedeemed?: number;
 }
@@ -121,7 +122,16 @@ export interface FakeDb {
   links: Record<string, LinkRow>;
   seq: number;
   pos: PosConfigDb;
+  /** Halabill POS: ticket meta per bill id, line meta per bill item id, kitchen tickets, cash shifts */
+  posTickets: Record<string, PosTicketDb>;
+  posLines: Record<string, PosLineDb>;
+  billDiscounts: Record<string, import('@app/core').LineDiscount>;
+  kds: import('../types').KdsTicket[];
+  posShifts: import('../types').PosShift[];
 }
+
+export interface PosTicketDb { id: string; kind: import('@app/core').TicketKind; label: string; guests: number; openedBy: string; openedAt: string; firedCourses: number[] }
+export interface PosLineDb { menuItemId: string; grossUnitMinor: number; modifiers: string[]; note: string | null; seat: number | null; course: number; station: import('@app/core').Station; state: import('@app/core').LineState; discount: import('@app/core').LineDiscount | null; sentAt: string | null }
 
 /** S65: this venue's POS connection (fake adapter in the demo; real adapters are partner work). */
 export interface PosConfigDb {
@@ -134,7 +144,7 @@ export interface PosConfigDb {
   log: { at: string; level: 'info' | 'error'; text: string }[];
 }
 
-const KEY_BASE = 'fakedb:v10';
+const KEY_BASE = 'fakedb:v11';
 const keyFor = (venueId: string) => `${KEY_BASE}:${venueId}`;
 
 // ---------- active venue (RLS stand-in: every read/write is scoped to one venue) ----------
@@ -176,6 +186,7 @@ export function seedDb(venueId: string = activeVenue): FakeDb {
       { id: 'an-2', at: new Date(Date.now() - 26 * 3_600_000).toISOString(), by: 'Noura', title: 'Weekend brunch starts Friday', body: 'Breakfast menu runs until 15:00 on Fridays and Saturdays.' },
     ],
     bills: {}, openBillByTable: {}, attempts: {}, idem: {}, events: {}, receiptSeq: 0, links: {}, seq: 0,
+    posTickets: {}, posLines: {}, billDiscounts: {}, kds: [], posShifts: [],
     pos: marina
       ? { provider: 'none', status: 'not_connected', locationRef: null, connectedAt: null, lastSyncAt: null, options: { autoCloseWhenPaid: true, postTipsToPos: true, syncMenu: false }, log: [] }
       : { provider: 'fake', status: 'connected', locationRef: 'FAKE-LOC-001', connectedAt: new Date(Date.now() - 30 * 86_400_000).toISOString(), lastSyncAt: new Date(Date.now() - 4 * 60_000).toISOString(), options: { autoCloseWhenPaid: true, postTipsToPos: true, syncMenu: true }, log: [{ at: new Date(Date.now() - 4 * 60_000).toISOString(), level: 'info', text: 'Menu synced: 11 items' }] },
@@ -378,7 +389,7 @@ export function capture(db: FakeDb, a: AttemptRow, method: PayMethod) {
     type: a.linkId ? 'link_paid' : 'payment',
     staffId: a.staffId,
     title: a.linkId ? `Payment link paid` : `Table ${table?.label ?? '?'} paid`,
-    body: `AED ${(a.amountMinor / 100).toFixed(2)}${a.tipMinor ? ` incl. AED ${(a.tipMinor / 100).toFixed(2)} tip` : ''} · ${a.channel === 'terminal' ? 'terminal' : a.linkId ? 'link' : 'QR'}`,
+    body: `AED ${(a.amountMinor / 100).toFixed(2)}${a.tipMinor ? ` incl. AED ${(a.tipMinor / 100).toFixed(2)} tip` : ''} · ${a.channel === 'pos' ? 'POS' : a.channel === 'terminal' ? 'terminal' : a.linkId ? 'link' : 'QR'}`,
   });
 }
 
@@ -400,7 +411,8 @@ export function recordEvent(db: FakeDb, eventId: string): boolean {
 
 /** apply_bill_totals: bump version, recompute, shed newest reservations if the new total can't hold them. */
 export function applyItems(db: FakeDb, b: Bill, items: BillItem[]) {
-  const totals = computeTotals(items, db.charges, { rateBp: db.venue.vatRateBp, pricesIncludeVat: db.venue.pricesIncludeVat });
+  const net = items.filter((i) => !i.voided).reduce((t, i) => t + i.lineTotalMinor, 0);
+  const totals = computeTotals(items, db.charges, { rateBp: db.venue.vatRateBp, pricesIncludeVat: db.venue.pricesIncludeVat }, orderDiscountMinor(net, db.billDiscounts?.[b.id] ?? null));
   b.items = items;
   const holders = Object.values(db.attempts)
     .filter((a) => a.billId === b.id && (a.status === 'reserved' || a.status === 'pending'))

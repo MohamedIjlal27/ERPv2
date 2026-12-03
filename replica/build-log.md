@@ -200,3 +200,7 @@ Preflight run: tests/builds/sweep/listing pass; parity must-haves, legal pages a
 ## Missing must-haves (2026-12-03)
 
 Multi-venue (second branch, switcher in dashboard + staff app, role per venue, data scoped per venue) and POS settings S65 (typed PosAdapter, owner connect, options/sync, log; migration 0005). 72/72 e2e, 62/62 unit, 81/81 SQL. Parity 81.1%, 0 missing must-haves, 20 partial. BUG-013 fixed.
+
+## Halabill POS (2026-12-03)
+
+Own POS on the shared bill: /pos lock, register (floor, tickets, seats, courses, discounts, voids with manager PIN, cash/card/QR/split, move), /pos/kitchen display, /pos/shift (float, paid in/out, blind close, X/Z). Core rules + fake backend + migration 0006. 86/86 e2e, 76/76 unit, 100/100 SQL. See replica/pos.md.

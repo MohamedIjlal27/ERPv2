@@ -44,6 +44,7 @@ export default function Home() {
             ['order-and-pay', { en: 'Order from the table', ar: 'الطلب من الطاولة' }, { en: 'Guests order with modifiers and notes, pay now or later. The kitchen accepts in one tap.', ar: 'يطلب الضيوف مع الإضافات والملاحظات، ويدفعون الآن أو لاحقًا. يقبل المطبخ الطلب بنقرة.' }],
             ['digital-menu', { en: 'Live menu', ar: 'قائمة مباشرة' }, { en: 'Arabic and English, allergens, sold-out in seconds, prices updated from one place.', ar: 'بالعربية والإنجليزية، مع مسببات الحساسية، وإظهار النفاد خلال ثوانٍ، وتحديث الأسعار من مكان واحد.' }],
             ['payment-links', { en: 'Payment links', ar: 'روابط الدفع' }, { en: 'Deposits, catering and events. Share on WhatsApp, set an expiry, see it paid.', ar: 'العربون والتموين والفعاليات. شاركه عبر واتساب، حدد مدة الصلاحية، وتابع الدفع.' }],
+            ['pos', { en: 'Halabill POS', ar: 'نقطة البيع Halabill' }, { en: 'Tablet register, kitchen display and cash drawer on the same bill guests pay by QR. Or keep your POS.', ar: 'كاشير على الجهاز اللوحي وشاشة مطبخ ودرج نقد على الفاتورة نفسها التي يدفعها الضيوف. أو احتفظ بنظامك.' }],
             ['terminal', { en: 'Phone as a terminal', ar: 'الهاتف كجهاز دفع' }, { en: 'Staff take contactless payments on their phone, tied to the table’s bill. (Needs a certified payment partner.)', ar: 'يستلم الموظفون المدفوعات اللاتلامسية على هواتفهم مرتبطة بفاتورة الطاولة. (يتطلب شريك دفع معتمدًا.)' }],
             ['rewards', { en: 'Rewards that pay off', ar: 'مكافآت مجزية' }, { en: 'A diner membership whose discount and points come off the bill they’re paying. No sign-ups at the table.', ar: 'عضوية للزبائن يُخصم فيها الخصم والنقاط من الفاتورة نفسها. بدون تسجيل على الطاولة.' }],
           ].map(([slug, t, b]) => (
@@ -56,7 +57,7 @@ export default function Home() {
       <Section eyebrow={M({ en: 'How it works', ar: 'كيف يعمل' })} title={M({ en: 'Set up without changing your POS', ar: 'جاهز دون تغيير نظام نقاط البيع' })}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[4] }}>
           {[
-            [{ en: '1. Connect', ar: '1. الربط' }, { en: 'We connect to your POS, or you run standalone with our menu and bill builder.', ar: 'نربط نظام نقاط البيع لديك، أو تعمل بشكل مستقل بقائمتنا وأداة إنشاء الفواتير.' }],
+            [{ en: '1. Connect', ar: '1. الربط' }, { en: 'Use Halabill POS on a tablet, or keep your current POS and we connect to it where a partner integration exists.', ar: 'استخدم نقطة البيع Halabill على جهاز لوحي، أو احتفظ بنظامك الحالي ونربطه حيث يتوفر تكامل.' }],
             [{ en: '2. Print your QR codes', ar: '2. اطبع رموز QR' }, { en: 'One per table, from the dashboard. Assign servers so tips reach the right person.', ar: 'رمز لكل طاولة من لوحة التحكم. عيّن النادل لتصل الإكرامية للشخص الصحيح.' }],
             [{ en: '3. Serve', ar: '3. قدّم الخدمة' }, { en: 'Guests pay when they’re ready; your team gets an alert the moment a table is paid.', ar: 'يدفع الضيوف عندما يكونون جاهزين؛ ويتلقى فريقك تنبيهًا فور دفع الطاولة.' }],
           ].map(([t, b], i) => <Tile key={i} title={M(t!)} body={M(b!)} />)}

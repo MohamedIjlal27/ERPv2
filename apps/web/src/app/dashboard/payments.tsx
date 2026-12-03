@@ -8,7 +8,7 @@ import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Divider, Pill, Row, Segmented, Stack, Text, TextField, space, useTheme } from '@app/ui';
 import { DashShell, DataTable, LoadState, RangePicker, fmtDateTime, useL, useLoad, useSession } from '@/features/dashboard/kit';
 
-const METHOD: Record<string, string> = { apple_pay: 'Apple Pay', google_pay: 'Google Pay', card: 'Card' };
+const METHOD: Record<string, string> = { apple_pay: 'Apple Pay', google_pay: 'Google Pay', card: 'Card', cash: 'Cash' };
 
 export function StatusPill({ status }: { status: PaymentRow['status'] }) {
   const L = useL();

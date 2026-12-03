@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Link, usePathname, useRouter } from 'expo-router';
 import {
-  BarChart3, Banknote, BookOpen, Building2, Check, ClipboardList, FileDown, Grid3x3, HandCoins, LayoutDashboard, Link2, LogOut, Plug, Scale, Settings, ShieldAlert, Star, Users, UtensilsCrossed, LifeBuoy,
+  BarChart3, Banknote, BookOpen, Building2, Check, ClipboardList, FileDown, Grid3x3, HandCoins, LayoutDashboard, Link2, LogOut, Monitor, Plug, Scale, Settings, ShieldAlert, Star, Users, UtensilsCrossed, LifeBuoy,
 } from 'lucide-react-native';
 import { can, PayError, type Action, type Minor } from '@app/core';
 import { dashboard, type Range, type StaffSession } from '@app/api';
@@ -95,6 +95,7 @@ const NAV: NavItem[] = [
   { href: '/dashboard/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: FileDown, action: 'reports.export' },
   { href: '/dashboard/audit', label: { en: 'Audit log', ar: 'سجل التدقيق' }, icon: ClipboardList, action: 'audit.view' },
   { href: '/dashboard/pos', label: { en: 'POS connection', ar: 'ربط نقاط البيع' }, icon: Plug, action: 'pos.manage' },
+  { href: '/pos', label: { en: 'Open the register', ar: 'فتح الكاشير' }, icon: Monitor, action: 'payments.view' },
   { href: '/dashboard/settings', label: { en: 'Settings', ar: 'الإعدادات' }, icon: Settings, action: 'settings.manage' },
 ];
 

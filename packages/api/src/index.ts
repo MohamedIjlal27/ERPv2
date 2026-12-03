@@ -36,3 +36,8 @@ import { fakeRewards } from './fake/rewards';
 import type { DinerApi } from './types';
 /** Rewards membership data layer (fake now). */
 export const rewards: DinerApi = fakeRewards;
+
+import { fakePosApp } from './fake/pos';
+import type { PosApi } from './types';
+/** Halabill POS (register + kitchen display). Fake now; Supabase in migration 0006 + Edge Functions. */
+export const pos: PosApi = fakePosApp;

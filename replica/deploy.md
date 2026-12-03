@@ -12,9 +12,9 @@ written out for you to run.
 
 | Check | Result | Evidence |
 |---|---|---|
-| e2e (`npx playwright test`) | **pass** 72/72 (phone + desktop, axe, console/5xx guard) | run 2026-12-03, `replica/e2e-results.json` |
-| unit (`npx vitest run`) | **pass** 62/62 | run 2026-12-03 |
-| database (`supabase/tests/run.sh`) | **pass** 81/81 (money, RLS second-user, helpers, guest reads, POS) | run 2026-12-03 |
+| e2e (`npx playwright test`) | **pass** 86/86 (phone + desktop, axe, console/5xx guard) | run 2026-12-03, `replica/e2e-results.json` |
+| unit (`npx vitest run`) | **pass** 76/76 | run 2026-12-03 |
+| database (`supabase/tests/run.sh`) | **pass** 100/100 (money, RLS second-user, helpers, guest reads, POS settings, POS register) | run 2026-12-03 |
 | typecheck web / staff / diner / server | **pass** | run 2026-12-03 |
 | build: web static export | **pass** | `apps/web/dist` |
 | build: staff + diner bundle (web target) | **pass** | `expo export` 2026-12-03; native builds need EAS (yours) |
@@ -56,7 +56,7 @@ Failures that block: parity must-haves (mostly blocked on your accounts below), 
 PROJECT_REF=<your-prod-ref> APP_URL=https://pay.halabill.ae ./scripts/deploy-supabase.sh
 ```
 
-The script runs the tests first, `supabase db push` (migrations 0001–0005), builds and deploys the 8 functions
+The script runs the tests first, `supabase db push` (migrations 0001–0006), builds and deploys the 8 functions
 (`psp-webhook` with `--no-verify-jwt`), and pauses for you to set secrets yourself:
 `APP_URL`, `PSP_PROVIDER`, `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` (or your PSP's adapter, still to write).
 Then in the dashboard: enable anonymous sign-ins with CAPTCHA, the phone auth provider (#3), Realtime "private

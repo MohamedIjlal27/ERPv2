@@ -34,7 +34,7 @@ export interface GuestContext {
   table: TablePublic;
 }
 
-export type PayMethod = 'apple_pay' | 'google_pay' | 'card';
+export type PayMethod = 'apple_pay' | 'google_pay' | 'card' | 'cash';
 
 export interface Attempt {
   id: string;
@@ -199,7 +199,7 @@ export interface PaymentRow {
   at: string;
   tableLabel: string | null;
   linkCode: string | null;
-  channel: 'qr' | 'link' | 'terminal';
+  channel: 'qr' | 'link' | 'terminal' | 'pos';
   method: PayMethod | null;
   status: Attempt['status'] | 'refunded' | 'part_refunded';
   splitMode: string;
@@ -601,4 +601,113 @@ export interface LeadInput {
   products: string[];
   posSystem: string;
   consentContact: boolean;
+}
+
+// ---------------------------------------------------------------- Halabill POS
+import type { LineDiscount, LineState, PosAction, Station, TicketKind } from '@app/core';
+
+export interface PosSession { staffId: string; name: string; role: StaffRole; venueId: string; venueName: string }
+
+export interface PosTicketLine {
+  id: string;
+  menuItemId: string | null;
+  name: string;
+  qty: number;
+  unitMinor: Minor;
+  modifiers: string[];
+  note: string | null;
+  seat: number | null;
+  course: number;
+  station: Station;
+  state: LineState;
+  discount: LineDiscount | null;
+  netMinor: Minor;
+  /** lines from guest QR orders or seeded bills, not entered on this POS */
+  external: boolean;
+}
+
+export interface PosPayment { id: string; method: PayMethod | null; channel: 'pos' | 'terminal' | 'qr' | 'link'; amountMinor: Minor; tipMinor: Minor; at: string; receiptNo: string | null }
+
+export interface PosTicket {
+  id: string;
+  kind: TicketKind;
+  label: string;
+  tableId: string | null;
+  version: number;
+  guests: number;
+  status: 'open' | 'paid' | 'closed';
+  lines: PosTicketLine[];
+  orderDiscount: LineDiscount | null;
+  subtotalMinor: Minor;
+  discountMinor: Minor;
+  chargesMinor: Minor;
+  vatMinor: Minor;
+  totalMinor: Minor;
+  paidMinor: Minor;
+  reservedMinor: Minor;
+  remainingMinor: Minor;
+  firedCourses: number[];
+  openedAt: string;
+  openedBy: string;
+  payments: PosPayment[];
+  /** QR path guests can scan to pay this ticket themselves (dine-in only) */
+  guestPayPath: string | null;
+}
+
+export interface PosTableTile { tableId: string; label: string; area: string; ticketId: string | null; totalMinor: Minor; remainingMinor: Minor; minutesOpen: number | null; server: string | null; unsent: number }
+export interface PosOpenTicket { id: string; kind: TicketKind; label: string; totalMinor: Minor; remainingMinor: Minor; openedAt: string; openedBy: string }
+
+export interface KdsItem { name: string; qty: number; modifiers: string[]; note: string | null; seat: number | null }
+export interface KdsTicket { id: string; ticketId: string; label: string; station: Exclude<Station, 'none'>; course: number; createdAt: string; bumpedAt: string | null; server: string; items: KdsItem[] }
+
+export interface PosCashMove { kind: 'float' | 'sale' | 'refund' | 'paid_in' | 'paid_out' | 'no_sale'; amountMinor: Minor; reason: string | null; at: string; by: string }
+export interface PosShift {
+  id: string;
+  openedBy: string;
+  openedAt: string;
+  closedAt: string | null;
+  closedBy: string | null;
+  moves: PosCashMove[];
+  expectedCashMinor: Minor;
+  countedMinor: Minor | null;
+  varianceMinor: Minor | null;
+  sales: { count: number; cashMinor: Minor; cardMinor: Minor; qrMinor: Minor; tipsMinor: Minor; discountsMinor: Minor; voids: number };
+}
+
+export type OpenTicketInput = { kind: 'dine_in'; tableId: string; guests: number } | { kind: 'takeaway'; name: string } | { kind: 'quick' };
+
+/** The Halabill POS (register + kitchen display). Approver PINs are checked server-side; never stored on the device. */
+export interface PosApi {
+  demoPins(): { name: string; role: StaffRole; pin: string }[];
+  deviceVenue(): string;
+  setDeviceVenue(venueId: string): void;
+  pinSignIn(pin: string): Promise<PosSession>;
+  signOut(): void;
+  session(): PosSession | null;
+  subscribe(onChange: () => void): Unsubscribe;
+  /** checks a manager PIN for one action; the register sends the PIN with the action itself */
+  checkApprover(pin: string, action: PosAction): Promise<{ name: string; role: StaffRole }>;
+  floor(): Promise<PosTableTile[]>;
+  openTickets(): Promise<PosOpenTicket[]>;
+  openTicket(i: OpenTicketInput): Promise<PosTicket>;
+  ticket(id: string): Promise<PosTicket>;
+  addLine(ticketId: string, i: { menuItemId: string; modifierIds: string[]; qty: number; note?: string; seat?: number | null; course?: number }): Promise<PosTicket>;
+  setQty(ticketId: string, lineId: string, qty: number): Promise<PosTicket>;
+  voidLine(ticketId: string, lineId: string, reason: string, approverPin?: string): Promise<PosTicket>;
+  discountLine(ticketId: string, lineId: string, d: LineDiscount | null, approverPin?: string): Promise<PosTicket>;
+  discountTicket(ticketId: string, d: LineDiscount | null, approverPin?: string): Promise<PosTicket>;
+  setLineMeta(ticketId: string, lineId: string, meta: { seat?: number | null; course?: number; note?: string | null }): Promise<PosTicket>;
+  send(ticketId: string): Promise<{ ticket: PosTicket; kitchenTickets: number }>;
+  fireCourse(ticketId: string, course: number): Promise<{ ticket: PosTicket; kitchenTickets: number }>;
+  payCash(ticketId: string, amountMinor: Minor, tenderedMinor: Minor, idempotencyKey: string): Promise<{ ticket: PosTicket; changeMinor: Minor; receiptNo: string }>;
+  payCard(ticketId: string, amountMinor: Minor, tipMinor: Minor, idempotencyKey: string, simulate?: 'approved' | 'declined'): Promise<{ ticket: PosTicket; result: 'approved' | 'declined'; receiptNo: string | null }>;
+  moveTicket(ticketId: string, toTableId: string): Promise<PosTicket>;
+  currentShift(): Promise<PosShift | null>;
+  openShift(floatMinor: Minor): Promise<PosShift>;
+  cashMove(kind: 'paid_in' | 'paid_out', amountMinor: Minor, reason: string, approverPin?: string): Promise<PosShift>;
+  noSale(reason: string, approverPin?: string): Promise<PosShift>;
+  closeShift(countedMinor: Minor): Promise<PosShift>;
+  kds(station: Exclude<Station, 'none'>): Promise<{ active: KdsTicket[]; recent: KdsTicket[]; allDay: { name: string; qty: number }[] }>;
+  bump(kdsId: string): Promise<void>;
+  recall(kdsId: string): Promise<void>;
 }

@@ -18,7 +18,7 @@ test('RTL-2 Arabic money stays in western digits with AED and isolates', async (
   await expect(page.locator('body')).toContainText('399.30');
 });
 
-for (const url of ['/', '/pricing', '/book-demo', '/products/pay-at-table', '/use-cases', '/integrations', '/demo', '/legal/privacy']) {
+for (const url of ['/', '/pricing', '/book-demo', '/products/pay-at-table', '/products/pos', '/use-cases', '/integrations', '/demo', '/legal/privacy']) {
   test(`W-a11y ${url}`, async ({ page }) => {
     await page.goto(url);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

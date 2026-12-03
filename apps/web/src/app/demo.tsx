@@ -18,6 +18,7 @@ export default function DemoHub() {
         <Card>
           <Stack gap={1}>
             <Text variant="h3">Guest pages</Text>
+            {link('/pos', 'Halabill POS: register, kitchen display, cash (PIN 2222 manager, 4444 waiter)')}
             {link('/t/demo-12', 'Table 12: full bill, try every split')}
             {link('/t/demo-3', 'Table 3: small bill')}
             {link('/t/demo-7', 'Table 7: bill opened, no items yet')}

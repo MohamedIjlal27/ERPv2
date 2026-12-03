@@ -133,3 +133,11 @@ Edge Functions bundled (8) with zod validation + rate limits,backend,must,yes,ye
 Supabase guest adapter (EXPO_PUBLIC_DATA=supabase),backend,must,yes,partial,guest flow only; dashboard/staff/orders/rewards still fake; not run live
 Email receipts,backend,should,yes,no,needs Resend/Postmark + your domain
 Payment link reserve on Supabase,payment-links,must,yes,partial,fake works; link-reserve Edge Function not written
+Halabill POS: PIN lock and register per venue,pos,should,no,yes,"/pos; 2026-12-03; own POS (addition, not in reference)"
+Halabill POS: tickets on the shared bill (dine-in / takeaway / quick sale),pos,should,no,yes,"ticket = bill guests pay by QR; e2e POS-2"
+Halabill POS: seats + courses + send to kitchen/bar + fire course,pos,should,no,yes,"core routeLines; e2e + unit"
+Halabill POS: kitchen display (stations / ageing / all-day / bump / recall),pos,should,no,yes,"/pos/kitchen"
+Halabill POS: discounts / comps / voids with manager PIN approval,pos,should,no,yes,"audit log; e2e POS-3"
+Halabill POS: cash / card / guest QR / split payments,pos,should,no,partial,"card reader simulated"
+Halabill POS: shifts / float / paid in-out / blind count / X-Z report,pos,should,no,yes,"/pos/shift; SQL 60_pos_register"
+Halabill POS: printers / cash drawer / offline mode / inventory,pos,could,no,no,"hardware + later work (replica/pos.md)"

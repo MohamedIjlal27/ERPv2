@@ -56,6 +56,19 @@ const P: Record<string, Product> = {
     ],
     note: { en: 'Contactless on a phone needs a certified payment partner and device approval. It is not live yet; the demo uses a simulated terminal.', ar: 'يتطلب الدفع اللاتلامسي على الهاتف شريك دفع معتمدًا وموافقة على الأجهزة. هذه الميزة غير مفعّلة بعد؛ ويستخدم العرض جهازًا محاكيًا.' },
   },
+  pos: {
+    title: { en: 'Halabill POS', ar: 'نقطة البيع Halabill' },
+    lead: { en: 'A tablet register, a kitchen display and a cash drawer in one, built on the same bill guests pay by QR. No integration to set up.', ar: 'جهاز كاشير على الجهاز اللوحي وشاشة مطبخ ودرج نقد في نظام واحد، مبني على الفاتورة نفسها التي يدفعها الضيوف عبر QR. بدون أي تكامل.' },
+    points: [
+      [{ en: 'One bill, everywhere', ar: 'فاتورة واحدة في كل مكان' }, { en: 'What a server rings in shows on the guest’s phone a second later; when the guest pays by QR, the register sees it.', ar: 'ما يدخله النادل يظهر على هاتف الضيف خلال ثانية؛ وعندما يدفع الضيف عبر QR يراه الكاشير.' }],
+      [{ en: 'Seats, courses, kitchen and bar', ar: 'المقاعد والأطباق والمطبخ والبار' }, { en: 'Ring in by seat, hold mains until you fire them, send food to the kitchen and drinks to the bar.', ar: 'أدخل حسب المقعد، وأجّل الأطباق الرئيسية حتى تطلقها، وأرسل الطعام للمطبخ والمشروبات للبار.' }],
+      [{ en: 'Kitchen display', ar: 'شاشة المطبخ' }, { en: 'Tickets by station, oldest first, turning amber then red as they wait, with all-day counts and one-tap bump.', ar: 'تذاكر حسب القسم، الأقدم أولًا، تتحول للبرتقالي ثم الأحمر مع الانتظار، مع إجمالي الكميات وإنجاز بنقرة.' }],
+      [{ en: 'Controls that hold up', ar: 'ضوابط موثوقة' }, { en: 'Staff sign in with a PIN. Voids after sending, big discounts and opening the drawer need a manager PIN, and every one is in the audit log.', ar: 'يدخل الموظفون برمز. الإلغاء بعد الإرسال والخصومات الكبيرة وفتح الدرج تتطلب رمز المدير، وكلها في سجل التدقيق.' }],
+      [{ en: 'Cash that balances', ar: 'نقد متوازن' }, { en: 'Open with a float, record paid-outs, count blind at close and see over or short straight away.', ar: 'ابدأ بمبلغ افتتاحي، وسجّل المصروفات، وعدّ دون رؤية المتوقع عند الإغلاق، واعرف الزيادة أو العجز فورًا.' }],
+    ],
+    demo: '/pos',
+    note: { en: 'Runs in the browser on any tablet. Receipt printers, cash drawers and a certified card reader are hardware integrations still to add.', ar: 'يعمل في المتصفح على أي جهاز لوحي. ما زال يلزم ربط طابعات الإيصالات وأدراج النقد وقارئ بطاقات معتمد.' },
+  },
   rewards: {
     title: { en: 'Rewards that pay off', ar: 'مكافآت مجزية' },
     lead: { en: 'A diner membership that brings guests back, with discounts that come off the bill they’re paying.', ar: 'عضوية للزبائن تعيدهم إليك، بخصومات تُخصم من الفاتورة التي يدفعونها.' },
