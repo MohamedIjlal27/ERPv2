@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -39,13 +39,15 @@ export interface TextProps {
   live?: boolean;
   lang?: string;
   nativeID?: string;
+  /** heading level override, e.g. h1 styling on a section heading that must be an h2 */
+  level?: 1 | 2 | 3 | 4;
 }
 
-export function Text({ children, variant = 'body', tone = 'text', weight, align = 'auto', style, numberOfLines, accessibilityLabel, live, lang, nativeID }: TextProps) {
+export function Text({ children, variant = 'body', tone = 'text', weight, align = 'auto', style, numberOfLines, accessibilityLabel, live, lang, nativeID, level }: TextProps) {
   const { c } = useTheme();
   const type = useType();
   const [s, w] = variants[variant];
-  const heading = variant === 'display' || variant === 'h1' ? 1 : variant === 'h2' ? 2 : variant === 'h3' ? 3 : undefined;
+  const heading = level ?? (variant === 'display' || variant === 'h1' ? 1 : variant === 'h2' ? 2 : variant === 'h3' ? 3 : undefined);
   return (
     <RNText
       nativeID={nativeID}
@@ -92,7 +94,9 @@ export interface ButtonProps {
 export function Button({ label, onPress, variant = 'primary', size = 'md', disabled, loading, full, icon, accessibilityLabel, testID, style }: ButtonProps) {
   const { c } = useTheme();
   const type = useType();
-  const [lastPress, setLastPress] = useState(0);
+  // double-tap guard: ignore a repeat of the SAME action within 600 ms. Keyed by label so a reused
+  // button whose action changed (e.g. a footer that moves Tip -> Checkout) accepts the next tap at once.
+  const lastPress = useRef<{ at: number; label: string }>({ at: 0, label: '' });
   const palette: Record<ButtonVariant, { bg: string; fg: string; border: string; hover: string }> = {
     primary: { bg: c.accent, fg: c['on-accent'], border: c.accent, hover: c['accent-hover'] },
     secondary: { bg: c.surface, fg: c.text, border: c['border-input'], hover: c['surface-2'] },
@@ -112,8 +116,8 @@ export function Button({ label, onPress, variant = 'primary', size = 'md', disab
       disabled={inactive}
       onPress={() => {
         const t = Date.now();
-        if (t - lastPress < 600) return; // double-tap guard
-        setLastPress(t);
+        if (t - lastPress.current.at < 600 && lastPress.current.label === label) return;
+        lastPress.current = { at: t, label };
         onPress?.();
       }}
       style={(state) => {

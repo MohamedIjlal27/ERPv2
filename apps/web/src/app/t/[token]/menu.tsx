@@ -85,6 +85,7 @@ export default function MenuScreen() {
     >
       <TextField label={t('menu.search')} value={q} onChangeText={setQ} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[2] }}>
+        <View role="tablist" aria-label={t('menu.categories')} style={{ flexDirection: 'row', gap: space[2] }}>
         {[{ id: '', name: { en: 'All', ar: 'الكل' } }, ...menu.categories].map((cat) => {
           const selected = (active ?? '') === cat.id;
           return (
@@ -94,14 +95,15 @@ export default function MenuScreen() {
             </Pressable>
           );
         })}
+        </View>
       </ScrollView>
       {filtered.length === 0 ? <Text variant="body" tone="text-muted">{t('menu.noResults', { q })}</Text> : null}
       {filtered.map((cat) => (
         <Stack key={cat.id} gap={2}>
           <Text variant="h2">{tx(cat.name)}</Text>
           {cat.items.map((i) => (
-            <Pressable key={i.id} role="button" aria-label={tx(i.name)} onPress={() => setOpen(i)}>
-              <Card style={!i.available ? { opacity: 0.6 } : undefined}>
+            <Pressable key={i.id} role="button" onPress={() => setOpen(i)}>
+              <Card style={!i.available ? { backgroundColor: c['surface-2'] } : undefined}>
                 <Row style={{ alignItems: 'flex-start' }}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text variant="h3">{tx(i.name)}</Text>

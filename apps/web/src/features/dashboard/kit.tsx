@@ -230,7 +230,8 @@ export function DataTable<T>({ columns, rows, rowKey, onRowPress, empty, caption
   if (!rows.length) return <Card><Text variant="body" tone="text-muted" align="center">{empty}</Text></Card>;
   return (
     <Card padded={false} style={{ overflow: 'hidden' }}>
-      <ScrollView horizontal>
+      {/* focusable so keyboard users can scroll a wide table (axe scrollable-region-focusable) */}
+      <ScrollView horizontal focusable aria-label={caption} {...({ tabIndex: 0 } as object)}>
         <View role="table" aria-label={caption} style={{ minWidth, width: '100%' }}>
           <View role="row" style={{ flexDirection: 'row', backgroundColor: c['surface-2'], borderBottomWidth: 1, borderColor: c.border }}>
             {columns.map((col) => (

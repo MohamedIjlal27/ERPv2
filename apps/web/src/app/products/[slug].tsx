@@ -78,7 +78,7 @@ export default function ProductPage() {
   const p = P[String(slug)] ?? P['pay-at-table']!;
   return (
     <MarketingShell>
-      <Section eyebrow={M({ en: 'Product', ar: 'المنتج' })} title={M(p.title)} body={M(p.lead)}>
+      <Section hero eyebrow={M({ en: 'Product', ar: 'المنتج' })} title={M(p.title)} body={M(p.lead)}>
         <Row gap={3} style={{ flexWrap: 'wrap' }}>
           <Link href="/book-demo" asChild><Button label={M({ en: 'Book a demo', ar: 'احجز عرضًا' })} /></Link>
           {p.demo ? <Link href={p.demo as never} asChild><Button variant="secondary" label={M({ en: 'Try it', ar: 'جرّبه' })} /></Link> : null}

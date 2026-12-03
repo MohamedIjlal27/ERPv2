@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Link } from 'expo-router';
@@ -24,7 +25,10 @@ export function MarketingShell({ children }: { children: ReactNode }) {
   const { c } = useTheme();
   const M = useM();
   const { width } = useWindowDimensions();
-  const wide = width >= 900;
+  // Static HTML is rendered without a window: start narrow, widen after hydration (avoids React #418)
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
+  const wide = hydrated && width >= 900;
   return (
     <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ alignItems: 'center' }}>
       <View style={{ width: '100%', borderBottomWidth: 1, borderColor: c.border, backgroundColor: c.surface, alignItems: 'center' }}>
@@ -62,11 +66,12 @@ export function MarketingShell({ children }: { children: ReactNode }) {
   );
 }
 
-export function Section({ eyebrow, title, body, children }: { eyebrow?: string; title: string; body?: string; children?: ReactNode }) {
+/** `hero` makes the title the page's single h1; other sections are h2 with the same look. */
+export function Section({ eyebrow, title, body, children, hero }: { eyebrow?: string; title: string; body?: string; children?: ReactNode; hero?: boolean }) {
   return (
     <Stack gap={4}>
       {eyebrow ? <Text variant="label" tone="accent" weight="semibold">{eyebrow}</Text> : null}
-      <Text variant="h1">{title}</Text>
+      <Text variant="h1" level={hero ? 1 : 2}>{title}</Text>
       {body ? <Text variant="bodyLg" tone="text-muted" style={{ maxWidth: 720 }}>{body}</Text> : null}
       {children}
     </Stack>
@@ -89,7 +94,7 @@ export function CtaBand() {
   const M = useM();
   return (
     <View style={{ backgroundColor: c['accent-soft'], borderRadius: radius.xl, padding: space[8], gap: space[4], alignItems: 'flex-start' }}>
-      <Text variant="h1" tone="on-accent-soft">{M({ en: 'See it on your own menu', ar: 'شاهده على قائمتك' })}</Text>
+      <Text variant="h1" level={2} tone="on-accent-soft">{M({ en: 'See it on your own menu', ar: 'شاهده على قائمتك' })}</Text>
       <Text variant="bodyLg" tone="on-accent-soft">{M({ en: 'A 20-minute call. We set up a sample table with your dishes and you pay it from your phone.', ar: 'مكالمة مدتها 20 دقيقة. نجهّز طاولة تجريبية بأطباقك وتدفعها من هاتفك.' })}</Text>
       <Row gap={3} style={{ flexWrap: 'wrap' }}>
         <Link href="/book-demo" asChild><Button label={M({ en: 'Book a demo', ar: 'احجز عرضًا' })} /></Link>

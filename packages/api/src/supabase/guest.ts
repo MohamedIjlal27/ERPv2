@@ -66,7 +66,11 @@ export function supabaseGuestApi(url: string, anonKey: string): DataApi {
     async getOpenBill(tableId) {
       const { data, error } = await sb.from('bills').select('*, bill_items(*)').eq('table_id', tableId).in('status', OPEN).eq('bill_items.voided', false).maybeSingle();
       if (error) throw new Error('INTERNAL');
-      return data ? toBill(data) : null;
+      if (data) return toBill(data);
+      // S15: show "All paid" for a bill settled in the last 30 minutes
+      const since = new Date(Date.now() - 30 * 60_000).toISOString();
+      const { data: paid } = await sb.from('bills').select('*, bill_items(*)').eq('table_id', tableId).eq('status', 'paid').gte('updated_at', since).order('updated_at', { ascending: false }).limit(1).maybeSingle();
+      return paid ? toBill(paid) : null;
     },
     subscribeTable(tableId, onChange) {
       const ch = sb.channel(`table:${tableId}`, { config: { private: true } }).on('broadcast', { event: 'bill_updated' }, () => onChange()).subscribe();

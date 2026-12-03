@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { I18nManager, Platform } from 'react-native';
 import { formatMoney, spokenMoney, type Locale, type Minor } from '@app/core';
 import { ar, en, type MessageKey } from './messages';
@@ -42,7 +42,16 @@ function initialLocale(fallback: Locale): Locale {
 }
 
 export function I18nProvider({ children, defaultLocale = 'en' }: { children: ReactNode; defaultLocale?: Locale }) {
-  const [locale, setLocaleState] = useState<Locale>(() => initialLocale(defaultLocale));
+  // Web pages are pre-rendered in the default locale; the saved choice is applied after hydration so the
+  // first client render matches the static HTML (otherwise React #418 and a full re-render on every load).
+  const [locale, setLocaleState] = useState<Locale>(() => (Platform.OS === 'web' ? defaultLocale : initialLocale(defaultLocale)));
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const l = initialLocale(defaultLocale);
+    if (l !== defaultLocale) setLocaleState(l);
+    document.documentElement.lang = l;
+    document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
+  }, [defaultLocale]);
 
   const setLocale = useCallback((l: Locale) => {
     setLocaleState(l);

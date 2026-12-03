@@ -122,6 +122,15 @@ export default function PayScreen() {
 
   const share = split.result.ok ? split.result.shareMinor : 0;
 
+  // F05/S14: the share is locked once the guest leaves the split step. If it moves afterwards
+  // (another guest holds part of the bill, or the POS edits it) the guest re-confirms; we never re-price silently.
+  const lockedShare = useRef<number | null>(null);
+  useEffect(() => {
+    if (step === 'split') { lockedShare.current = null; return; }
+    if (lockedShare.current === null) lockedShare.current = share;
+    else if (share !== lockedShare.current) setChanged(true);
+  }, [step, share]);
+
   const tips = venue ? tipOptions(share, venue.tipPresetsBp) : [];
   const tipMinor = (() => {
     if (tipChoice === 'none') return 0;
@@ -178,7 +187,8 @@ export default function PayScreen() {
 
   // ---------- pay ----------
   const pay = async (method: PayMethod) => {
-    if (!split.result.ok || !g.online) return;
+    if (!g.online) { setPayError(t('checkout.offline')); return; }
+    if (!split.result.ok) { setChanged(true); return; }
     setBusy(method);
     setPayError(null);
     try {
@@ -214,7 +224,11 @@ export default function PayScreen() {
   const changedSheet = changed ? (
     <Card style={{ borderColor: c.warning, borderWidth: 2 }}>
       <Stack gap={3}>
-        <Banner tone="warning" title={t('bill.changed.title')} body={t('bill.changed.body')} />
+        {bill.reservedMinor > 0 && remaining < (lockedShare.current ?? 0) ? (
+          <Banner tone="warning" title={t('bill.held.title')} body={t('bill.held.body')} />
+        ) : (
+          <Banner tone="warning" title={t('bill.changed.title')} body={t('bill.changed.body')} />
+        )}
         <Row style={{ justifyContent: 'space-between' }}>
           <Text variant="body">{t('bill.left')}</Text>
           <AmountText minor={remaining} variant="h2" />
@@ -223,6 +237,7 @@ export default function PayScreen() {
           label={t('bill.changed.cta')}
           onPress={() => {
             startVersion.current = bill.version;
+            lockedShare.current = null;
             setChanged(false);
             setClaims({});
             setStep('split');

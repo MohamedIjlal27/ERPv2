@@ -29,7 +29,7 @@ export default function Integrations() {
   const list = ITEMS.filter((i) => i.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <MarketingShell>
-      <Section eyebrow={M({ en: 'Integrations', ar: 'التكاملات' })} title={M({ en: 'Works with what you already use', ar: 'يعمل مع ما تستخدمه بالفعل' })}
+      <Section hero eyebrow={M({ en: 'Integrations', ar: 'التكاملات' })} title={M({ en: 'Works with what you already use', ar: 'يعمل مع ما تستخدمه بالفعل' })}
         body={M({ en: 'Bills come from your POS and payments go back to it, so tables close by themselves. No POS? Run standalone. “Planned” means we build it with you as part of onboarding.', ar: 'تأتي الفواتير من نظام نقاط البيع وتعود المدفوعات إليه، فتُغلق الطاولات تلقائيًا. لا يوجد نظام؟ اعمل بشكل مستقل. «مخطط له» يعني أننا نبنيه معك أثناء التهيئة.' })}>
         <View style={{ maxWidth: 420 }}><TextField label={M({ en: 'Find your system', ar: 'ابحث عن نظامك' })} value={q} onChangeText={setQ} /></View>
       </Section>

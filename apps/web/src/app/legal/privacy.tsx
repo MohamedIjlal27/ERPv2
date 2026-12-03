@@ -12,7 +12,7 @@ export default function Privacy() {
   ];
   return (
     <MarketingShell>
-      <Section title={M({ en: 'Privacy notice (draft)', ar: 'إشعار الخصوصية (مسودة)' })} />
+      <Section hero title={M({ en: 'Privacy notice (draft)', ar: 'إشعار الخصوصية (مسودة)' })} />
       <Banner tone="warning" body={M({ en: 'Draft for legal review under the UAE Personal Data Protection Law. Not in force.', ar: 'مسودة للمراجعة القانونية وفق قانون حماية البيانات الشخصية الإماراتي. غير سارية.' })} />
       <Stack gap={3}>{items.map((i, k) => <Text key={k} variant="body">{`• ${M(i)}`}</Text>)}</Stack>
     </MarketingShell>

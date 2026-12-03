@@ -34,7 +34,7 @@ export default function BookDemo() {
 
   return (
     <MarketingShell>
-      <Section eyebrow={M({ en: 'Book a demo', ar: 'احجز عرضًا' })} title={M({ en: 'Talk to us for 20 minutes', ar: 'تحدث معنا لمدة 20 دقيقة' })}
+      <Section hero eyebrow={M({ en: 'Book a demo', ar: 'احجز عرضًا' })} title={M({ en: 'Talk to us for 20 minutes', ar: 'تحدث معنا لمدة 20 دقيقة' })}
         body={M({ en: 'Tell us about your venue. We’ll call you to set up a sample table with your own dishes.', ar: 'أخبرنا عن منشأتك. سنتصل بك لتجهيز طاولة تجريبية بأطباقك.' })} />
       {done ? (
         <Banner tone="success" title={M({ en: 'Thanks, we have it.', ar: 'شكرًا، وصلنا طلبك.' })} body={M({ en: 'We’ll call within one working day (Sunday to Friday) to book a time.', ar: 'سنتصل خلال يوم عمل واحد (من الأحد إلى الجمعة) لتحديد موعد.' })} />

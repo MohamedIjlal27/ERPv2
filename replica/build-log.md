@@ -176,3 +176,7 @@ Tests: 43 passing (+3).
 | Client guest adapter | written | env switch; fake build excludes supabase-js (bundle unchanged) |
 | card-machine | fixed | now requires the guest to be bound to the table |
 | npm audit | partly | critical fixed; 3 moderate in Expo CLI tooling remain |
+
+## replica-test (2026-12-03)
+
+62/62 e2e (phone + desktop, axe, console/5xx guard), 58/58 unit, 66/66 SQL. 12 bugs found, 11 fixed (incl. S1 card-machine authorisation, S2 silent re-pricing in the two-payer race), 1 S4 open. See replica/bugs.md, replica/test-plan.md, replica/clone-screens/.

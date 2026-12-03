@@ -52,7 +52,12 @@ export const fakeApi: DataApi = {
     requireOnline();
     return read((db): Bill | null => {
       const id = db.openBillByTable[tableId];
-      return id && db.bills[id] ? structuredClone(db.bills[id]) : null;
+      if (id && db.bills[id]) return structuredClone(db.bills[id]);
+      // S15: a bill settled in the last 30 minutes still shows "All paid" to guests at the table
+      const since = Date.now() - 30 * 60_000;
+      const settled = Object.values(db.bills).filter((b) => b.tableId === tableId && b.status === 'paid' &&
+        Object.values(db.attempts).some((a) => a.billId === b.id && a.capturedAt && Date.parse(a.capturedAt) > since));
+      return settled.length ? structuredClone(settled[settled.length - 1]!) : null;
     });
   },
 

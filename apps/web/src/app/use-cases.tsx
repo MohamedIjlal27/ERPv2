@@ -15,7 +15,7 @@ export default function UseCases() {
   ];
   return (
     <MarketingShell>
-      <Section eyebrow={M({ en: 'Who it’s for', ar: 'لمن هو' })} title={M({ en: 'Wherever guests sit and pay', ar: 'أينما يجلس الضيوف ويدفعون' })} />
+      <Section hero eyebrow={M({ en: 'Who it’s for', ar: 'لمن هو' })} title={M({ en: 'Wherever guests sit and pay', ar: 'أينما يجلس الضيوف ويدفعون' })} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[4] }}>
         {cases.map(([t, b], i) => <Tile key={i} title={M(t)} body={M(b)} />)}
       </View>

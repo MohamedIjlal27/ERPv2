@@ -11,3 +11,7 @@ replica/screens/
 
 # built by packages/server/build-functions.mjs
 supabase/functions/*/index.js
+
+# playwright
+test-results/
+playwright-report/
