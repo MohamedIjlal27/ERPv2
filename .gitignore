@@ -15,3 +15,6 @@ supabase/functions/*/index.js
 # playwright
 test-results/
 playwright-report/
+
+# release archive
+halabill.zip
