@@ -9,6 +9,7 @@ import { dashboard, type Range, type StaffSession } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Row, Segmented, Skeleton, StateView, Stack, Text, layout, radius, space, useTheme } from '@app/ui';
 import { LangToggle } from '@/components/GuestShell';
+import { BrandMark } from '@/components/MarketingShell';
 
 /** Inline bilingual copy for dashboard screens: L({ en, ar }). AR is a draft for review. */
 export function useL() {
@@ -123,10 +124,10 @@ export function VenueSwitcher() {
           const on = v.venueId === session.venueId;
           return (
             <Pressable key={v.venueId} role="radio" aria-checked={on} aria-busy={busy === v.venueId || undefined} onPress={() => void pick(v.venueId)}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44, paddingHorizontal: space[3], borderRadius: radius.md, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c['accent-soft'] : c.surface }}>
+              style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 40, paddingHorizontal: space[2], paddingVertical: 6, borderRadius: radius.md, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c['accent-soft'] : c.surface }}>
               <Building2 size={16} color={on ? c['on-accent-soft'] : c['text-muted']} />
               <View style={{ flex: 1 }}>
-                <Text variant="label" weight={on ? 'semibold' : 'medium'} tone={on ? 'on-accent-soft' : 'text'}>{v.name}</Text>
+                <Text variant="label" weight={on ? 'semibold' : 'medium'} tone={on ? 'on-accent-soft' : 'text'} numberOfLines={1}>{v.name}</Text>
                 <Text variant="caption" tone={on ? 'on-accent-soft' : 'text-muted'}>{L(ROLE_LABEL[v.role] ?? { en: v.role, ar: v.role })}</Text>
               </View>
               {on ? <Check size={16} color={c['on-accent-soft']} /> : null}
@@ -170,7 +171,7 @@ export function DashShell({ title, action, children, requires }: { title: { en: 
         return (
           <Link key={n.href} href={n.href as never} asChild>
             <Pressable role="link" aria-current={active ? 'page' : undefined}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 44, paddingHorizontal: space[3], borderRadius: radius.md, backgroundColor: active ? c['accent-soft'] : 'transparent' }}>
+              style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 38, paddingHorizontal: space[3], borderRadius: radius.md, backgroundColor: active ? c['accent-soft'] : 'transparent' }}>
               <Icon size={18} color={active ? c['on-accent-soft'] : c['text-muted']} />
               <Text variant="label" weight={active ? 'semibold' : 'medium'} tone={active ? 'on-accent-soft' : 'text'}>{L(n.label)}</Text>
             </Pressable>
@@ -205,7 +206,7 @@ export function DashShell({ title, action, children, requires }: { title: { en: 
     <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column', backgroundColor: c.bg, minHeight: '100%' as never }}>
       {wide ? (
         <View style={{ width: layout.sidebar, borderEndWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: space[4], gap: space[6] }}>
-          <Row gap={2}><BarChart3 size={22} color={c.accent} /><Text variant="h3">Halabill</Text></Row>
+          <Row gap={2}><BrandMark /><Text variant="h3" weight="bold" style={{ letterSpacing: -0.3 }}>Halabill</Text></Row>
           <VenueSwitcher />
           {nav}
           <View style={{ marginTop: 'auto' }}>{userBox}</View>
@@ -250,10 +251,13 @@ export function RangePicker({ value, onChange }: { value: Range; onChange: (r: R
 
 export function Kpi({ label, minor, value, hint }: { label: string; minor?: Minor; value?: string; hint?: string }) {
   return (
-    <Card style={{ flexGrow: 1, flexBasis: 200 }}>
+    <Card style={{ flexGrow: 1, flexBasis: 200, minWidth: 190 }}>
       <Stack gap={1}>
         <Text variant="label" tone="text-muted">{label}</Text>
-        {minor !== undefined ? <AmountText minor={minor} variant="h1" /> : <Text variant="h1">{value}</Text>}
+        {/* big figures, not headings; never break a number across lines */}
+        {minor !== undefined
+          ? <AmountText minor={minor} variant="bodyLg" weight="bold" style={{ fontSize: 24, lineHeight: 32, letterSpacing: -0.4, whiteSpace: 'nowrap' } as never} />
+          : <Text variant="bodyLg" weight="bold" style={{ fontSize: 24, lineHeight: 32, letterSpacing: -0.4 }}>{value}</Text>}
         {hint ? <Text variant="caption" tone="text-muted">{hint}</Text> : null}
       </Stack>
     </Card>
@@ -309,27 +313,53 @@ export function DataTable<T>({ columns, rows, rowKey, onRowPress, empty, caption
 export function Bars({ data, label }: { data: { label: string; value: number; display: string }[]; label: string }) {
   const { c } = useTheme();
   const max = Math.max(1, ...data.map((d) => d.value));
+  const H = 180;
   return (
     <Card>
-      <Stack gap={3}>
-        <Text variant="h3">{label}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space[1], height: 160 }} aria-hidden>
-          {data.map((d) => (
-            <View key={d.label} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%' }}>
-              <View style={{ width: '70%', height: `${Math.max(2, (d.value / max) * 100)}%`, backgroundColor: c.accent, borderTopLeftRadius: radius.sm, borderTopRightRadius: radius.sm }} />
-            </View>
-          ))}
-        </View>
+      <Stack gap={4}>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Text variant="caption" tone="text-muted">{data[0]?.label}</Text>
-          <Text variant="caption" tone="text-muted">{data[data.length - 1]?.label}</Text>
+          <Text variant="h3">{label}</Text>
+          {data.length ? <Text variant="caption" tone="text-muted">{`${data[data.length - 1]!.label}: ${data[data.length - 1]!.display}`}</Text> : null}
         </Row>
+        <View aria-hidden style={{ height: H, justifyContent: 'flex-end' }}>
+          {/* gridlines */}
+          {[0, 0.5, 1].map((g) => <View key={g} style={{ position: 'absolute', left: 0, right: 0, bottom: g * (H - 1), height: 1, backgroundColor: c.border }} />)}
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space[2], height: '100%' }}>
+            {data.map((d, i) => {
+              const last = i === data.length - 1;
+              return (
+                <View key={d.label} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%' }}>
+                  <View style={{ width: '100%', maxWidth: 44, height: `${Math.max(2, (d.value / max) * 100)}%`, backgroundColor: c.accent, opacity: last ? 1 : 0.38, borderTopLeftRadius: radius.sm, borderTopRightRadius: radius.sm }} />
+                </View>
+              );
+            })}
+          </View>
+        </View>
+        <View aria-hidden style={{ flexDirection: 'row', gap: space[2] }}>
+          {data.map((d) => <Text key={d.label} variant="caption" tone="text-muted" align="center" numberOfLines={1} style={{ flex: 1 }}>{d.label}</Text>)}
+        </View>
         {/* Screen-reader / table fallback for the chart */}
         <View style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}>
           {data.map((d) => <Text key={d.label} variant="caption">{`${d.label}: ${d.display}`}</Text>)}
         </View>
       </Stack>
     </Card>
+  );
+}
+
+/** Horizontal share bar (payment mix, tips split). */
+export function ShareRow({ label, value, pct }: { label: string; value: string; pct: number }) {
+  const { c } = useTheme();
+  return (
+    <Stack gap={1}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Text variant="label" weight="medium">{label}</Text>
+        <Text variant="label" tone="text-muted">{value}</Text>
+      </Row>
+      <View aria-hidden style={{ height: 8, borderRadius: 4, backgroundColor: c['surface-2'], overflow: 'hidden' }}>
+        <View style={{ width: `${Math.max(0, Math.min(100, pct))}%`, height: '100%', borderRadius: 4, backgroundColor: c.accent }} />
+      </View>
+    </Stack>
   );
 }
 

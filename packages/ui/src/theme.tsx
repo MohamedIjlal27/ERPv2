@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, useColorScheme, type TextStyle } from 'react-native';
 import { color, font, type ColorMode, type ColorRole } from './tokens';
 import { useI18n } from '@app/i18n';
@@ -14,7 +14,11 @@ const ThemeCtx = createContext<Theme | null>(null);
 
 export function ThemeProvider({ children, mode: forced }: { children: ReactNode; mode?: ColorMode }) {
   const system = useColorScheme();
-  const mode: ColorMode = forced ?? (system === 'dark' ? 'dark' : 'light');
+  // Web pages are pre-rendered in light mode; apply the system scheme after hydration so React re-renders
+  // every style (a hydration-time mismatch would leave the static light styles on screen).
+  const [hydrated, setHydrated] = useState(Platform.OS !== 'web');
+  useEffect(() => setHydrated(true), []);
+  const mode: ColorMode = forced ?? (hydrated && system === 'dark' ? 'dark' : 'light');
   const value = useMemo(() => ({ mode, c: color[mode] as Palette }), [mode]);
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
 }

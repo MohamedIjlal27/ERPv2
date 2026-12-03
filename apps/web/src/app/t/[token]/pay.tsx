@@ -264,7 +264,7 @@ export default function PayScreen() {
 
   const splitStep = (
     <Stack gap={4}>
-      <Segmented label={t('split.title')} options={modes} value={mode} onChange={(m) => { setMode(m); setPayError(null); }} />
+      <Segmented columns={2} label={t('split.title')} options={modes} value={mode} onChange={(m) => { setMode(m); setPayError(null); }} />
       {mode === 'full' ? (
         <Card><Row style={{ justifyContent: 'space-between' }}><Text variant="body">{t('bill.left')}</Text><AmountText minor={remaining} variant="h2" /></Row></Card>
       ) : null}

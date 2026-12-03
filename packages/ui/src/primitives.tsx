@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Platform,
   Pressable,
+  ScrollView,
   Text as RNText,
   TextInput,
   View,
@@ -23,7 +24,7 @@ export const sp = (k: SpaceKey): number => (space as Record<string, number>)[Str
 /* ------------------------------------------------------------------ Text */
 type Variant = 'display' | 'h1' | 'h2' | 'h3' | 'bodyLg' | 'body' | 'label' | 'caption';
 const variants: Record<Variant, [Size, Weight]> = {
-  display: ['3xl', 'semibold'], h1: ['2xl', 'semibold'], h2: ['xl', 'semibold'], h3: ['lg', 'semibold'],
+  display: ['display', 'bold'], h1: ['2xl', 'bold'], h2: ['xl', 'semibold'], h3: ['lg', 'semibold'],
   bodyLg: ['lg', 'regular'], body: ['md', 'regular'], label: ['sm', 'medium'], caption: ['xs', 'regular'],
 };
 
@@ -46,7 +47,10 @@ export interface TextProps {
 export function Text({ children, variant = 'body', tone = 'text', weight, align = 'auto', style, numberOfLines, accessibilityLabel, live, lang, nativeID, level }: TextProps) {
   const { c } = useTheme();
   const type = useType();
+  const { locale } = useI18n();
   const [s, w] = variants[variant];
+  // tighter tracking on Latin headings reads more crafted; Arabic keeps default spacing
+  const tracking = locale === 'ar' ? 0 : variant === 'display' ? -1.1 : variant === 'h1' ? -0.5 : variant === 'h2' ? -0.25 : 0;
   const heading = level ?? (variant === 'display' || variant === 'h1' ? 1 : variant === 'h2' ? 2 : variant === 'h3' ? 3 : undefined);
   return (
     <RNText
@@ -58,7 +62,7 @@ export function Text({ children, variant = 'body', tone = 'text', weight, align 
       numberOfLines={numberOfLines}
       // @ts-expect-error lang is forwarded to the DOM by react-native-web
       lang={lang}
-      style={[type(s, weight ?? w), { color: c[tone], textAlign: align, fontVariant: ['tabular-nums'] }, style]}
+      style={[type(s, weight ?? w), { color: c[tone], textAlign: align, letterSpacing: tracking }, style]}
     >
       {children}
     </RNText>
@@ -69,7 +73,7 @@ export function Text({ children, variant = 'body', tone = 'text', weight, align 
 export function AmountText({ minor, variant = 'body', tone, weight, style }: { minor: Minor; variant?: Variant; tone?: ColorRole; weight?: Weight; style?: StyleProp<TextStyle> }) {
   const { money, spoken } = useI18n();
   return (
-    <Text variant={variant} tone={tone} weight={weight} style={style} accessibilityLabel={spoken(minor)}>
+    <Text variant={variant} tone={tone} weight={weight} style={[{ fontVariant: ['tabular-nums'] }, style]} accessibilityLabel={spoken(minor)}>
       {money(minor)}
     </Text>
   );
@@ -105,7 +109,7 @@ export function Button({ label, onPress, variant = 'primary', size = 'md', disab
   }, [loading]);
   const palette: Record<ButtonVariant, { bg: string; fg: string; border: string; hover: string }> = {
     primary: { bg: c.accent, fg: c['on-accent'], border: c.accent, hover: c['accent-hover'] },
-    secondary: { bg: c.surface, fg: c.text, border: c['border-input'], hover: c['surface-2'] },
+    secondary: { bg: c.surface, fg: c.text, border: c.border, hover: c['surface-2'] },
     ghost: { bg: 'transparent', fg: c.accent, border: 'transparent', hover: c['accent-soft'] },
     danger: { bg: c.danger, fg: c['on-danger'], border: c.danger, hover: c.danger },
     highlight: { bg: c.highlight, fg: c['on-highlight'], border: c.highlight, hover: c.highlight },
@@ -130,11 +134,14 @@ export function Button({ label, onPress, variant = 'primary', size = 'md', disab
         const { pressed, hovered, focused } = state as { pressed: boolean; hovered?: boolean; focused?: boolean };
         return [
           {
-            minHeight: sz.control[size], paddingHorizontal: space[4], borderRadius: radius.md, borderWidth: 1,
-            backgroundColor: hovered && !inactive ? p.hover : p.bg, borderColor: p.border,
+            minHeight: sz.control[size], paddingHorizontal: size === 'sm' ? space[3] : size === 'lg' ? space[5] : space[4], borderRadius: size === 'lg' ? radius.lg : radius.md, borderWidth: 1,
+            backgroundColor: hovered && !inactive ? p.hover : p.bg, borderColor: hovered && !inactive && variant === 'secondary' ? c['border-input'] : p.border,
             flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[2],
             opacity: disabled ? 0.45 : 1, alignSelf: full ? 'stretch' : 'auto',
             transform: [{ scale: pressed && !inactive ? 0.98 : 1 }],
+            ...(variant === 'primary' || variant === 'secondary' || variant === 'danger'
+              ? { boxShadow: variant === 'secondary' ? '0 1px 2px rgba(15,23,42,0.06)' : '0 1px 2px rgba(15,23,42,0.12), inset 0 1px 0 rgba(255,255,255,0.12)' }
+              : null),
           } as ViewStyle,
           focused && Platform.OS === 'web' ? ({ outlineColor: c.focus, outlineStyle: 'solid', outlineWidth: 2, outlineOffset: 2 } as ViewStyle) : null,
           style,
@@ -142,7 +149,7 @@ export function Button({ label, onPress, variant = 'primary', size = 'md', disab
       }}
     >
       {loading ? <ActivityIndicator size="small" color={p.fg} /> : icon}
-      <RNText style={[type(size === 'lg' ? 'md' : 'sm', 'semibold'), { color: p.fg }]}>{label}</RNText>
+      <RNText numberOfLines={1} style={[type(size === 'lg' ? 'md' : 'sm', 'semibold'), { color: p.fg, letterSpacing: 0.1 }]}>{label}</RNText>
     </Pressable>
   );
 }
@@ -153,8 +160,11 @@ export function Card({ children, style, padded = true }: { children: ReactNode; 
   return (
     <View
       style={[
-        { backgroundColor: mode === 'dark' ? c['surface-2'] : c.surface, borderRadius: radius.lg, borderWidth: mode === 'dark' ? 0 : 1, borderColor: c.border },
-        padded && { padding: space[4] },
+        {
+          backgroundColor: mode === 'dark' ? c['surface-2'] : c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: mode === 'dark' ? c['surface-2'] : c.border,
+          boxShadow: mode === 'dark' ? 'none' : '0 1px 2px rgba(15,23,42,0.04), 0 1px 3px rgba(15,23,42,0.06)',
+        } as ViewStyle,
+        padded && { padding: space[5] },
         style,
       ]}
     >
@@ -186,7 +196,7 @@ export function Banner({ tone = 'info', title, body, action }: { tone?: Tone; ti
   };
   const [bg, fg] = map[tone];
   return (
-    <View role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'} style={{ backgroundColor: c[bg], borderRadius: radius.md, padding: space[3], gap: space[1] }}>
+    <View role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'} style={{ backgroundColor: c[bg], borderRadius: radius.md, paddingVertical: space[3], paddingHorizontal: space[4], gap: space[1], borderStartWidth: 3, borderStartColor: c[fg] }}>
       {title ? <Text variant="label" weight="semibold" tone={fg}>{title}</Text> : null}
       {body ? <Text variant="label" weight="regular" tone={fg}>{body}</Text> : null}
       {action}
@@ -236,31 +246,46 @@ export function ChoiceGrid<T extends string>({ options, value, onChange, columns
 }
 
 /* --------------------------------------------------- Segmented control */
-export function Segmented<T extends string>({ options, value, onChange, label }: { options: ChoiceOption<T>[]; value: T; onChange: (v: T) => void; label: string }) {
-  const { c } = useTheme();
+export function Segmented<T extends string>({ options, value, onChange, label, columns }: { options: ChoiceOption<T>[]; value: T; onChange: (v: T) => void; label: string; columns?: 2 }) {
+  const { c, mode } = useTheme();
+  const tab = (o: ChoiceOption<T>, grid: boolean) => {
+    const selected = o.value === value;
+    return (
+      <Pressable
+        key={o.value}
+        role="tab"
+        aria-selected={selected}
+        onPress={() => onChange(o.value)}
+        style={(state) => {
+          const { focused, hovered } = state as { focused?: boolean; hovered?: boolean };
+          return [
+            grid
+              ? ({
+                  flexBasis: '47%', flexGrow: 1, minHeight: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[3],
+                  backgroundColor: selected ? c['accent-soft'] : c.surface, borderWidth: selected ? 2 : 1, borderColor: selected ? c.accent : c.border,
+                } as ViewStyle)
+              : ({
+                  flexGrow: 1, flexShrink: 0, minHeight: 40, borderRadius: radius.sm + 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[4],
+                  backgroundColor: selected ? (mode === 'dark' ? c.surface : c.surface) : hovered ? c.border : 'transparent',
+                  boxShadow: selected && mode !== 'dark' ? '0 1px 2px rgba(15,23,42,0.08), 0 1px 1px rgba(15,23,42,0.04)' : 'none',
+                } as ViewStyle),
+            focused && Platform.OS === 'web' ? ({ outlineColor: c.focus, outlineStyle: 'solid', outlineWidth: 2, outlineOffset: 1 } as ViewStyle) : null,
+          ];
+        }}
+      >
+        <Text variant="label" weight="semibold" tone={grid ? (selected ? 'on-accent-soft' : 'text') : selected ? 'text' : 'text-muted'} align="center" numberOfLines={1}>{o.label}</Text>
+      </Pressable>
+    );
+  };
+  if (columns === 2) {
+    return <View role="tablist" aria-label={label} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>{options.map((o) => tab(o, true))}</View>;
+  }
+  // one row, never wraps; scrolls sideways only if the labels can't fit
   return (
-    <View role="tablist" aria-label={label} style={{ flexDirection: 'row', flexWrap: 'wrap', backgroundColor: c['surface-2'], borderRadius: radius.md, padding: space[1], gap: space[1] }}>
-      {options.map((o) => {
-        const selected = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            role="tab"
-            aria-selected={selected}
-            onPress={() => onChange(o.value)}
-            style={(state) => {
-              const { focused } = state as { focused?: boolean };
-              return [
-                { flexGrow: 1, flexBasis: '45%', minHeight: sz['touch-min'], borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[2], backgroundColor: selected ? c.surface : 'transparent', borderWidth: selected ? 1 : 0, borderColor: c.border } as ViewStyle,
-                focused && Platform.OS === 'web' ? ({ outlineColor: c.focus, outlineStyle: 'solid', outlineWidth: 2 } as ViewStyle) : null,
-              ];
-            }}
-          >
-            <Text variant="label" weight={selected ? 'semibold' : 'medium'} tone={selected ? 'text' : 'text-muted'} align="center">{o.label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}
+      style={{ flexGrow: 0, backgroundColor: c['surface-2'], borderRadius: radius.md }}>
+      <View role="tablist" aria-label={label} style={{ flexDirection: 'row', flexGrow: 1, padding: 3, gap: 2 }}>{options.map((o) => tab(o, false))}</View>
+    </ScrollView>
   );
 }
 
@@ -315,7 +340,7 @@ export function TextField({ label, value, onChangeText, error, hint, inputMode =
   const id = `f${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   return (
     <Stack gap={1}>
-      <Text variant="label" nativeID={`${id}-l`}>{label}</Text>
+      <Text variant="label" weight="medium" nativeID={`${id}-l`}>{label}</Text>
       <TextInput
         testID={testID}
         value={value}
@@ -331,9 +356,10 @@ export function TextField({ label, value, onChangeText, error, hint, inputMode =
         style={[
           type(big ? 'xl' : 'md', big ? 'semibold' : 'regular'),
           {
-            minHeight: big ? sz.control.lg : sz.control.md, borderRadius: radius.md, borderWidth: focused || error ? 2 : 1,
+            minHeight: big ? sz.control.lg : sz.control.md, borderRadius: radius.md, borderWidth: 1,
             borderColor: error ? c.danger : focused ? c.accent : c['border-input'], backgroundColor: c.surface, color: c.text,
             paddingHorizontal: space[3], paddingVertical: multiline ? space[2] : 0,
+            boxShadow: focused ? `0 0 0 3px ${error ? c['danger-soft'] : c['accent-soft']}` : '0 1px 2px rgba(15,23,42,0.04)',
             writingDirection: ltr ? 'ltr' : undefined, textAlign: ltr ? 'left' : undefined,
           },
           Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null,
@@ -375,7 +401,7 @@ export function Pill({ label, tone = 'info' }: { label: string; tone?: 'info' | 
   };
   const [bg, fg] = map[tone] ?? map.info!;
   return (
-    <View style={{ backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: space[2], paddingVertical: 2, alignSelf: 'flex-start' }}>
+    <View style={{ backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: space[2] + 2, paddingVertical: 3, alignSelf: 'flex-start' }}>
       <Text variant="caption" weight="semibold" style={{ color: fg }}>{label}</Text>
     </View>
   );

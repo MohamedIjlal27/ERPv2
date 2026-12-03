@@ -1,38 +1,56 @@
 import { View } from 'react-native';
 import { Link } from 'expo-router';
-import { Check } from 'lucide-react-native';
+import { BookOpen, Check, Gift, Link2, Monitor, QrCode, Smartphone, UtensilsCrossed } from 'lucide-react-native';
 import { Button, Row, Stack, Text, radius, space, useTheme } from '@app/ui';
-import { BRAND, CtaBand, MarketingShell, Section, Tile, useM } from '@/components/MarketingShell';
+import { BRAND, CtaBand, MarketingShell, Section, Tile, useM, useWide } from '@/components/MarketingShell';
+import { PhoneMock } from '@/components/PhoneMock';
 
 /** S90 home. Positioning A from replica/fixes.md: pay-at-table with nothing added. Original copy. */
 export default function Home() {
+  const { c: col } = useTheme();
+  const ic = (I: typeof QrCode) => <I size={20} color={col.accent} />;
+  const ICONS: Record<string, React.ReactNode> = {
+    'pay-at-table': ic(QrCode), 'order-and-pay': ic(UtensilsCrossed), 'digital-menu': ic(BookOpen), 'payment-links': ic(Link2),
+    pos: ic(Monitor), terminal: ic(Smartphone), rewards: ic(Gift),
+  };
   const M = useM();
   const { c } = useTheme();
+  const wide = useWide(960);
   const promise = (en: string, ar: string) => (
     <Row gap={2} key={en}>
-      <Check size={20} color={c.accent} />
-      <Text variant="bodyLg">{M({ en, ar })}</Text>
+      <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: c['accent-soft'], alignItems: 'center', justifyContent: 'center' }}><Check size={13} color={c.accent} strokeWidth={3} /></View>
+      <Text variant="label" weight="medium">{M({ en, ar })}</Text>
     </Row>
   );
   return (
     <MarketingShell>
-      <Stack gap={5} style={{ paddingTop: space[8] }}>
-        <Text variant="label" tone="accent" weight="semibold">{M({ en: 'For restaurants, cafés, hotels and lounges in the UAE', ar: 'للمطاعم والمقاهي والفنادق والصالات في الإمارات' })}</Text>
-        <Text variant="display" style={{ maxWidth: 820 }}>{M({ en: 'Let guests pay at the table. Nothing added.', ar: 'دع ضيوفك يدفعون على الطاولة. بدون أي إضافات.' })}</Text>
-        <Text variant="bodyLg" tone="text-muted" style={{ maxWidth: 720 }}>
-          {M({ en: `${BRAND} puts the bill on the guest's phone: split it, tip if they want, pay in seconds. No fee for paying by phone, no tip picked for them, no sign-ups at the table. So guests stop asking for the card machine.`, ar: `يعرض ${BRAND} الفاتورة على هاتف الضيف: يقسمها ويضيف إكرامية إن أراد ويدفع في ثوانٍ. لا رسوم للدفع عبر الهاتف، ولا إكرامية تُحدَّد عنه، ولا تسجيل إجباري على الطاولة. فيتوقف الضيوف عن طلب جهاز البطاقات.` })}
-        </Text>
-        <Stack gap={2}>
-          {promise('No extra fee for guests paying by phone', 'لا رسوم إضافية على الضيوف للدفع عبر الهاتف')}
-          {promise('“No tip” is the default, and always one tap away', '«بدون إكرامية» هو الخيار الافتراضي ومتاح دائمًا بنقرة')}
-          {promise('Staff keep 100% of their tips', 'يحتفظ الموظفون بـ 100% من إكرامياتهم')}
-          {promise('Arabic and English, with VAT on every receipt', 'بالعربية والإنجليزية، مع ضريبة القيمة المضافة على كل إيصال')}
+      <View style={{ flexDirection: wide ? 'row' : 'column', alignItems: 'center', gap: wide ? space[12] : space[8] }}>
+        <Stack gap={5} style={{ flex: wide ? 1.15 : undefined, width: wide ? undefined : '100%' }}>
+          <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space[2], backgroundColor: c['accent-soft'], borderRadius: radius.pill, paddingHorizontal: space[3], paddingVertical: 6 }}>
+            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.accent }} />
+            <Text variant="caption" weight="semibold" tone="on-accent-soft">{M({ en: 'For restaurants, cafés, hotels and lounges in the UAE', ar: 'للمطاعم والمقاهي والفنادق والصالات في الإمارات' })}</Text>
+          </View>
+          <Text variant="display" style={wide ? { fontSize: 56, lineHeight: 62, letterSpacing: -1.6 } : { fontSize: 36, lineHeight: 42, letterSpacing: -0.9 }}>
+            {M({ en: 'Let guests pay at the table. Nothing added.', ar: 'دع ضيوفك يدفعون على الطاولة. بدون أي إضافات.' })}
+          </Text>
+          <Text variant="bodyLg" tone="text-muted" style={{ maxWidth: 560, fontSize: 19, lineHeight: 30 }}>
+            {M({ en: `${BRAND} puts the bill on the guest's phone: split it, tip if they want, pay in seconds. No fee for paying by phone, no tip picked for them, no sign-ups at the table.`, ar: `يعرض ${BRAND} الفاتورة على هاتف الضيف: يقسمها ويضيف إكرامية إن أراد ويدفع في ثوانٍ. لا رسوم للدفع عبر الهاتف، ولا إكرامية تُحدَّد عنه، ولا تسجيل إجباري على الطاولة.` })}
+          </Text>
+          <Row gap={3} style={{ flexWrap: 'wrap' }}>
+            <Link href="/book-demo" asChild><Button size="lg" label={M({ en: 'Book a demo', ar: 'احجز عرضًا' })} /></Link>
+            <Link href="/demo" asChild><Button size="lg" variant="secondary" label={M({ en: 'Try it now, no sign-up', ar: 'جرّبه الآن بدون تسجيل' })} /></Link>
+          </Row>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[4], marginTop: space[2] }}>
+            {promise('No guest fee', 'بدون رسوم على الضيف')}
+            {promise('“No tip” by default', '«بدون إكرامية» افتراضيًا')}
+            {promise('100% of tips to staff', '100% من الإكراميات للموظفين')}
+            {promise('Arabic and English', 'العربية والإنجليزية')}
+          </View>
         </Stack>
-        <Row gap={3} style={{ flexWrap: 'wrap' }}>
-          <Link href="/book-demo" asChild><Button size="lg" label={M({ en: 'Book a demo', ar: 'احجز عرضًا' })} /></Link>
-          <Link href="/demo" asChild><Button size="lg" variant="secondary" label={M({ en: 'Try it now, no sign-up', ar: 'جرّبه الآن بدون تسجيل' })} /></Link>
-        </Row>
-      </Stack>
+        <View style={{ flex: wide ? 1 : undefined, alignItems: 'center', width: '100%' }}>
+          <PhoneMock />
+        </View>
+      </View>
 
       <Section eyebrow={M({ en: 'Why it matters', ar: 'لماذا يهم ذلك' })} title={M({ en: 'Guests like paying by phone. They don’t like surprises.', ar: 'يحب الضيوف الدفع عبر الهاتف. لكنهم لا يحبون المفاجآت.' })}
         body={M({ en: 'When a QR payment adds a fee or a tip the guest didn’t choose, they ask for the card machine next time, and the table turns slower. We built the opposite: the guest sees exactly what they owe, and nothing else is added.', ar: 'عندما تضيف عملية الدفع عبر QR رسومًا أو إكرامية لم يخترها الضيف، يطلب جهاز البطاقات في المرة التالية ويتأخر دوران الطاولة. بنينا العكس: يرى الضيف ما عليه بالضبط، ولا يُضاف شيء آخر.' })} />
@@ -48,7 +66,7 @@ export default function Home() {
             ['terminal', { en: 'Phone as a terminal', ar: 'الهاتف كجهاز دفع' }, { en: 'Staff take contactless payments on their phone, tied to the table’s bill. (Needs a certified payment partner.)', ar: 'يستلم الموظفون المدفوعات اللاتلامسية على هواتفهم مرتبطة بفاتورة الطاولة. (يتطلب شريك دفع معتمدًا.)' }],
             ['rewards', { en: 'Rewards that pay off', ar: 'مكافآت مجزية' }, { en: 'A diner membership whose discount and points come off the bill they’re paying. No sign-ups at the table.', ar: 'عضوية للزبائن يُخصم فيها الخصم والنقاط من الفاتورة نفسها. بدون تسجيل على الطاولة.' }],
           ].map(([slug, t, b]) => (
-            <Tile key={slug as string} title={M(t as { en: string; ar: string })} body={M(b as { en: string; ar: string })}
+            <Tile key={slug as string} icon={ICONS[slug as string]} title={M(t as { en: string; ar: string })} body={M(b as { en: string; ar: string })}
               footer={<Link href={`/products/${slug as string}` as never}><Text variant="label" tone="accent" weight="semibold">{M({ en: 'Learn more', ar: 'اعرف المزيد' })}</Text></Link>} />
           ))}
         </View>

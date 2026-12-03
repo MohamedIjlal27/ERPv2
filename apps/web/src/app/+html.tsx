@@ -11,6 +11,10 @@ const css = `
 html, body { margin: 0; background: ${color.light.bg}; -webkit-text-size-adjust: 100%; }
 @media (prefers-color-scheme: dark) { html, body { background: ${color.dark.bg}; } }
 #root { display: flex; min-height: 100dvh; }
+body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; font-feature-settings: 'cv11', 'ss01'; }
+[role="button"], [role="tab"], [role="link"], [role="radio"], [role="checkbox"] { transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease, transform .08s ease; }
+[role="button"]:active:not([aria-disabled="true"]) { transform: translateY(1px); }
+::selection { background: ${color.light['accent-soft']}; }
 :focus-visible { outline: 2px solid ${color.light.focus}; outline-offset: 2px; }
 @media (prefers-color-scheme: dark) { :focus-visible { outline-color: ${color.dark.focus}; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -31,7 +35,7 @@ export default function Root({ children }: PropsWithChildren) {
         {/* TODO(perf): self-host subsetted woff2 before launch; Google Fonts is a dev convenience. */}
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
         />
         <style dangerouslySetInnerHTML={{ __html: css }} />
         {headNodes}

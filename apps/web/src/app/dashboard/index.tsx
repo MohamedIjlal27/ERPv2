@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { dashboard, type Range } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { Card, Row, Stack, Text, space } from '@app/ui';
-import { Bars, DashShell, Kpi, LoadState, RangePicker, fmtDate, useL, useLoad } from '@/features/dashboard/kit';
+import { Bars, DashShell, Kpi, LoadState, RangePicker, fmtDate, useL, useLoad, ShareRow } from '@/features/dashboard/kit';
 
 const METHOD = { apple_pay: 'Apple Pay', google_pay: 'Google Pay', card: { en: 'Card', ar: 'بطاقة' } } as const;
 
@@ -33,16 +33,12 @@ export default function Overview() {
             </View>
             <Bars label={L({ en: 'Sales by day', ar: 'المبيعات حسب اليوم' })} data={o.byDay.map((d) => ({ label: fmtDate(d.date, locale), value: d.grossMinor, display: money(d.grossMinor) }))} />
             <Card>
-              <Stack gap={2}>
+              <Stack gap={3}>
                 <Text variant="h3">{L({ en: 'How guests paid', ar: 'طرق دفع الضيوف' })}</Text>
                 {o.byMethod.map((m) => {
                   const name = METHOD[m.method as keyof typeof METHOD];
-                  return (
-                    <Row key={m.method} style={{ justifyContent: 'space-between' }}>
-                      <Text variant="body">{typeof name === 'string' ? name : name ? L(name) : m.method}</Text>
-                      <Text variant="body" weight="semibold">{`${m.count} · ${Math.round((m.count / Math.max(1, o.payments)) * 100)}%`}</Text>
-                    </Row>
-                  );
+                  const pct = Math.round((m.count / Math.max(1, o.payments)) * 100);
+                  return <ShareRow key={m.method} label={typeof name === 'string' ? name : name ? L(name) : m.method} value={`${m.count} · ${pct}%`} pct={pct} />;
                 })}
               </Stack>
             </Card>

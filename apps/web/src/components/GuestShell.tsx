@@ -12,9 +12,13 @@ export function GuestShell({ title, subtitle, children, footer, showLang = true 
   const online = useOnline();
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, alignItems: 'center' }}>
+      {api.mode === 'fake' ? (
+        <View role="status" style={{ width: '100%', backgroundColor: c['surface-inverse'], paddingVertical: 6, paddingHorizontal: space[4], alignItems: 'center' }}>
+          <Text variant="caption" weight="medium" tone="text-inverse" align="center">{t('app.demoBanner')}</Text>
+        </View>
+      ) : null}
       <View style={{ width: '100%', maxWidth: layout['guest-max'], flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: space[4], gap: space[4], paddingBottom: footer ? 120 : space[8] }}>
-          {api.mode === 'fake' ? <Banner tone="info" body={t('app.demoBanner')} /> : null}
+        <ScrollView contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: space[5], gap: space[4], paddingBottom: footer ? 128 : space[8] }}>
           {title || showLang ? (
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space[3] }}>
               <View style={{ flex: 1, gap: space[1] }}>
@@ -28,7 +32,7 @@ export function GuestShell({ title, subtitle, children, footer, showLang = true 
           {children}
         </ScrollView>
         {footer ? (
-          <View style={{ position: (Platform.OS === 'web' ? 'fixed' : 'absolute') as 'absolute', bottom: 0, left: 0, right: 0, maxWidth: layout['guest-max'], marginHorizontal: 'auto', width: '100%', padding: space[4], backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.border }}>
+          <View style={{ position: (Platform.OS === 'web' ? 'fixed' : 'absolute') as 'absolute', bottom: 0, left: 0, right: 0, maxWidth: layout['guest-max'], marginHorizontal: 'auto', width: '100%', paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[4], backgroundColor: c.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, boxShadow: '0 -4px 24px rgba(15,23,42,0.08)' } as never}>
             {footer}
           </View>
         ) : null}
@@ -45,13 +49,13 @@ export function LangToggle() {
       role="radio"
       aria-checked={locale === l}
       onPress={() => setLocale(l)}
-      style={{ minHeight: 44, minWidth: 52, paddingHorizontal: space[3], alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: locale === l ? c.surface : 'transparent' }}
+      style={{ minHeight: 36, minWidth: 48, paddingHorizontal: space[3], alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm + 2, backgroundColor: locale === l ? c.surface : 'transparent', boxShadow: locale === l ? '0 1px 2px rgba(15,23,42,0.1)' : 'none' } as never}
     >
       <Text variant="label" weight={locale === l ? 'semibold' : 'medium'} lang={l} tone={locale === l ? 'text' : 'text-muted'}>{label}</Text>
     </Pressable>
   );
   return (
-    <View role="radiogroup" aria-label={t('common.language')} style={{ flexDirection: 'row', backgroundColor: c['surface-2'], borderRadius: radius.md, padding: 2 }}>
+    <View role="radiogroup" aria-label={t('common.language')} style={{ flexDirection: 'row', backgroundColor: c['surface-2'], borderRadius: radius.md, padding: 3, gap: 2, alignSelf: 'flex-start' }}>
       {opt('en', 'EN')}
       {opt('ar', 'عربي')}
     </View>
