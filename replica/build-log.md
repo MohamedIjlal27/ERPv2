@@ -192,3 +192,7 @@ Name Halabill (screening only; trademark checks to run), interim plate+h mark on
 ## replica-launch (2026-12-03)
 
 Landing FAQ added, pricing page built (placeholders + rationale), store listings for staff + Rewards apps checked against limits, onboarding and UAE launch plan. See replica/launch/. 62/62 e2e still pass.
+
+## replica-deploy (2026-12-03)
+
+Preflight run: tests/builds/sweep/listing pass; parity must-haves, legal pages and trademark fail. Verdict NOT READY. EAS profiles, scripts/deploy-supabase.sh and static headers prepared. See replica/deploy.md.

@@ -1,0 +1,9 @@
+{
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "build": {
+    "development": { "developmentClient": true, "distribution": "internal", "env": { "EXPO_PUBLIC_DATA": "fake" } },
+    "preview": { "distribution": "internal", "env": { "EXPO_PUBLIC_DATA": "supabase" } },
+    "production": { "autoIncrement": true, "env": { "EXPO_PUBLIC_DATA": "supabase" } }
+  },
+  "submit": { "production": {} }
+}
