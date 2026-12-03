@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { AED_DENOMINATIONS, countTotal, parseAmountToMinor, PayError } from '@app/core';
+import { denominations, minorPerMajor, countTotal, parseAmountToMinor, PayError, activeCurrency } from '@app/core';
 import { pos, type PosShift } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Row, Segmented, Stack, Text, TextField, space } from '@app/ui';
 import { PosShell, errText, useApproval, useL, usePosLoad } from '@/features/pos/kit';
+import { kickDrawer } from '@/features/pos/printing';
 
 /** Shift & cash drawer: open with a float, paid in/out, no-sale, blind count to close, shift report. */
 export default function Shift() {
@@ -69,7 +70,7 @@ export default function Shift() {
             <Stack gap={3}>
               <Text variant="h2">{L({ en: 'Open a shift', ar: 'افتح وردية' })}</Text>
               <Text variant="body" tone="text-muted">{L({ en: 'Count the cash you start with (the float). Cash payments need an open shift.', ar: 'عدّ النقد الذي تبدأ به. تتطلب المدفوعات النقدية وردية مفتوحة.' })}</Text>
-              <TextField ltr inputMode="decimal" label={L({ en: 'Opening float (AED)', ar: 'النقد الافتتاحي (درهم)' })} value={float} onChangeText={setFloat} />
+              <TextField ltr inputMode="decimal" label={`${L({ en: 'Opening float', ar: 'النقد الافتتاحي' })} (${activeCurrency()})`} value={float} onChangeText={setFloat} />
               <Button label={L({ en: 'Open shift', ar: 'فتح الوردية' })} disabled={parseAmountToMinor(float) === null}
                 onPress={() => void pos.openShift(parseAmountToMinor(float)!).then(() => { setClosed(null); setMsg({ tone: 'success', text: L({ en: 'Shift open.', ar: 'تم فتح الوردية.' }) }); s.reload(); }).catch(fail)} />
             </Stack>
@@ -83,7 +84,7 @@ export default function Shift() {
                 <Segmented label={L({ en: 'Direction', ar: 'الاتجاه' })} value={moveKind} onChange={setMoveKind}
                   options={[{ value: 'paid_out', label: L({ en: 'Paid out', ar: 'صرف' }) }, { value: 'paid_in', label: L({ en: 'Paid in', ar: 'إيداع' }) }]} />
                 <Row gap={2} style={{ flexWrap: 'wrap' }}>
-                  <View style={{ flexBasis: 160, flexGrow: 1 }}><TextField ltr inputMode="decimal" label={L({ en: 'Amount (AED)', ar: 'المبلغ (درهم)' })} value={moveAmt} onChangeText={setMoveAmt} /></View>
+                  <View style={{ flexBasis: 160, flexGrow: 1 }}><TextField ltr inputMode="decimal" label={`${L({ en: 'Amount', ar: 'المبلغ' })} (${activeCurrency()})`} value={moveAmt} onChangeText={setMoveAmt} /></View>
                   <View style={{ flexBasis: 240, flexGrow: 2 }}><TextField label={L({ en: 'Reason', ar: 'السبب' })} value={moveWhy} onChangeText={setMoveWhy} /></View>
                 </Row>
                 <Row gap={2} style={{ flexWrap: 'wrap' }}>
@@ -91,7 +92,7 @@ export default function Shift() {
                     onPress={() => void guarded(L({ en: `Approve paying out ${money(parseAmountToMinor(moveAmt) ?? 0)} (${moveWhy.trim()})`, ar: 'الموافقة على صرف نقد' }), 'cash.paid_out',
                       (pin) => pos.cashMove(moveKind, parseAmountToMinor(moveAmt)!, moveWhy, pin)).then((ok) => { if (ok) { setMoveAmt(''); setMoveWhy(''); s.reload(); } }).catch(fail)} />
                   <Button variant="secondary" label={L({ en: 'Open drawer (no sale)', ar: 'فتح الدرج (بدون بيع)' })} disabled={moveWhy.trim().length < 3}
-                    onPress={() => void guarded(L({ en: `Approve opening the drawer (${moveWhy.trim()})`, ar: 'الموافقة على فتح الدرج' }), 'drawer.no_sale', (pin) => pos.noSale(moveWhy, pin)).then((ok) => ok && s.reload()).catch(fail)} />
+                    onPress={() => void guarded(L({ en: `Approve opening the drawer (${moveWhy.trim()})`, ar: 'الموافقة على فتح الدرج' }), 'drawer.no_sale', (pin) => pos.noSale(moveWhy, pin).then(async (r) => { await kickDrawer(await pos.printers()); return r; })).then((ok) => ok && s.reload()).catch(fail)} />
                 </Row>
               </Stack>
             </Card>
@@ -101,9 +102,9 @@ export default function Shift() {
                 <Text variant="h2">{L({ en: 'Close the shift', ar: 'إغلاق الوردية' })}</Text>
                 <Text variant="body" tone="text-muted">{L({ en: 'Count the drawer without looking at the expected figure. We compare after you close.', ar: 'عدّ الدرج دون النظر للمبلغ المتوقع. نقارن بعد الإغلاق.' })}</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
-                  {AED_DENOMINATIONS.map((d) => (
+                  {denominations().map((d) => (
                     <View key={d} style={{ flexBasis: 140, flexGrow: 1 }}>
-                      <TextField ltr inputMode="tel" label={d >= 100 ? `AED ${d / 100}` : `${d} fils`} value={counts[String(d)] ?? ''} onChangeText={(v) => setCounts((x) => ({ ...x, [String(d)]: v.replace(/\D/g, '') }))} />
+                      <TextField ltr inputMode="tel" label={d >= minorPerMajor(activeCurrency()) ? `${activeCurrency()} ${d / minorPerMajor(activeCurrency())}` : `${activeCurrency()} 0.${String(d).padStart(String(minorPerMajor(activeCurrency())).length - 1, '0')}`} value={counts[String(d)] ?? ''} onChangeText={(v) => setCounts((x) => ({ ...x, [String(d)]: v.replace(/\D/g, '') }))} />
                     </View>
                   ))}
                 </View>

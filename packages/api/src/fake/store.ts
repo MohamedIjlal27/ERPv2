@@ -8,7 +8,10 @@
 import {
   computeTotals,
   HOLDS_AMOUNT,
+  consumption,
   orderDiscountMinor,
+  portionsLeft,
+  setActiveCurrency,
   PayError,
   RESERVATION_TTL_MS,
   statusFor,
@@ -53,7 +56,7 @@ export interface OrderDb {
   status: import('@app/core').OrderStatus;
   payMode: 'now' | 'later';
   totalMinor: number;
-  lines: { name: { en: string; ar?: string }; qty: number; unitPriceMinor: number; modifiers: { en: string; ar?: string }[]; note: string | null }[];
+  lines: { menuItemId?: string; name: { en: string; ar?: string }; qty: number; unitPriceMinor: number; modifiers: { en: string; ar?: string }[]; note: string | null }[];
   billLineIds: string[];
   createdAt: string;
   refundNeeded: boolean;
@@ -128,6 +131,72 @@ export interface FakeDb {
   billDiscounts: Record<string, import('@app/core').LineDiscount>;
   kds: import('../types').KdsTicket[];
   posShifts: import('../types').PosShift[];
+  printers: import('../types').PrinterConfig[];
+  stock: StockDb;
+}
+
+export interface StockDb {
+  items: { id: string; name: string; unit: import('@app/core').StockUnit; onHand: number; par: number }[];
+  recipes: Record<string, import('@app/core').RecipeLine[]>;
+  moves: import('../types').StockMove[];
+  /** menu items switched off by stock (switched back on when stock arrives); manual 86s are never touched */
+  autoOut: string[];
+}
+
+/** Invented demo stock: base units, recipes per menu item id. */
+export function seedStock(): StockDb {
+  const items: StockDb['items'] = [
+    ['st-eggs', 'Eggs', 'pcs', 60, 24], ['st-tomato', 'Tomato sauce', 'ml', 4000, 1000], ['st-bread', 'Bread', 'pcs', 40, 12],
+    ['st-croissant', 'Croissants', 'pcs', 18, 6], ['st-chickpeas', 'Chickpeas', 'g', 3000, 900], ['st-tahini', 'Tahini', 'g', 900, 300],
+    ['st-halloumi', 'Halloumi', 'pcs', 26, 10], ['st-kibbeh', 'Kibbeh (frozen)', 'portion', 0, 4], ['st-lamb', 'Lamb shoulder', 'portion', 6, 4],
+    ['st-rice', 'Rice', 'g', 8000, 2000], ['st-hammour', 'Hammour fillet', 'portion', 3, 2], ['st-lemons', 'Lemons', 'pcs', 50, 15],
+    ['st-mint', 'Mint', 'g', 400, 100], ['st-tea', 'Tea leaves', 'g', 600, 150], ['st-milk', 'Milk', 'ml', 6000, 2000],
+  ].map(([id, name, unit, onHand, par]) => ({ id: id as string, name: name as string, unit: unit as 'g', onHand: onHand as number, par: par as number }));
+  return {
+    items,
+    recipes: {
+      'i-shakshuka': [{ stockItemId: 'st-eggs', qty: 2 }, { stockItemId: 'st-tomato', qty: 150 }, { stockItemId: 'st-bread', qty: 1 }],
+      'i-croissant': [{ stockItemId: 'st-croissant', qty: 1 }],
+      'i-hummus': [{ stockItemId: 'st-chickpeas', qty: 150 }, { stockItemId: 'st-tahini', qty: 30 }],
+      'i-halloumi': [{ stockItemId: 'st-halloumi', qty: 2 }],
+      'i-kibbeh': [{ stockItemId: 'st-kibbeh', qty: 1 }],
+      'i-lamb': [{ stockItemId: 'st-lamb', qty: 1 }, { stockItemId: 'st-rice', qty: 200 }],
+      'i-fish': [{ stockItemId: 'st-hammour', qty: 1 }, { stockItemId: 'st-rice', qty: 150 }],
+      'i-lemon': [{ stockItemId: 'st-lemons', qty: 2 }, { stockItemId: 'st-mint', qty: 5 }],
+      'i-karak': [{ stockItemId: 'st-tea', qty: 4 }, { stockItemId: 'st-milk', qty: 120 }],
+    },
+    moves: [],
+    autoOut: [],
+  };
+}
+
+/** Deducts stock for a sale and switches dishes off/on to match what can still be made. */
+export function consumeStock(db: FakeDb, menuItemId: string, qty: number, by: string, ref: string) {
+  db.stock ??= seedStock();
+  const use = consumption(db.stock.recipes[menuItemId] ?? [], qty);
+  for (const [id, n] of Object.entries(use)) {
+    const it = db.stock.items.find((x) => x.id === id);
+    if (!it) continue;
+    const wasAbove = it.onHand > it.par;
+    it.onHand = Math.max(0, it.onHand - n); // never negative: a count corrects reality
+    db.stock.moves.unshift({ at: now(), itemId: id, itemName: it.name, kind: 'sale', delta: -n, reason: ref, by });
+    if (wasAbove && it.onHand <= it.par) notify_(db, { type: 'case', staffId: null, title: `Low stock: ${it.name}`, body: `${it.onHand} ${it.unit} left (reorder at ${it.par})` });
+  }
+  db.stock.moves = db.stock.moves.slice(0, 200);
+  refreshAvailability(db);
+}
+
+/** Dishes that can't be made are marked sold out; dishes we switched off come back when stock arrives. */
+export function refreshAvailability(db: FakeDb) {
+  db.stock ??= seedStock();
+  const onHand = Object.fromEntries(db.stock.items.map((i) => [i.id, i.onHand]));
+  for (const cat of db.menu.categories) for (const item of cat.items) {
+    const recipe = db.stock.recipes[item.id];
+    if (!recipe?.length) continue;
+    const can = portionsLeft(recipe, onHand) > 0;
+    if (!can && item.available) { item.available = false; db.stock.autoOut.push(item.id); notify_(db, { type: 'case', staffId: null, title: `${item.name.en} sold out`, body: 'Out of stock: switched off for guests and the register.' }); }
+    else if (can && !item.available && db.stock.autoOut.includes(item.id)) { item.available = true; db.stock.autoOut = db.stock.autoOut.filter((x) => x !== item.id); }
+  }
 }
 
 export interface PosTicketDb { id: string; kind: import('@app/core').TicketKind; label: string; guests: number; openedBy: string; openedAt: string; firedCourses: number[] }
@@ -164,7 +233,7 @@ export function newBill(db: FakeDb, tableId: string, items: BillItem[]): Bill {
   const id = `bill-${++db.seq}`;
   const totals = computeTotals(items, db.charges, { rateBp: db.venue.vatRateBp, pricesIncludeVat: db.venue.pricesIncludeVat });
   const bill: Bill = {
-    id, venueId: db.venue.id, tableId, version: 1, status: 'open', currency: 'AED', items,
+    id, venueId: db.venue.id, tableId, version: 1, status: 'open', currency: db.venue.currency, items,
     paidMinor: 0, reservedMinor: 0, openedAt: now(), ...totals,
   };
   db.bills[id] = bill;
@@ -187,6 +256,12 @@ export function seedDb(venueId: string = activeVenue): FakeDb {
     ],
     bills: {}, openBillByTable: {}, attempts: {}, idem: {}, events: {}, receiptSeq: 0, links: {}, seq: 0,
     posTickets: {}, posLines: {}, billDiscounts: {}, kds: [], posShifts: [],
+    stock: { ...seedStock(), autoOut: ['i-kibbeh'] },
+    printers: [
+      { id: 'pr-receipt', name: 'Counter receipt printer', role: 'receipt', connection: 'virtual', address: null, width: 42, drawer: true, autoPrint: true },
+      { id: 'pr-kitchen', name: 'Kitchen printer', role: 'kitchen', connection: 'virtual', address: null, width: 42, drawer: false, autoPrint: true },
+      { id: 'pr-bar', name: 'Bar printer', role: 'bar', connection: 'virtual', address: null, width: 32, drawer: false, autoPrint: true },
+    ],
     pos: marina
       ? { provider: 'none', status: 'not_connected', locationRef: null, connectedAt: null, lastSyncAt: null, options: { autoCloseWhenPaid: true, postTipsToPos: true, syncMenu: false }, log: [] }
       : { provider: 'fake', status: 'connected', locationRef: 'FAKE-LOC-001', connectedAt: new Date(Date.now() - 30 * 86_400_000).toISOString(), lastSyncAt: new Date(Date.now() - 4 * 60_000).toISOString(), options: { autoCloseWhenPaid: true, postTipsToPos: true, syncMenu: true }, log: [{ at: new Date(Date.now() - 4 * 60_000).toISOString(), level: 'info', text: 'Menu synced: 11 items' }] },
@@ -215,6 +290,12 @@ const memory = new Map<string, FakeDb>();
 const hasWindow = () => typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
 
 function load(): FakeDb {
+  const db = loadRaw();
+  setActiveCurrency(db.venue.currency); // every amount formatted after a read uses this venue's currency
+  return db;
+}
+
+function loadRaw(): FakeDb {
   if (hasWindow()) {
     try {
       const raw = window.localStorage.getItem(keyFor(activeVenue));
@@ -334,6 +415,7 @@ export function reserve(
     reservedUntil: new Date(Date.now() + RESERVATION_TTL_MS).toISOString(), createdAt: now(), capturedAt: null,
     idempotencyKey: input.idempotencyKey, billVersion: b.version, claims: input.items ?? [], receiptEmail: null, rating: null,
     tableId: b.tableId, staffId: db.tables.find((t) => t.id === b.tableId)?.staffId ?? null, refundedMinor: 0, dinerId: input.dinerId ?? null, pointsRedeemed: input.pointsRedeemed ?? 0,
+    currency: b.currency,
   };
   db.attempts[id] = row;
   db.idem[input.idempotencyKey] = id;

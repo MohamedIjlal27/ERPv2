@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Platform, Pressable, ScrollView, View, type ViewStyle } from 'react-native';
 import { Link, usePathname, useRouter } from 'expo-router';
-import { ChefHat, Delete, LayoutGrid, Lock, Wallet } from 'lucide-react-native';
+import { ChefHat, Delete, LayoutGrid, Lock, Printer, Wallet } from 'lucide-react-native';
 import { PayError, type PosAction } from '@app/core';
 import { pos, type PosSession } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { Banner, Button, Row, Stack, Text, radius, space, useTheme } from '@app/ui';
 import { LangToggle } from '@/components/GuestShell';
+import { outbox, setWorkOffline, sync, useConnectivity } from './offline';
 
 /** Inline bilingual copy (AR drafts for review). */
 export function useL() {
@@ -57,7 +59,7 @@ export function Overlay({ title, onClose, children, wide = false }: { title: str
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  return (
+  const sheet = (
     <View style={{ position: (Platform.OS === 'web' ? 'fixed' : 'absolute') as 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.overlay, alignItems: 'center', justifyContent: 'center', padding: space[4], zIndex: 50 }}>
       <View role="dialog" aria-modal aria-label={title} style={{ width: '100%', maxWidth: wide ? 720 : 440, maxHeight: '92%' as never, backgroundColor: c.surface, borderRadius: radius.xl, padding: space[5], gap: space[4] }}>
         <Row style={{ justifyContent: 'space-between' }}>
@@ -68,6 +70,9 @@ export function Overlay({ title, onClose, children, wide = false }: { title: str
       </View>
     </View>
   );
+  // every RN-web view is its own stacking context, so a dialog opened from a header would sit under
+  // the page: render it at the end of <body> instead
+  return Platform.OS === 'web' && typeof document !== 'undefined' ? createPortal(sheet, document.body) : sheet;
 }
 
 /* ------------------------------------------------------------- PIN pad */
@@ -179,6 +184,7 @@ export function PosShell({ title, children, right }: { title: string; children: 
     ['/pos/register', L({ en: 'Register', ar: 'الكاشير' }), LayoutGrid],
     ['/pos/kitchen', L({ en: 'Kitchen', ar: 'المطبخ' }), ChefHat],
     ['/pos/shift', L({ en: 'Shift & cash', ar: 'الوردية والنقد' }), Wallet],
+    ['/pos/printers', L({ en: 'Printers', ar: 'الطابعات' }), Printer],
   ];
   return (
     <View style={{ flex: 1, minHeight: '100%' as never, backgroundColor: c.bg }}>
@@ -186,6 +192,7 @@ export function PosShell({ title, children, right }: { title: string; children: 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
           <Text variant="h3" tone="text-inverse">Halabill POS</Text>
           <Text variant="caption" tone="text-inverse" numberOfLines={1} style={{ flex: 1 }}>{`${session.name} · ${session.venueName}`}</Text>
+          <ConnectionBadge />
           <LangToggle />
           <Pressable role="button" aria-label={L({ en: 'Lock the register', ar: 'قفل نقطة البيع' })} onPress={() => { pos.signOut(); setSession(null); }}
             style={{ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' }}>
@@ -225,3 +232,49 @@ export const errText = (L: (s: { en: string; ar: string }) => string, code: stri
   : code === 'INVALID_INPUT' ? L({ en: 'Check the details and try again.', ar: 'تحقق من التفاصيل وحاول مرة أخرى.' })
   : code === 'FORBIDDEN' ? L({ en: 'Not allowed for your role.', ar: 'غير مسموح لدورك.' })
   : `${L({ en: 'Something went wrong', ar: 'حدث خطأ' })} (${code})`;
+
+/** Online/offline state, waiting actions, "Work offline" switch and anything the server refused on sync. */
+function ConnectionBadge() {
+  const net = useConnectivity();
+  const { c } = useTheme();
+  const L = useL();
+  const [open, setOpen] = useState(false);
+  const n = net.pending.length;
+  const label = net.offline
+    ? L({ en: n ? `Offline · ${n} waiting` : 'Offline', ar: n ? `دون اتصال · ${n} بانتظار` : 'دون اتصال' })
+    : net.syncing ? L({ en: 'Syncing…', ar: 'جارٍ المزامنة…' })
+    : n ? L({ en: `${n} waiting`, ar: `${n} بانتظار` }) : L({ en: 'Online', ar: 'متصل' });
+  const dot = net.offline ? c.warning : net.failed.length ? c.danger : '#4ADE80';
+  return (
+    <View>
+      <Pressable role="button" aria-label={L({ en: `Connection: ${label}${net.failed.length ? `, ${net.failed.length} need attention` : ''}`, ar: `الاتصال: ${label}` })} onPress={() => setOpen((o) => !o)}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: space[3], borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.12)' }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
+        <Text variant="caption" weight="semibold" tone="text-inverse">{label}</Text>
+        {net.failed.length ? <Text variant="caption" weight="bold" style={{ color: '#FCA5A5' }}>{`· ${net.failed.length} !`}</Text> : null}
+      </Pressable>
+      {open ? (
+        <Overlay title={L({ en: 'Connection', ar: 'الاتصال' })} onClose={() => setOpen(false)}>
+          <Text variant="body">{net.offline
+            ? L({ en: 'Working offline. Ringing in, sending to the kitchen and cash keep working; they sync when the connection is back.', ar: 'تعمل دون اتصال. الإدخال والإرسال للمطبخ والنقد مستمرة وتتم مزامنتها عند عودة الاتصال.' })
+            : L({ en: 'Online. Everything is saved on the server as you go.', ar: 'متصل. يُحفظ كل شيء على الخادم أولًا بأول.' })}</Text>
+          {net.lastSync ? <Text variant="caption" tone="text-muted">{L({ en: `Last sync: ${net.lastSync.done} sent, ${net.lastSync.failed} refused.`, ar: `آخر مزامنة: أُرسل ${net.lastSync.done}، ورُفض ${net.lastSync.failed}.` })}</Text> : null}
+          <Button variant={net.simulated ? 'primary' : 'secondary'} label={net.simulated ? L({ en: 'Go back online', ar: 'العودة للاتصال' }) : L({ en: 'Work offline (try it)', ar: 'العمل دون اتصال (للتجربة)' })} onPress={() => setWorkOffline(!net.simulated)} />
+          {!net.offline && net.pending.length ? <Button variant="secondary" label={L({ en: 'Sync now', ar: 'زامن الآن' })} onPress={() => void sync()} /> : null}
+          {net.failed.length ? (
+            <Stack gap={2}>
+              <Text variant="h3">{L({ en: 'Needs attention', ar: 'تحتاج إلى مراجعة' })}</Text>
+              {net.failed.map((o) => (
+                <Row key={o.id} style={{ justifyContent: 'space-between' }}>
+                  <Text variant="label" style={{ flex: 1 }}>{`${o.kind} · ${o.failed?.code}`}</Text>
+                  <Button size="sm" variant="ghost" label={L({ en: 'Dismiss', ar: 'تجاهل' })} onPress={() => outbox.discard(o.id)} />
+                </Row>
+              ))}
+              <Text variant="caption" tone="text-muted">{L({ en: 'These were refused by the server (for example an item sold out meanwhile). Ring them in again if they still apply.', ar: 'رفضها الخادم (مثل صنف نفد خلال ذلك). أدخلها من جديد إن كانت لا تزال مطلوبة.' })}</Text>
+            </Stack>
+          ) : null}
+        </Overlay>
+      ) : null}
+    </View>
+  );
+}

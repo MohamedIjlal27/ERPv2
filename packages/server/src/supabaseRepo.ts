@@ -52,11 +52,11 @@ export function supabaseRepo(url: string, serviceKey: string, anonKey: string): 
       return { id: row.id, amountMinor: Number(row.amount_minor), status: row.status };
     },
     async attempt(id) {
-      const a = (await one(admin.from('payment_attempts').select('id, payer_user_id, venue_id, amount_minor, status, psp, psp_session_ref, psp_payment_ref').eq('id', id).maybeSingle())) as Record<string, unknown> | null;
+      const a = (await one(admin.from('payment_attempts').select('id, payer_user_id, venue_id, amount_minor, currency, status, psp, psp_session_ref, psp_payment_ref').eq('id', id).maybeSingle())) as Record<string, unknown> | null;
       if (!a) return null;
       const refunds = ((await one(admin.from('refunds').select('amount_minor, status').eq('attempt_id', id))) ?? []) as { amount_minor: number; status: string }[];
       return {
-        id: String(a.id), payerUserId: (a.payer_user_id as string) ?? null, venueId: String(a.venue_id), amountMinor: Number(a.amount_minor), status: String(a.status),
+        id: String(a.id), payerUserId: (a.payer_user_id as string) ?? null, venueId: String(a.venue_id), amountMinor: Number(a.amount_minor), currency: String(a.currency ?? 'AED'), status: String(a.status),
         psp: String(a.psp), sessionRef: (a.psp_session_ref as string) ?? null, paymentRef: (a.psp_payment_ref as string) ?? null,
         refundedMinor: refunds.filter((r) => r.status !== 'failed').reduce((s, r) => s + Number(r.amount_minor), 0),
       };

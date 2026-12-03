@@ -11,7 +11,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import type { Minor } from '@app/core';
+import { formatMoney, spokenMoney, type Minor } from '@app/core';
 import { useI18n } from '@app/i18n';
 import { useTheme, useType, type Size, type Weight } from './theme';
 import { radius, size as sz, space } from './tokens';
@@ -70,11 +70,11 @@ export function Text({ children, variant = 'body', tone = 'text', weight, align 
 }
 
 /* ------------------------------------------------------------ AmountText */
-export function AmountText({ minor, variant = 'body', tone, weight, style }: { minor: Minor; variant?: Variant; tone?: ColorRole; weight?: Weight; style?: StyleProp<TextStyle> }) {
-  const { money, spoken } = useI18n();
+export function AmountText({ minor, variant = 'body', tone, weight, style, currency }: { minor: Minor; variant?: Variant; tone?: ColorRole; weight?: Weight; style?: StyleProp<TextStyle>; currency?: string }) {
+  const { money, spoken, locale } = useI18n();
   return (
-    <Text variant={variant} tone={tone} weight={weight} style={[{ fontVariant: ['tabular-nums'] }, style]} accessibilityLabel={spoken(minor)}>
-      {money(minor)}
+    <Text variant={variant} tone={tone} weight={weight} style={[{ fontVariant: ['tabular-nums'] }, style]} accessibilityLabel={currency ? spokenMoney(minor, locale, currency) : spoken(minor)}>
+      {currency ? formatMoney(minor, { locale, currency }) : money(minor)}
     </Text>
   );
 }

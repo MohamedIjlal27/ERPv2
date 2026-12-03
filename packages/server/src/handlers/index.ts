@@ -10,7 +10,7 @@ export interface Repo {
   memberDiscount(venueId: string, userId: string, shareMinor: number): Promise<{ dinerId: string; discountMinor: number } | null>;
   dinerId(userId: string): Promise<string | null>;
   reserve(userJwt: string, a: { billId: string; billVersion: number; mode: string; shareMinor: number; tipMinor: number; idempotencyKey: string; items: { bill_item_id: string; qty: number; amount_minor: number }[]; memberDiscountMinor: number; dinerId: string | null; points: number }): Promise<{ id: string; amountMinor: number; status: string }>;
-  attempt(id: string): Promise<{ id: string; payerUserId: string | null; venueId: string; amountMinor: number; status: string; psp: string; sessionRef: string | null; paymentRef: string | null; refundedMinor: number } | null>;
+  attempt(id: string): Promise<{ id: string; payerUserId: string | null; venueId: string; amountMinor: number; currency: string; status: string; psp: string; sessionRef: string | null; paymentRef: string | null; refundedMinor: number } | null>;
   setPending(id: string, psp: string, sessionRef: string, method: string): Promise<void>;
   recordEvent(provider: string, eventId: string, type: string, payload: unknown): Promise<boolean>;
   markEvent(provider: string, eventId: string, error: string | null): Promise<void>;
@@ -120,7 +120,7 @@ export async function payStart(body: unknown, ctx: Ctx, repo: Repo, psp: Payment
     throw new HttpError(409, a.status === 'cancelled' ? 'BILL_CHANGED' : 'BILL_NOT_PAYABLE');
   }
   const s = await psp.createCheckout({
-    attemptId: a.id, amountMinor: a.amountMinor, currency: 'AED', idempotencyKey: `start:${a.id}`, description: 'Restaurant bill',
+    attemptId: a.id, amountMinor: a.amountMinor, currency: a.currency, idempotencyKey: `start:${a.id}`, description: 'Restaurant bill',
     successUrl: `${ctx.appUrl}${i.returnPath}`, cancelUrl: `${ctx.appUrl}${i.returnPath}?cancelled=1`, customerEmail: i.email,
   });
   await repo.setPending(a.id, psp.id, s.sessionRef, i.method);

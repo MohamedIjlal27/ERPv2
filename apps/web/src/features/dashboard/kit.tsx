@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Link, usePathname, useRouter } from 'expo-router';
 import {
-  BarChart3, Banknote, BookOpen, Building2, Check, ClipboardList, FileDown, Grid3x3, HandCoins, LayoutDashboard, Link2, LogOut, Monitor, Plug, Scale, Settings, ShieldAlert, Star, Users, UtensilsCrossed, LifeBuoy,
+  BarChart3, Banknote, BookOpen, Building2, Check, ClipboardList, FileDown, Grid3x3, HandCoins, LayoutDashboard, Link2, LogOut, Monitor, Package, Plug, Scale, Settings, ShieldAlert, Star, Users, UtensilsCrossed, LifeBuoy,
 } from 'lucide-react-native';
 import { can, PayError, type Action, type Minor } from '@app/core';
 import { dashboard, type Range, type StaffSession } from '@app/api';
@@ -91,6 +91,7 @@ const NAV: NavItem[] = [
   { href: '/dashboard/reviews', label: { en: 'Reviews', ar: 'التقييمات' }, icon: Star, action: 'overview.view' },
   { href: '/dashboard/tables', label: { en: 'Tables & QR', ar: 'الطاولات ورموز QR' }, icon: Grid3x3, action: 'payments.view' },
   { href: '/dashboard/menu', label: { en: 'Menu', ar: 'القائمة' }, icon: BookOpen, action: 'menu.toggle_availability' },
+  { href: '/dashboard/stock', label: { en: 'Stock', ar: 'المخزون' }, icon: Package, action: 'menu.toggle_availability' },
   { href: '/dashboard/links', label: { en: 'Payment links', ar: 'روابط الدفع' }, icon: Link2, action: 'links.manage' },
   { href: '/dashboard/staff', label: { en: 'Staff & roles', ar: 'الموظفون والأدوار' }, icon: Users, action: 'staff.manage' },
   { href: '/dashboard/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: FileDown, action: 'reports.export' },

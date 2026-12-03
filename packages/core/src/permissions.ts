@@ -17,6 +17,7 @@ export type Action =
   | 'staff.grant_owner'
   | 'settings.manage'
   | 'pos.manage'
+  | 'venue.currency'
   | 'pos.connect'
   | 'audit.view';
 
@@ -36,6 +37,8 @@ const MATRIX: Record<Action, readonly StaffRole[]> = {
   'staff.grant_owner': ['owner'],
   'settings.manage': ['owner', 'manager'],
   'pos.manage': ['owner', 'manager'],
+  /** currency and VAT rate change how every amount is read: owner only */
+  'venue.currency': ['owner'],
   /** connecting or disconnecting a POS changes where bills come from: owner only */
   'pos.connect': ['owner'],
   'audit.view': ['owner', 'manager'],

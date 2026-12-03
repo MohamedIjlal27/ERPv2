@@ -3,11 +3,14 @@ import { Image, Platform, Pressable, ScrollView, View, useWindowDimensions } fro
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import QRCode from 'qrcode';
 import { ArrowLeft, Plus, ShoppingBag, Zap } from 'lucide-react-native';
-import { newIdempotencyKey, parseAmountToMinor, PayError, quickTenders, discountAction, type LineDiscount } from '@app/core';
+import { newIdempotencyKey, parseAmountToMinor, PayError, quickTenders, discountAction, type LineDiscount, activeCurrency } from '@app/core';
 import { api, pos, type Menu, type MenuItem, type PosTicket, type PosTicketLine } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, ChoiceGrid, Pill, Row, Segmented, Stack, Stepper, Text, TextField, radius, space, useTheme } from '@app/ui';
 import { Overlay, PosShell, errText, useApproval, useL, usePosLoad, usePosSession } from '@/features/pos/kit';
+import { printKitchen, printReceipt } from '@/features/pos/printing';
+import { cached, lastIdMap, localTicket, localTickets, outbox, queueAddLine, queueCash, queueOpenTicket, queueSend, remember, useConnectivity } from '@/features/pos/offline';
+const pricingCached = () => !!cached().pricing;
 
 /** Register: floor of tables + open takeaway tickets, then the ticket with menu, lines and payment. */
 export default function Register() {
@@ -33,7 +36,20 @@ function FloorView() {
   const [err, setErr] = useState<string | null>(null);
   const go = (id: string) => router.setParams({ ticket: id });
 
+  const net = useConnectivity();
+  const { session } = usePosSession();
+  // keep what offline mode needs on this device: prices and charges, printers, menu
+  useEffect(() => {
+    if (net.offline) return;
+    void (async () => { try { remember({ pricing: await pos.pricing(), printers: await pos.printers(), menu: await api.getMenu(session?.venueId ?? '') }); } catch { /* next time */ } })();
+  }, [net.offline, session?.venueId]);
   const start = async (i: Parameters<typeof pos.openTicket>[0]) => {
+    if (net.offline) {
+      if (i.kind === 'dine_in') { const tile = floor.data?.find((x) => x.tableId === i.tableId); if (tile?.ticketId) { go(tile.ticketId); return; } }
+      const label = i.kind === 'takeaway' ? `Takeaway · ${i.name.trim() || 'offline'}` : i.kind === 'quick' ? 'Quick sale (offline)' : `Table ${floor.data?.find((x) => x.tableId === i.tableId)?.label ?? ''}`;
+      go(queueOpenTicket(i, label));
+      return;
+    }
     try { go((await pos.openTicket(i)).id); } catch (e) { setErr(errText(L, e instanceof PayError ? e.code : 'UNKNOWN')); }
   };
 
@@ -45,6 +61,14 @@ function FloorView() {
         <Button variant="secondary" icon={<Zap size={18} color={c.text} />} label={L({ en: 'Quick sale', ar: 'بيع سريع' })} onPress={() => void start({ kind: 'quick' })} />
       </Row>
 
+      {localTickets().length ? (
+        <Stack gap={2}>
+          <Text variant="h2">{L({ en: 'Opened offline (waiting to sync)', ar: 'مفتوحة دون اتصال (بانتظار المزامنة)' })}</Text>
+          <Row gap={2} style={{ flexWrap: 'wrap' }}>
+            {localTickets().map((t) => <Button key={t.id} variant="secondary" label={t.label} onPress={() => go(t.id)} />)}
+          </Row>
+        </Stack>
+      ) : null}
       {open.data?.length ? (
         <Stack gap={2}>
           <Text variant="h2">{L({ en: 'Open takeaway and quick sales', ar: 'طلبات السفري والبيع السريع المفتوحة' })}</Text>
@@ -107,8 +131,23 @@ function TicketView({ id }: { id: string }) {
   const { session } = usePosSession();
   const { width } = useWindowDimensions();
   const wide = width >= 900;
-  const tk = usePosLoad(() => pos.ticket(id), [id]);
-  const menu = usePosLoad(() => api.getMenu(session?.venueId ?? ''), []);
+  const net = useConnectivity();
+  const local = id.startsWith('local-') || net.offline;
+  const tk = usePosLoad(async () => {
+    if (local) { const lt = localTicket(id); if (!lt) throw new PayError('BILL_NOT_FOUND'); return lt; }
+    const fresh = await pos.ticket(id);
+    remember({ ticket: fresh });
+    if (!pricingCached()) remember({ pricing: await pos.pricing(), printers: await pos.printers() });
+    return outbox.pending().some((o) => o.ticketId === id) ? localTicket(id) ?? fresh : fresh;
+  }, [id, local, net.pending.length]);
+  const menu = usePosLoad(async () => {
+    if (net.offline) { const m = cached().menu; if (m) return m; }
+    const m = await api.getMenu(session?.venueId ?? '');
+    remember({ menu: m });
+    return m;
+  }, [net.offline]);
+  // a ticket opened offline follows its real id once synced
+  useEffect(() => { const real = lastIdMap[id]; if (real) router.setParams({ ticket: real }); }, [id, net.pending.length, router]);
   const { guarded, prompt } = useApproval();
   const [cat, setCat] = useState<string>('all');
   const [q, setQ] = useState('');
@@ -145,10 +184,25 @@ function TicketView({ id }: { id: string }) {
     return all.filter((i) => (cat === 'all' || i.cat === cat) && (!needle || i.name.en.toLowerCase().includes(needle) || (i.name.ar ?? '').includes(needle)));
   }, [menu.data, cat, q]);
 
+  const stationOf = (itemId: string): 'kitchen' | 'bar' => {
+    const catName = menu.data?.categories.find((cc) => cc.items.some((x) => x.id === itemId))?.name.en ?? '';
+    return /drink|bar|coffee|juice/i.test(catName) ? 'bar' : 'kitchen';
+  };
+  const addLine = (item: MenuItem, modifierIds: string[], qty: number, note?: string) => {
+    if (!t) return;
+    const input = { menuItemId: item.id, modifierIds, qty, note, seat, course };
+    if (local) {
+      const mods = item.groups.flatMap((g) => g.modifiers).filter((m) => modifierIds.includes(m.id));
+      queueAddLine(t.id, input, { name: item.name.en, unitMinor: item.priceMinor + mods.reduce((x, m) => x + m.priceDeltaMinor, 0), modifiers: mods.map((m) => m.name.en), station: stationOf(item.id) });
+      tk.reload();
+      return;
+    }
+    void act(() => pos.addLine(t.id, input));
+  };
   const add = (item: MenuItem) => {
     if (!t) return;
     if (item.groups.length) { setPicking(item); return; }
-    void act(() => pos.addLine(t.id, { menuItemId: item.id, modifierIds: [], qty: 1, seat, course }));
+    addLine(item, [], 1);
   };
 
   if (tk.error) return <Banner tone="danger" body={errText(L, tk.error) ?? ''} action={<Button size="sm" variant="secondary" label={L({ en: 'Back to floor', ar: 'العودة للصالة' })} onPress={() => router.setParams({ ticket: undefined as never })} />} />;
@@ -211,7 +265,7 @@ function TicketView({ id }: { id: string }) {
       <View role="list" aria-label={L({ en: 'Ticket lines', ar: 'أصناف التذكرة' })} style={{ gap: space[1] }}>
         {t.lines.length === 0 ? <Text variant="body" tone="text-muted">{L({ en: 'Tap items to add them.', ar: 'اضغط على الأصناف لإضافتها.' })}</Text> : null}
         {t.lines.map((l) => (
-          <Pressable key={l.id} role="listitem" onPress={() => !closed && l.state !== 'void' && setLineOpen(l)}
+          <Pressable key={l.id} role="listitem" onPress={() => !closed && !local && l.state !== 'void' && setLineOpen(l)}
             aria-label={`${l.qty} × ${l.name}, ${money(l.netMinor)}, ${stateLabel[l.state]}`}
             style={{ paddingVertical: space[2], paddingHorizontal: space[2], borderRadius: radius.md, backgroundColor: l.state === 'new' ? c['warning-soft'] : 'transparent', opacity: l.state === 'void' ? 0.6 : 1 }}>
             <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -224,6 +278,7 @@ function TicketView({ id }: { id: string }) {
                   {l.seat ? <Pill tone="neutral" label={`${L({ en: 'Seat', ar: 'مقعد' })} ${l.seat}`} /> : null}
                   {l.course > 1 ? <Pill tone="neutral" label={`${L({ en: 'Course', ar: 'طبق' })} ${l.course}`} /> : null}
                   {l.external ? <Pill tone="info" label={L({ en: 'Guest order', ar: 'طلب ضيف' })} /> : null}
+                  {l.pending ? <Pill tone="neutral" label={L({ en: 'Waiting to sync', ar: 'بانتظار المزامنة' })} /> : null}
                 </Row>
               </View>
               <AmountText minor={l.netMinor} variant="body" weight="semibold" />
@@ -250,16 +305,21 @@ function TicketView({ id }: { id: string }) {
         <Stack gap={2}>
           <Row gap={2} style={{ flexWrap: 'wrap' }}>
             <Button label={newCount ? L({ en: `Send ${newCount} to kitchen`, ar: `أرسل ${newCount} للمطبخ` }) : L({ en: 'Nothing to send', ar: 'لا شيء للإرسال' })} disabled={!newCount}
-              onPress={() => void act(async () => { const r = await pos.send(t.id); setMsg({ tone: 'success', text: L({ en: `Sent: ${r.kitchenTickets} kitchen ticket(s).`, ar: `أُرسلت ${r.kitchenTickets} تذكرة للمطبخ.` }) }); })} />
-            {held.map((n) => (
-              <Button key={n} variant="secondary" label={L({ en: `Fire course ${n}`, ar: `أطلق الطبق ${n}` })} onPress={() => void act(() => pos.fireCourse(t.id, n), L({ en: `Course ${n} fired.`, ar: `تم إطلاق الطبق ${n}.` }))} />
+              onPress={() => void act(async () => {
+                if (local) { await queueSend(t.id, t.label, session?.name ?? ''); setMsg({ tone: 'info', text: L({ en: 'Printed in the kitchen. The register will record it when it reconnects.', ar: 'طُبعت في المطبخ. سيسجلها الكاشير عند عودة الاتصال.' }) }); return; }
+                const r = await pos.send(t.id); void printKitchen(await pos.printers(), r.printed); setMsg({ tone: 'success', text: L({ en: `Sent: ${r.kitchenTickets} kitchen ticket(s).`, ar: `أُرسلت ${r.kitchenTickets} تذكرة للمطبخ.` }) });
+              })} />
+            {!local && held.map((n) => (
+              <Button key={n} variant="secondary" label={L({ en: `Fire course ${n}`, ar: `أطلق الطبق ${n}` })} onPress={() => void act(async () => { const r = await pos.fireCourse(t.id, n); void printKitchen(await pos.printers(), r.printed); return r; }, L({ en: `Course ${n} fired.`, ar: `تم إطلاق الطبق ${n}.` }))} />
             ))}
             <Button variant="primary" label={`${L({ en: 'Pay', ar: 'ادفع' })} · ${money(t.remainingMinor)}`} disabled={t.remainingMinor <= 0} onPress={() => setPaying(true)} />
           </Row>
-          <Row gap={2} style={{ flexWrap: 'wrap' }}>
+          {local ? <Text variant="caption" tone="text-muted">{L({ en: 'Offline: discounts, voids, moving tables, cards and guest QR wait for the connection. Cash works.', ar: 'دون اتصال: الخصومات والإلغاء ونقل الطاولات والبطاقات وQR الضيف تنتظر الاتصال. النقد يعمل.' })}</Text> : null}
+          {!local ? <Row gap={2} style={{ flexWrap: 'wrap' }}>
             <Button size="sm" variant="ghost" label={L({ en: 'Discount ticket', ar: 'خصم على التذكرة' })} onPress={() => setDiscounting(true)} />
             <Button size="sm" variant="ghost" label={L({ en: 'Move table', ar: 'نقل الطاولة' })} onPress={() => setMoving(true)} />
-          </Row>
+            <Button size="sm" variant="ghost" label={L({ en: 'Print bill', ar: 'طباعة الفاتورة' })} onPress={() => void act(async () => { await printReceipt(await pos.printers(), await pos.receipt(t.id), { manual: true }); }, L({ en: 'Sent to the receipt printer.', ar: 'أُرسلت إلى طابعة الإيصالات.' }))} />
+          </Row> : null}
         </Stack>
       ) : null}
       <Button variant="secondary" icon={<ArrowLeft size={16} color={c.text} />} label={L({ en: 'Back to floor', ar: 'العودة للصالة' })} onPress={() => router.setParams({ ticket: undefined as never })} />
@@ -278,7 +338,7 @@ function TicketView({ id }: { id: string }) {
       </View>
 
       {picking ? <ModifierSheet item={picking} onClose={() => setPicking(null)} tx={tx}
-        onAdd={(modifierIds, qty, note) => { const it = picking; setPicking(null); void act(() => pos.addLine(t.id, { menuItemId: it.id, modifierIds, qty, note, seat, course })); }} /> : null}
+        onAdd={(modifierIds, qty, note) => { const it = picking; setPicking(null); addLine(it, modifierIds, qty, note); }} /> : null}
       {lineOpen ? <LineSheet ticket={t} line={lineOpen} onClose={() => setLineOpen(null)} guarded={guarded} onDone={(ok) => { setLineOpen(null); tk.reload(); if (ok) setMsg({ tone: 'success', text: ok }); }} onError={fail} /> : null}
       {discounting ? <DiscountSheet title={L({ en: 'Discount the whole ticket', ar: 'خصم على التذكرة كاملة' })} current={t.orderDiscount} onClose={() => setDiscounting(false)}
         onApply={async (d) => {
@@ -286,7 +346,7 @@ function TicketView({ id }: { id: string }) {
           try { await guarded(L({ en: `Approve a ${d ? describe(d, money) : 'removed'} discount on ${t.label}`, ar: `الموافقة على خصم على ${t.label}` }), d ? discountAction(d) : 'discount.small', (pin) => pos.discountTicket(t.id, d, pin)); tk.reload(); } catch (e) { fail(e); }
         }} /> : null}
       {moving ? <MoveSheet onClose={() => setMoving(false)} onMove={(tableId) => { setMoving(false); void act(() => pos.moveTicket(t.id, tableId), L({ en: 'Moved.', ar: 'تم النقل.' })); }} /> : null}
-      {paying ? <PaySheet ticket={t} onClose={() => setPaying(false)} onPaid={(text) => { setPaying(false); setMsg({ tone: 'success', text }); tk.reload(); }} /> : null}
+      {paying ? <PaySheet offline={local} ticket={t} onClose={() => setPaying(false)} onPaid={(text) => { setPaying(false); setMsg({ tone: 'success', text }); tk.reload(); }} /> : null}
       {prompt}
     </View>
   );
@@ -375,7 +435,7 @@ function DiscountSheet({ title, current, onClose, onApply }: { title: string; cu
     <Overlay title={title} onClose={onClose}>
       <ChoiceGrid label={L({ en: 'Discount', ar: 'الخصم' })} columns={2} value={kind} onChange={setKind}
         options={[{ value: '10', label: '10%' }, { value: '20', label: '20%', sublabel: L({ en: 'manager', ar: 'مدير' }) }, { value: 'amount', label: L({ en: 'Amount', ar: 'مبلغ' }), sublabel: L({ en: 'manager', ar: 'مدير' }) }, { value: 'comp', label: L({ en: 'On the house', ar: 'على حساب المحل' }), sublabel: L({ en: 'manager', ar: 'مدير' }) }]} />
-      {kind === 'amount' ? <TextField ltr inputMode="decimal" label={L({ en: 'Amount in AED', ar: 'المبلغ بالدرهم' })} value={amount} onChangeText={setAmount} /> : null}
+      {kind === 'amount' ? <TextField ltr inputMode="decimal" label={`${L({ en: 'Amount', ar: 'المبلغ' })} (${activeCurrency()})`} value={amount} onChangeText={setAmount} /> : null}
       <TextField label={L({ en: 'Reason', ar: 'السبب' })} value={reason} onChangeText={setReason} hint={L({ en: 'Shown on the guest bill and in the audit log.', ar: 'يظهر في فاتورة الضيف وسجل التدقيق.' })} />
       <Button full label={L({ en: 'Apply', ar: 'تطبيق' })} disabled={!d || reason.trim().length < 3} onPress={() => onApply(d)} />
       {current ? <Button full variant="ghost" label={L({ en: 'Remove discount', ar: 'إزالة الخصم' })} onPress={() => onApply(null)} /> : null}
@@ -404,7 +464,7 @@ function GuestQr({ path }: { path: string }) {
   return uri ? <Image source={{ uri }} style={{ width: 180, height: 180, alignSelf: 'center' }} accessibilityLabel={`QR code for ${path}`} /> : null;
 }
 
-function PaySheet({ ticket, onClose, onPaid }: { ticket: PosTicket; onClose: () => void; onPaid: (msg: string) => void }) {
+function PaySheet({ ticket, onClose, onPaid, offline = false }: { ticket: PosTicket; onClose: () => void; onPaid: (msg: string) => void; offline?: boolean }) {
   const L = useL();
   const { money } = useI18n();
   const [method, setMethod] = useState<'cash' | 'card' | 'qr'>('cash');
@@ -433,7 +493,7 @@ function PaySheet({ ticket, onClose, onPaid }: { ticket: PosTicket; onClose: () 
     <Overlay title={`${L({ en: 'Pay', ar: 'الدفع' })} · ${ticket.label}`} onClose={onClose} wide>
       <Row style={{ justifyContent: 'space-between' }}><Text variant="h3">{L({ en: 'Left to pay', ar: 'المتبقي' })}</Text><AmountText minor={ticket.remainingMinor} variant="h2" /></Row>
       <Stepper label={L({ en: 'Split evenly between', ar: 'التقسيم بالتساوي على' })} value={split} min={1} max={12} onChange={(n) => { setSplit(n); setAmountText(''); setTendered(null); }} />
-      <TextField ltr inputMode="decimal" label={L({ en: 'This payment (AED)', ar: 'هذه الدفعة (درهم)' })} value={amountText || (amount / 100).toFixed(2)} onChangeText={(v) => { setAmountText(v); setTendered(null); }} />
+      <TextField ltr inputMode="decimal" label={`${L({ en: 'This payment', ar: 'هذه الدفعة' })} (${activeCurrency()})`} value={amountText || (amount / 100).toFixed(2)} onChangeText={(v) => { setAmountText(v); setTendered(null); }} />
       <Segmented label={L({ en: 'Payment method', ar: 'طريقة الدفع' })} value={method} onChange={setMethod}
         options={[{ value: 'cash', label: L({ en: 'Cash', ar: 'نقدًا' }) }, { value: 'card', label: L({ en: 'Card (terminal)', ar: 'بطاقة (جهاز)' }) }, { value: 'qr', label: L({ en: 'Guest QR', ar: 'QR الضيف' }) }]} />
       {err ? <Banner tone="danger" body={err} /> : null}
@@ -448,8 +508,12 @@ function PaySheet({ ticket, onClose, onPaid }: { ticket: PosTicket; onClose: () 
           </View>
           {tendered !== null ? <Row style={{ justifyContent: 'space-between' }}><Text variant="h3">{L({ en: 'Change', ar: 'الباقي' })}</Text><AmountText minor={tendered - amount} variant="h2" /></Row> : null}
           <Button full size="lg" label={L({ en: 'Take cash', ar: 'استلام النقد' })} disabled={tendered === null || amount <= 0} loading={busy}
-            onPress={() => void go(async () => { const r = await pos.payCash(ticket.id, amount, tendered!, idem.k); return L({ en: `Paid ${money(amount)} cash. Change ${money(r.changeMinor)}. Receipt ${r.receiptNo}.`, ar: `تم دفع ${money(amount)} نقدًا. الباقي ${money(r.changeMinor)}. الإيصال ${r.receiptNo}.` }); })} />
+            onPress={() => void go(async () => {
+              if (offline) { await queueCash(ticket, amount, tendered!); return L({ en: `Took ${money(amount)} cash offline. Change ${money(tendered! - amount)}. It syncs when the connection is back.`, ar: `تم استلام ${money(amount)} نقدًا دون اتصال. الباقي ${money(tendered! - amount)}. تتم المزامنة عند عودة الاتصال.` }); }
+              const r = await pos.payCash(ticket.id, amount, tendered!, idem.k); void printReceipt(await pos.printers(), r.receipt, { cash: true }); return L({ en: `Paid ${money(amount)} cash. Change ${money(r.changeMinor)}. Receipt ${r.receiptNo}.`, ar: `تم دفع ${money(amount)} نقدًا. الباقي ${money(r.changeMinor)}. الإيصال ${r.receiptNo}.` }); })} />
         </Stack>
+      ) : offline ? (
+        <Banner tone="warning" body={L({ en: 'Card and guest QR payments need a connection. Take cash, or wait until the register is back online.', ar: 'تتطلب البطاقة وQR الضيف اتصالًا. استلم نقدًا أو انتظر عودة الاتصال.' })} />
       ) : method === 'card' ? (
         <Stack gap={3}>
           <ChoiceGrid label={L({ en: 'Tip (guest chooses)', ar: 'الإكرامية (يختارها الضيف)' })} columns={3} value={tipBp} onChange={setTipBp}
@@ -459,6 +523,7 @@ function PaySheet({ ticket, onClose, onPaid }: { ticket: PosTicket; onClose: () 
             <Button size="lg" label={`${L({ en: 'Charge', ar: 'خصم' })} ${money(amount + tip)}`} disabled={amount <= 0} loading={busy}
               onPress={() => void go(async () => {
                 const r = await pos.payCard(ticket.id, amount, tip, idem.k, 'approved');
+                if (r.receipt) void printReceipt(await pos.printers(), r.receipt);
                 return L({ en: `Card approved: ${money(amount + tip)}. Receipt ${r.receiptNo}.`, ar: `تمت الموافقة على البطاقة: ${money(amount + tip)}. الإيصال ${r.receiptNo}.` });
               })} />
             <Button variant="ghost" label={L({ en: 'Simulate decline', ar: 'محاكاة الرفض' })} disabled={busy}

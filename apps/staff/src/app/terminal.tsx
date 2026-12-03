@@ -3,7 +3,7 @@ import { Animated, Easing, Pressable, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { ArrowLeft, CheckCircle2, Nfc, XCircle } from 'lucide-react-native';
-import { equalShare, fullShare, mulBp, newIdempotencyKey, parseAmountToMinor, PayError, remainingMinor, type SplitMode } from '@app/core';
+import { equalShare, fullShare, mulBp, newIdempotencyKey, parseAmountToMinor, PayError, remainingMinor, type SplitMode, activeCurrency } from '@app/core';
 import { createTerminal, staff, type Attempt } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, ChoiceGrid, Row, Segmented, Stack, Stepper, Text, TextField, space, useTheme } from '@app/ui';
@@ -62,7 +62,7 @@ export default function Terminal() {
       const a = await staff.terminalStart({ tableId: table ? String(table) : null, billVersion: bill?.version ?? null, mode: table ? mode : 'standalone', shareMinor: share, tipMinor: tip, idempotencyKey: idem.current });
       setAttempt(a);
       setStep('tap');
-      const r = await terminal.collect({ attemptId: a.id, amountMinor: a.amountMinor, currency: 'AED' }, { simulate });
+      const r = await terminal.collect({ attemptId: a.id, amountMinor: a.amountMinor, currency: activeCurrency() as 'AED' }, { simulate });
       const done = await staff.terminalResult(a.id, r.result);
       setAttempt(done);
       setOutcome(r.result);
@@ -104,12 +104,12 @@ export default function Terminal() {
               <Segmented label={L({ en: 'Split', ar: 'التقسيم' })} value={mode} onChange={setMode}
                 options={[{ value: 'full', label: L({ en: 'All', ar: 'الكل' }) }, { value: 'equal', label: L({ en: 'Evenly', ar: 'بالتساوي' }) }, { value: 'custom', label: L({ en: 'Amount', ar: 'مبلغ' }) }]} />
               {mode === 'equal' ? <Card><Stepper label={L({ en: 'People splitting', ar: 'عدد الأشخاص' })} value={people} min={2} max={30} onChange={setPeople} /></Card> : null}
-              {mode === 'custom' ? <TextField big ltr inputMode="decimal" label={L({ en: 'Amount in AED', ar: 'المبلغ بالدرهم' })} value={typed} onChangeText={setTyped} hint={`${L({ en: 'Up to', ar: 'حتى' })} ${money(remaining)}`} /> : null}
+              {mode === 'custom' ? <TextField big ltr inputMode="decimal" label={`${L({ en: 'Amount', ar: 'المبلغ' })} (${activeCurrency()})`} value={typed} onChangeText={setTyped} hint={`${L({ en: 'Up to', ar: 'حتى' })} ${money(remaining)}`} /> : null}
               <Text variant="caption" tone="text-muted">{L({ en: 'Split by item is on the guest page; the terminal covers all, evenly or an amount.', ar: 'التقسيم حسب العناصر متاح في صفحة الضيف؛ يدعم الجهاز الكل أو بالتساوي أو مبلغًا محددًا.' })}</Text>
             </Stack>
           )
         ) : (
-          <TextField big ltr inputMode="decimal" testID="terminal-amount" label={L({ en: 'Amount in AED', ar: 'المبلغ بالدرهم' })} value={typed} onChangeText={setTyped} hint={L({ en: 'For the counter, events or anything without a table.', ar: 'للكاونتر أو الفعاليات أو أي دفع بدون طاولة.' })} />
+          <TextField big ltr inputMode="decimal" testID="terminal-amount" label={`${L({ en: 'Amount', ar: 'المبلغ' })} (${activeCurrency()})`} value={typed} onChangeText={setTyped} hint={L({ en: 'For the counter, events or anything without a table.', ar: 'للكاونتر أو الفعاليات أو أي دفع بدون طاولة.' })} />
         )
       ) : null}
 

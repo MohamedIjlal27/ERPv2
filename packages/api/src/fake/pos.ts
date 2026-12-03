@@ -1,11 +1,11 @@
 import {
   cashVariance, changeDue, discountAction, expectedCash, lineDiscountMinor, lineNetMinor, PayError, posAllowed, priceLine, remainingMinor, routeLines,
-  type Bill, type BillItem, type LineDiscount, type PosAction, type StaffRole, type Station,
+  type Bill, type BillItem, type LineDiscount, type PosAction, type ReceiptDoc, type StaffRole, type Station,
 } from '@app/core';
 import type { KdsTicket, OpenTicketInput, PosApi, PosPayment, PosSession, PosShift, PosTicket, PosTicketLine } from '../types';
 import { ORG_STAFF, VENUES, staffForVenue } from './seed';
 import {
-  applyItems, audit, capture, getActiveVenue, read, release, reserve, setActiveVenue, subscribe, tx,
+  applyItems, audit, capture, consumeStock, getActiveVenue, read, release, reserve, setActiveVenue, subscribe, tx,
   type AttemptRow, type FakeDb, type PosLineDb,
 } from './store';
 
@@ -123,7 +123,7 @@ function writeItem(item: BillItem, m: PosLineDb): BillItem {
 function newBillFor(db: FakeDb, tableId: string | null): Bill {
   const id = `bill-${++db.seq}`;
   const b: Bill = {
-    id, venueId: db.venue.id, tableId, version: 1, status: 'open', currency: 'AED', items: [], paidMinor: 0, reservedMinor: 0, openedAt: now(),
+    id, venueId: db.venue.id, tableId, version: 1, status: 'open', currency: db.venue.currency, items: [], paidMinor: 0, reservedMinor: 0, openedAt: now(),
     subtotalMinor: 0, charges: [], chargesMinor: 0, discountMinor: 0, vatMinor: 0, totalMinor: 0,
   };
   db.bills[id] = b;
@@ -416,7 +416,7 @@ export const fakePosApp: PosApi = {
         sh.moves.push({ kind: 'sale', amountMinor: row.amountMinor, reason: db.posTickets[ticketId]?.label ?? null, at: now(), by: s.name });
         recomputeShift(db, sh);
       }
-      return { ticket: toTicket(db, bill(db, ticketId)), changeMinor: change, receiptNo: row.receiptNo! };
+      return { ticket: toTicket(db, bill(db, ticketId)), changeMinor: change, receiptNo: row.receiptNo!, receipt: { ...receiptDoc(db, ticketId, row.receiptNo!), changeMinor: change } };
     });
   },
 
@@ -426,15 +426,15 @@ export const fakePosApp: PosApi = {
     return tx((db) => {
       const already = db.idem[idempotencyKey] ? db.attempts[db.idem[idempotencyKey]!] : undefined;
       const row = already ?? pay(db, s, ticketId, amountMinor, Math.max(0, Math.round(tipMinor)), idempotencyKey);
-      if (row.status === 'captured') return { ticket: toTicket(db, bill(db, ticketId)), result: 'approved' as const, receiptNo: row.receiptNo };
+      if (row.status === 'captured') return { ticket: toTicket(db, bill(db, ticketId)), result: 'approved' as const, receiptNo: row.receiptNo, receipt: receiptDoc(db, ticketId, row.receiptNo!) };
       if (simulate === 'declined') {
         release(db, row, 'failed', 'PSP_DECLINED');
-        return { ticket: toTicket(db, bill(db, ticketId)), result: 'declined' as const, receiptNo: null };
+        return { ticket: toTicket(db, bill(db, ticketId)), result: 'declined' as const, receiptNo: null, receipt: null };
       }
       capture(db, row, 'card');
       const sh = openShift(db);
       if (sh) recomputeShift(db, sh);
-      return { ticket: toTicket(db, bill(db, ticketId)), result: 'approved' as const, receiptNo: row.receiptNo };
+      return { ticket: toTicket(db, bill(db, ticketId)), result: 'approved' as const, receiptNo: row.receiptNo, receipt: receiptDoc(db, ticketId, row.receiptNo!) };
     });
   },
 
@@ -536,6 +536,55 @@ export const fakePosApp: PosApi = {
     });
   },
 
+  async receipt(ticketId) {
+    me();
+    await wait(40);
+    return read((db) => {
+      const last = Object.values(db.attempts).filter((a) => a.billId === ticketId && a.status === 'captured').sort((a, b) => (b.capturedAt ?? '').localeCompare(a.capturedAt ?? ''))[0];
+      const doc = receiptDoc(db, ticketId, last?.receiptNo ?? 'PRO-FORMA');
+      return last ? { ...doc, footer: 'COPY - reprinted' } : { ...doc, footer: 'Not paid yet - not a tax invoice' };
+    });
+  },
+
+  async pricing() {
+    me();
+    await wait(20);
+    return read((db) => ({ charges: structuredClone(db.charges), vatRateBp: db.venue.vatRateBp, pricesIncludeVat: db.venue.pricesIncludeVat, currency: db.venue.currency, venueName: db.venue.name.en, legalName: db.venue.legalName, trn: db.venue.trn }));
+  },
+
+  async printers() {
+    me();
+    await wait(30);
+    return read((db) => structuredClone(db.printers ?? []));
+  },
+
+  async savePrinter(p) {
+    const s = me();
+    if (s.role !== 'owner' && s.role !== 'manager') throw new PayError('FORBIDDEN');
+    if (!p.name.trim() || !['receipt', 'kitchen', 'bar'].includes(p.role) || !['virtual', 'browser', 'usb', 'serial', 'epos'].includes(p.connection) || ![32, 42, 48].includes(p.width)) throw new PayError('INVALID_INPUT');
+    if (p.connection === 'epos' && !/^[A-Za-z0-9.-]{3,253}(:\d{2,5})?$/.test(p.address ?? '')) throw new PayError('INVALID_INPUT', { field: 'address' });
+    await wait();
+    return tx((db) => {
+      db.printers ??= [];
+      const clean = { ...p, name: p.name.trim().slice(0, 40), address: p.connection === 'epos' ? p.address : null, id: p.id || `pr-${++db.seq}` };
+      const i = db.printers.findIndex((x) => x.id === clean.id);
+      if (i >= 0) db.printers[i] = clean; else db.printers.push(clean);
+      audit(db, s.name, 'pos.printer', 'pos', `${clean.name} (${clean.role}, ${clean.connection})`);
+      return structuredClone(db.printers);
+    });
+  },
+
+  async removePrinter(id) {
+    const s = me();
+    if (s.role !== 'owner' && s.role !== 'manager') throw new PayError('FORBIDDEN');
+    await wait();
+    return tx((db) => {
+      db.printers = (db.printers ?? []).filter((x) => x.id !== id);
+      audit(db, s.name, 'pos.printer_removed', 'pos', id);
+      return structuredClone(db.printers);
+    });
+  },
+
   async kds(station) {
     me();
     await wait(40);
@@ -568,6 +617,20 @@ export const fakePosApp: PosApi = {
   },
 };
 
+/** Tax-invoice data for a ticket; the register turns it into ESC/POS bytes for the receipt printer. */
+function receiptDoc(db: FakeDb, ticketId: string, receiptNo: string): ReceiptDoc {
+  const b = bill(db, ticketId);
+  const paid = Object.values(db.attempts).filter((a) => a.billId === b.id && a.status === 'captured');
+  const label: Record<string, string> = { cash: 'Cash', card: 'Card', apple_pay: 'Apple Pay', google_pay: 'Google Pay' };
+  return {
+    venueName: db.venue.name.en, legalName: db.venue.legalName, trn: db.venue.trn, receiptNo, at: now(), label: db.posTickets[b.id]?.label ?? 'Sale', currency: b.currency,
+    lines: b.items.filter((i) => !i.voided).map((i) => ({ qty: i.qty, name: i.name, amountMinor: i.lineTotalMinor, notes: i.modifiers.map((x) => x.name) })),
+    subtotalMinor: b.subtotalMinor, discountMinor: b.discountMinor, chargesMinor: b.chargesMinor, vatMinor: b.vatMinor, vatRateBp: db.venue.vatRateBp, totalMinor: b.totalMinor,
+    paid: paid.map((a) => ({ method: a.channel === 'pos' || a.channel === 'terminal' ? label[a.method ?? ''] ?? 'Card' : `QR ${label[a.method ?? ''] ?? ''}`.trim(), amountMinor: a.amountMinor, tipMinor: a.tipMinor })),
+    qrUrl: b.tableId ? `/t/${db.tables.find((t) => t.id === b.tableId)?.qrToken}/bill` : undefined,
+  };
+}
+
 function sendLines(db: FakeDb, s: PosSession, ticketId: string) {
   const b = bill(db, ticketId);
   editable(b);
@@ -576,6 +639,7 @@ function sendLines(db: FakeDb, s: PosSession, ticketId: string) {
   const lines = b.items.filter((i) => !i.voided && db.posLines[i.id]).map((i) => ({ id: i.id, ...db.posLines[i.id]! }));
   const groups = routeLines(lines.map((l) => ({ id: l.id, station: l.station, course: l.course, state: l.state })), fired);
   const at = now();
+  const created: KdsTicket[] = [];
   for (const g of groups) {
     const k: KdsTicket = {
       id: `kds-${++db.seq}`, ticketId: b.id, label: t?.label ?? b.id, station: g.station, course: g.course, createdAt: at, bumpedAt: null, server: s.name,
@@ -586,7 +650,11 @@ function sendLines(db: FakeDb, s: PosSession, ticketId: string) {
       }),
     };
     db.kds.push(k);
-    for (const id of g.lineIds) { db.posLines[id]!.state = 'sent'; db.posLines[id]!.sentAt = at; }
+    created.push(k);
+    for (const id of g.lineIds) {
+      db.posLines[id]!.state = 'sent'; db.posLines[id]!.sentAt = at;
+      consumeStock(db, db.posLines[id]!.menuItemId, b.items.find((x) => x.id === id)!.qty, s.name, k.label);
+    }
   }
   // stationless lines (retail, gift cards) are simply marked sent; later courses wait ("held")
   for (const l of lines) {
@@ -594,7 +662,7 @@ function sendLines(db: FakeDb, s: PosSession, ticketId: string) {
     if (l.state === 'new' && l.course > 1 && !fired.includes(l.course)) db.posLines[l.id]!.state = 'held';
   }
   if (groups.length) audit(db, s.name, 'pos.send', 'pos', `${t?.label ?? b.id}: ${groups.length} kitchen ticket(s)`);
-  return { ticket: toTicket(db, b), kitchenTickets: groups.length };
+  return { ticket: toTicket(db, b), kitchenTickets: groups.length, printed: structuredClone(created) };
 }
 
 export type { LineDiscount };

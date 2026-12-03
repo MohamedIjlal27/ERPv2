@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
-import { can, newIdempotencyKey, parseAmountToMinor, PayError, refundableMinor, vatIncluded } from '@app/core';
+import { can, newIdempotencyKey, parseAmountToMinor, PayError, refundableMinor, vatIncluded, activeCurrency } from '@app/core';
 import { dashboard, type PaymentRow, type Range } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Divider, Pill, Row, Segmented, Stack, Text, TextField, space, useTheme } from '@app/ui';
@@ -63,8 +63,8 @@ function List() {
             { key: 'staff', label: L({ en: 'Staff', ar: 'الموظف' }), width: 100, render: (r) => <Text variant="label" weight="regular">{r.staffName ?? '–'}</Text> },
             { key: 'method', label: L({ en: 'Method', ar: 'الطريقة' }), width: 140, render: (r) => <Text variant="label" weight="regular">{`${METHOD[r.method ?? ''] ?? '–'}${r.cardLast4 ? ` ••${r.cardLast4}` : ''}`}</Text> },
             { key: 'status', label: L({ en: 'Status', ar: 'الحالة' }), width: 150, render: (r) => <StatusPill status={r.status} /> },
-            { key: 'tip', label: L({ en: 'Tip', ar: 'الإكرامية' }), width: 110, end: true, render: (r) => <AmountText minor={r.tipMinor} variant="label" weight="regular" /> },
-            { key: 'total', label: L({ en: 'Total', ar: 'الإجمالي' }), width: 130, end: true, render: (r) => <AmountText minor={r.amountMinor} variant="label" weight="semibold" /> },
+            { key: 'tip', label: L({ en: 'Tip', ar: 'الإكرامية' }), width: 110, end: true, render: (r) => <AmountText minor={r.tipMinor} currency={r.currency} variant="label" weight="regular" /> },
+            { key: 'total', label: L({ en: 'Total', ar: 'الإجمالي' }), width: 130, end: true, render: (r) => <AmountText minor={r.amountMinor} currency={r.currency} variant="label" weight="semibold" /> },
           ]}
         />
       </LoadState>
@@ -156,7 +156,7 @@ function Detail({ id }: { id: string }) {
                   <Stack gap={3}>
                     <Text variant="h3">{L({ en: 'Refund', ar: 'استرداد' })}</Text>
                     {msg ? <Banner tone={msg.tone} body={msg.text} /> : null}
-                    <TextField ltr inputMode="decimal" label={L({ en: 'Amount in AED', ar: 'المبلغ بالدرهم' })} value={amountText} onChangeText={(v) => { setAmountText(v); setConfirm(false); }}
+                    <TextField ltr inputMode="decimal" label={`${L({ en: 'Amount', ar: 'المبلغ' })} (${activeCurrency()})`} value={amountText} onChangeText={(v) => { setAmountText(v); setConfirm(false); }}
                       hint={L({ en: `Leave empty to refund everything left (${money(refundable)}).`, ar: `اتركه فارغًا لاسترداد كامل المتبقي (${money(refundable)}).` })} error={amountErr} />
                     <TextField label={L({ en: 'Reason (shown in the audit log)', ar: 'السبب (يظهر في سجل التدقيق)' })} value={reason} onChangeText={setReason} />
                     {!confirm ? (

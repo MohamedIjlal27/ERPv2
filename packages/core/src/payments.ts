@@ -50,7 +50,8 @@ export type PayErrorCode =
   | 'NOT_FOUND'
   | 'INVALID_INPUT'
   | 'PARTNER_REQUIRED'
-  | 'POS_NOT_CONNECTED';
+  | 'POS_NOT_CONNECTED'
+  | 'CURRENCY_LOCKED';
 
 export class PayError extends Error {
   constructor(

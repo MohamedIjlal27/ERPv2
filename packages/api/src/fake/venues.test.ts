@@ -63,3 +63,27 @@ describe('POS settings (S65)', () => {
     await expect(d.posSettings()).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });
+
+describe('currency (owner setting)', () => {
+  it('refused with open bills; switching keeps face values; history keeps its currency', async () => {
+    resetDb();
+    await d.signIn('st-mgr');
+    await expect(d.setCurrency('KWD', 0)).rejects.toMatchObject({ code: 'FORBIDDEN' }); // manager
+    await d.signIn('st-owner');
+    await expect(d.setCurrency('KWD', 0)).rejects.toMatchObject({ code: 'CURRENCY_LOCKED' }); // demo has open bills
+    await d.switchVenue('venue-marina');
+    // settle Marina's one open bill first
+    const { fakePos } = await import('./store');
+    await fakePos.closeBill('m-table-2');
+    const before = (await d.listPayments({ range: '30d' }))[0];
+    const r = await d.setCurrency('KWD', 0);
+    expect(r.rescaledItems).toBeGreaterThan(0);
+    const st = await d.getSettings();
+    expect(st).toMatchObject({ currency: 'KWD', vatRateBp: 0, currencyLockedReason: null });
+    const menu = await fakeApi.getMenu('');
+    expect(menu.categories[0]!.items[0]!.priceMinor % 10).toBe(0); // 42.00 -> 42.000
+    const after = (await d.listPayments({ range: '30d' })).find((p) => p.id === before?.id);
+    expect(after?.currency).toBe('AED'); // past payments keep their currency
+    await expect(d.setCurrency('XYZ' as never, 0)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+});

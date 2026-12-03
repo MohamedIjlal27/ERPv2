@@ -1,7 +1,7 @@
-import { can, mulBp, PayError, PLACEHOLDER_FEE_BP, refundableMinor, validateSettings, type Action, type StaffRole } from '@app/core';
-import type { DashboardApi, PaymentDetail, PaymentRow, PosProviderInfo, PosSettings, Range, ReconDay, StaffSession } from '../types';
+import { can, isCurrency, mulBp, PayError, portionsLeft, stockStatus, validStockQty, PLACEHOLDER_FEE_BP, refundableMinor, rescaleMinor, setActiveCurrency, validateSettings, type Action, type StaffRole } from '@app/core';
+import type { DashboardApi, PaymentDetail, PaymentRow, PosProviderInfo, PosSettings, Range, ReconDay, StaffSession, StockView } from '../types';
 import { ORG_STAFF, POS_CATALOG, VENUES } from './seed';
-import { audit, getActiveVenue, read, setActiveVenue, subscribe, tx, type AttemptRow, type FakeDb } from './store';
+import { audit, getActiveVenue, read, refreshAvailability, seedStock, setActiveVenue, subscribe, tx, type AttemptRow, type FakeDb } from './store';
 
 /** POS systems shown in S65. Only the fake one connects in the demo; the rest need a partner agreement. */
 const POS_PROVIDERS: PosProviderInfo[] = [
@@ -71,6 +71,20 @@ function guard(action: Action): StaffSession {
   return s;
 }
 
+function stockView(db: FakeDb): StockView {
+  db.stock ??= seedStock();
+  const onHand = Object.fromEntries(db.stock.items.map((i) => [i.id, i.onHand]));
+  return {
+    items: db.stock.items.map((i) => ({ ...i, status: stockStatus(i.onHand, i.par) })),
+    dishes: db.menu.categories.flatMap((c) => c.items).map((it) => {
+      const recipe = db.stock.recipes[it.id] ?? [];
+      const left = portionsLeft(recipe, onHand);
+      return { menuItemId: it.id, name: it.name.en, recipe, portionsLeft: Number.isFinite(left) ? left : null, autoSoldOut: db.stock.autoOut.includes(it.id) };
+    }),
+    moves: db.stock.moves.slice(0, 40),
+  };
+}
+
 const captured = (db: FakeDb) => Object.values(db.attempts).filter((a) => a.status === 'captured' && a.capturedAt);
 
 function toRow(db: FakeDb, a: AttemptRow): PaymentRow {
@@ -81,7 +95,7 @@ function toRow(db: FakeDb, a: AttemptRow): PaymentRow {
   return {
     id: a.id, at: a.capturedAt ?? a.createdAt, tableLabel: table?.label ?? null, linkCode: a.linkId, channel: a.channel ?? (a.linkId ? 'link' : 'qr'),
     method: a.method, status, splitMode: a.splitMode, shareMinor: a.shareMinor, tipMinor: a.tipMinor, amountMinor: a.amountMinor,
-    refundedMinor: a.refundedMinor, staffName: staff?.name ?? null, receiptNo: a.receiptNo, cardLast4: a.cardLast4, rating: a.rating,
+    refundedMinor: a.refundedMinor, staffName: staff?.name ?? null, receiptNo: a.receiptNo, cardLast4: a.cardLast4, rating: a.rating, currency: a.currency ?? 'AED',
   };
 }
 
@@ -127,6 +141,62 @@ export const fakeDashboard: DashboardApi = {
     const s = sessionFor(staffId);
     persist(s);
     return s;
+  },
+
+  async stock() {
+    guard('menu.toggle_availability');
+    await wait(80);
+    return read((db) => stockView(db));
+  },
+
+  async stockAdjust(itemId, kind, qty, reason) {
+    const s = guard('menu.manage');
+    if (!validStockQty(qty) || (kind !== 'count' && qty === 0)) throw new PayError('INVALID_INPUT', { field: 'qty' });
+    if ((kind === 'waste' || kind === 'count') && reason.trim().length < 3) throw new PayError('INVALID_INPUT', { field: 'reason' });
+    await wait();
+    return tx((db) => {
+      db.stock ??= seedStock();
+      const it = db.stock.items.find((x) => x.id === itemId);
+      if (!it) throw new PayError('NOT_FOUND');
+      const delta = kind === 'receive' ? qty : kind === 'waste' ? -Math.min(qty, it.onHand) : qty - it.onHand;
+      it.onHand = Math.max(0, it.onHand + delta);
+      db.stock.moves.unshift({ at: new Date().toISOString(), itemId, itemName: it.name, kind, delta, reason: reason.trim() || null, by: s.name });
+      refreshAvailability(db);
+      audit(db, s.name, `stock.${kind}`, 'stock', `${it.name} ${delta >= 0 ? '+' : ''}${delta} ${it.unit}${reason.trim() ? ` (${reason.trim()})` : ''}`);
+      return stockView(db);
+    });
+  },
+
+  async saveStockItem(i) {
+    const s = guard('menu.manage');
+    const name = i.name.trim();
+    if (name.length < 2 || !['g', 'ml', 'pcs', 'portion'].includes(i.unit) || !validStockQty(i.par) || (i.onHand !== undefined && !validStockQty(i.onHand))) throw new PayError('INVALID_INPUT');
+    await wait();
+    return tx((db) => {
+      db.stock ??= seedStock();
+      const ex = i.id ? db.stock.items.find((x) => x.id === i.id) : undefined;
+      if (ex) { ex.name = name.slice(0, 60); ex.unit = i.unit; ex.par = i.par; }
+      else db.stock.items.push({ id: `st-${++db.seq}`, name: name.slice(0, 60), unit: i.unit, par: i.par, onHand: i.onHand ?? 0 });
+      refreshAvailability(db);
+      audit(db, s.name, 'stock.item', 'stock', name);
+      return stockView(db);
+    });
+  },
+
+  async setRecipe(menuItemId, lines) {
+    const s = guard('menu.manage');
+    if (lines.some((l) => !Number.isInteger(l.qty) || l.qty <= 0 || l.qty > 100_000)) throw new PayError('INVALID_INPUT', { field: 'qty' });
+    await wait();
+    return tx((db) => {
+      db.stock ??= seedStock();
+      if (!db.menu.categories.some((c) => c.items.some((x) => x.id === menuItemId))) throw new PayError('NOT_FOUND');
+      if (lines.some((l) => !db.stock.items.some((x) => x.id === l.stockItemId))) throw new PayError('NOT_FOUND', { field: 'stockItemId' });
+      if (lines.length) db.stock.recipes[menuItemId] = lines.map((l) => ({ stockItemId: l.stockItemId, qty: l.qty }));
+      else delete db.stock.recipes[menuItemId];
+      refreshAvailability(db);
+      audit(db, s.name, 'stock.recipe', 'stock', `${menuItemId}: ${lines.length} ingredient(s)`);
+      return stockView(db);
+    });
   },
 
   async switchVenue(venueId) {
@@ -424,7 +494,36 @@ export const fakeDashboard: DashboardApi = {
     return read((db) => ({
       venueName: db.venue.name.en, trn: db.venue.trn, tipPresetsBp: [...db.venue.tipPresetsBp], serviceChargeBp: db.charges.find((c) => c.code === 'service')?.rateBp ?? 0,
       minPaymentMinor: db.venue.minPaymentMinor, reviewThreshold: db.venue.reviewThreshold, reviewUrl: db.venue.reviewUrl,
+      currency: db.venue.currency, vatRateBp: db.venue.vatRateBp,
+      currencyLockedReason: Object.keys(db.openBillByTable).length || Object.values(db.bills).some((b) => !b.tableId && (b.status === 'open' || b.status === 'part_paid') && b.items.length) ? 'open_bills' as const : null,
     }));
+  },
+
+  async setCurrency(currency, vatRateBp) {
+    const s = guard('venue.currency');
+    if (!isCurrency(currency)) throw new PayError('INVALID_INPUT', { field: 'currency' });
+    if (!Number.isInteger(vatRateBp) || vatRateBp < 0 || vatRateBp > 3000) throw new PayError('INVALID_INPUT', { field: 'vatRateBp' });
+    await wait();
+    return tx((db) => {
+      const open = Object.values(db.bills).some((b) => (b.status === 'open' || b.status === 'part_paid' || b.status === 'needs_attention') && (b.items.length || b.reservedMinor));
+      const from = db.venue.currency;
+      if (open && from !== currency) throw new PayError('CURRENCY_LOCKED', { reason: 'open_bills' });
+      let rescaledItems = 0;
+      if (from !== currency) {
+        // keep face values when decimals change (42.00 -> 42.000); never apply exchange rates
+        for (const cat of db.menu.categories) for (const it of cat.items) {
+          it.priceMinor = rescaleMinor(it.priceMinor, from, currency); rescaledItems++;
+          for (const g of it.groups) for (const m of g.modifiers) m.priceDeltaMinor = rescaleMinor(m.priceDeltaMinor, from, currency);
+        }
+        db.venue.minPaymentMinor = rescaleMinor(db.venue.minPaymentMinor, from, currency);
+        db.menu.version += 1;
+      }
+      db.venue.currency = currency;
+      db.venue.vatRateBp = vatRateBp;
+      setActiveCurrency(currency);
+      audit(db, s.name, 'venue.currency', 'venue', `${from} → ${currency}, VAT ${vatRateBp / 100}%${from !== currency ? `, ${rescaledItems} menu prices kept at face value` : ''}`);
+      return { rescaledItems };
+    });
   },
 
   async saveSettings(input) {

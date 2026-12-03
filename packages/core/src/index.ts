@@ -6,3 +6,7 @@ export * from './permissions';
 export * from './menu';
 export * from './offers';
 export * from './pos';
+export * from './currency';
+export * from './escpos';
+export * from './stock';
+export * from './outbox';

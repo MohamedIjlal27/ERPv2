@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CalendarX2, CheckCircle2, Link2Off } from 'lucide-react-native';
 import { newIdempotencyKey, parseAmountToMinor, PayError } from '@app/core';
+import { activeCurrency } from '@app/core';
 import { api, type PaymentLinkPublic, type PayMethod } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Skeleton, StateView, Stack, Text, TextField, useTheme } from '@app/ui';
@@ -85,7 +86,7 @@ export default function PaymentLinkScreen() {
         </Stack>
       </Card>
       {open ? (
-        <TextField big ltr inputMode="decimal" label={t('split.amountLabel')} value={amountText} onChangeText={setAmountText} error={amountErr}
+        <TextField big ltr inputMode="decimal" label={t('split.amountLabel', { currency: activeCurrency() })} value={amountText} onChangeText={setAmountText} error={amountErr}
           hint={link.minAmountMinor ? t('split.err.BELOW_MINIMUM', { amount: money(link.minAmountMinor) }) : undefined} />
       ) : null}
       <TextField label={t('link.name')} value={name} onChangeText={setName} autoComplete="name" />

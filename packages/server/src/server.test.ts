@@ -11,7 +11,7 @@ const VENUE = '33333333-3333-4333-8333-333333333333';
 function memoryRepo(over: Partial<Repo> = {}) {
   const state = {
     events: new Set<string>(), marked: [] as [string, string | null][], captured: [] as string[], released: [] as string[],
-    attempt: { id: A, payerUserId: 'guest-1', venueId: VENUE, amountMinor: 10_000, status: 'reserved', psp: 'fake', sessionRef: null as string | null, paymentRef: 'pi_1' as string | null, refundedMinor: 0 },
+    attempt: { id: A, payerUserId: 'guest-1', venueId: VENUE, amountMinor: 10_000, currency: 'AED', status: 'reserved', psp: 'fake', sessionRef: null as string | null, paymentRef: 'pi_1' as string | null, refundedMinor: 0 },
     refunds: new Map<string, { id: string; status: string }>(), reserveArgs: null as unknown,
   };
   const repo: Repo = {

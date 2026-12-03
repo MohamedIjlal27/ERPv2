@@ -4,7 +4,8 @@ export type PspId = 'fake' | 'stripe' | 'network_intl' | 'checkout';
 export interface CreateCheckoutInput {
   attemptId: string;
   amountMinor: number;
-  currency: 'AED';
+  /** ISO 4217 code of the venue (AED, SAR, KWD...); amount is in that currency's minor unit */
+  currency: string;
   idempotencyKey: string;
   description: string;
   successUrl: string;

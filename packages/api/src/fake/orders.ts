@@ -1,7 +1,7 @@
 import { can, canMoveOrder, PayError, priceLine, type BillItem } from '@app/core';
 import type { GuestOrder, OrderRow, OrdersApi } from '../types';
 import { fakeDashboard } from './dashboard';
-import { applyItems, audit, newBill, notify_, read, tx, type FakeDb, type OrderDb } from './store';
+import { applyItems, audit, consumeStock, newBill, notify_, read, tx, type FakeDb, type OrderDb } from './store';
 
 const wait = (ms = 150 + Math.random() * 150) => new Promise((r) => setTimeout(r, ms));
 
@@ -43,7 +43,7 @@ export const fakeOrders: OrdersApi = {
       const o: OrderDb = {
         id: orderId, tableId, billId: bill.id, status: 'placed', payMode,
         totalMinor: billItems.reduce((s, b) => s + b.lineTotalMinor, 0),
-        lines: priced.map((p) => ({ name: p.item.name, qty: p.line.qty, unitPriceMinor: p.unitMinor, modifiers: p.mods.map((m) => m.name), note: p.line.note?.trim() || null })),
+        lines: priced.map((p) => ({ menuItemId: p.item.id, name: p.item.name, qty: p.line.qty, unitPriceMinor: p.unitMinor, modifiers: p.mods.map((m) => m.name), note: p.line.note?.trim() || null })),
         billLineIds: billItems.map((b) => b.id), createdAt: new Date().toISOString(), refundNeeded: false,
       };
       db.orders[orderId] = o;
@@ -87,6 +87,7 @@ export const fakeOrders: OrdersApi = {
       if (!o) throw new PayError('NOT_FOUND');
       if (!canMoveOrder(o.status, status)) throw new PayError('BILL_NOT_PAYABLE', { from: o.status, to: status });
       o.status = status;
+      if (status === 'accepted') for (const l of o.lines) if (l.menuItemId) consumeStock(db, l.menuItemId, l.qty, s.name, `order ${o.id}`);
       if (status === 'rejected' || status === 'cancelled') {
         const bill = db.bills[o.billId];
         if (bill) {

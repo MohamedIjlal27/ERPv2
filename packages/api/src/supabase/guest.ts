@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Bill, BillStatus } from '@app/core';
+import { setActiveCurrency, type Bill, type BillStatus } from '@app/core';
 import type { Attempt, DataApi, GuestContext, Menu, PaymentLinkPublic } from '../types';
 
 /**
@@ -61,6 +61,7 @@ export function supabaseGuestApi(url: string, anonKey: string): DataApi {
       const sessionId = await ensureUser();
       const t = await fn<{ tableId: string }>('guest-session', { qrToken });
       const c = await rpc<Omit<GuestContext, 'sessionId'>>('guest_context', { p_table: t.tableId });
+      setActiveCurrency(c.venue.currency); // every amount on the guest's screens uses the venue's currency
       return { sessionId, ...c };
     },
     async getOpenBill(tableId) {

@@ -16,6 +16,7 @@ import {
   type SplitMode,
   type SplitResult,
 } from '@app/core';
+import { activeCurrency } from '@app/core';
 import { api, orders, rewards, type MemberDiscount, type PayMethod } from '@app/api';
 import { useI18n, type MessageKey } from '@app/i18n';
 import {
@@ -333,7 +334,7 @@ export default function PayScreen() {
           big
           ltr
           inputMode="decimal"
-          label={t('split.amountLabel')}
+          label={t('split.amountLabel', { currency: activeCurrency() })}
           value={customText}
           onChangeText={setCustomText}
           hint={t('split.upTo', { amount: money(remaining) })}
@@ -358,7 +359,7 @@ export default function PayScreen() {
         ]}
       />
       {tipChoice === 'custom' ? (
-        <TextField big ltr inputMode="decimal" label={t('split.amountLabel')} value={customTipText} onChangeText={setCustomTipText}
+        <TextField big ltr inputMode="decimal" label={t('split.amountLabel', { currency: activeCurrency() })} value={customTipText} onChangeText={setCustomTipText}
           error={customTipText && parseAmountToMinor(customTipText) === null ? t('split.err.INVALID_AMOUNT') : null} />
       ) : null}
       <Text variant="caption" tone="text-muted">

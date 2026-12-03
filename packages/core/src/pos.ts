@@ -1,3 +1,4 @@
+import { activeCurrency, CURRENCIES, currencyInfo, minorPerMajor } from './currency';
 import { mulBp, type Minor } from './money';
 import type { StaffRole } from './permissions';
 
@@ -118,11 +119,12 @@ export function changeDue(dueMinor: Minor, tenderedMinor: Minor): Minor | null {
   return tenderedMinor >= dueMinor ? tenderedMinor - dueMinor : null;
 }
 
-/** Quick-tender buttons: exact, then the next round amounts guests usually hand over (AED notes). */
-export function quickTenders(dueMinor: Minor): Minor[] {
-  const notes = [500, 1000, 2000, 5000, 10_000, 20_000, 50_000, 100_000];
+/** Quick-tender buttons: exact, then the next round amounts guests usually hand over (the currency's notes). */
+export function quickTenders(dueMinor: Minor, currency: string = activeCurrency()): Minor[] {
+  const per = minorPerMajor(currency);
+  const notes = currencyInfo(currency).cash.filter((n) => n >= per).sort((a, b) => a - b);
   const out = new Set<Minor>([dueMinor]);
-  for (const step of [500, 1000, 5000]) out.add(Math.ceil(dueMinor / step) * step);
+  for (const step of [5 * per, 10 * per, 50 * per]) out.add(Math.ceil(dueMinor / step) * step);
   for (const n of notes) if (n > dueMinor) out.add(n);
   return [...out].filter((v) => v >= dueMinor).sort((a, b) => a - b).slice(0, 5);
 }
@@ -140,8 +142,10 @@ export function cashVariance(moves: readonly CashMovement[], countedMinor: Minor
 }
 
 /** UAE note and coin denominations for the counting sheet (fils). */
-export const AED_DENOMINATIONS: readonly Minor[] = [100_000, 50_000, 20_000, 10_000, 5_000, 2_000, 1_000, 500, 100, 50, 25];
+export const AED_DENOMINATIONS: readonly Minor[] = CURRENCIES.AED.cash;
+/** Notes and coins for the counting sheet in the venue's currency. */
+export const denominations = (currency: string = activeCurrency()): readonly Minor[] => currencyInfo(currency).cash;
 
-export function countTotal(counts: Readonly<Record<string, number>>): Minor {
-  return AED_DENOMINATIONS.reduce((s, d) => s + d * Math.max(0, Math.floor(counts[String(d)] ?? 0)), 0);
+export function countTotal(counts: Readonly<Record<string, number>>, currency: string = activeCurrency()): Minor {
+  return denominations(currency).reduce((s, d) => s + d * Math.max(0, Math.floor(counts[String(d)] ?? 0)), 0);
 }

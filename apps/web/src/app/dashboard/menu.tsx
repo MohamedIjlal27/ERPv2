@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Switch, View } from 'react-native';
-import { can, minorToInput, parseAmountToMinor } from '@app/core';
+import { can, minorToInput, parseAmountToMinor, activeCurrency } from '@app/core';
 import { api, dashboard, type MenuItem } from '@app/api';
 import { AmountText, Banner, Button, Card, Row, Stack, Text, TextField, useTheme } from '@app/ui';
 import { DashShell, LoadState, useL, useLoad, useSession } from '@/features/dashboard/kit';
@@ -44,7 +44,7 @@ function ItemRow({ item, canPrice }: { item: MenuItem; canPrice: boolean }) {
           <Text variant="body" weight="semibold">{L({ en: item.name.en, ar: item.name.ar ?? item.name.en })}</Text>
           {editing ? (
             <Row gap={2} style={{ alignItems: 'flex-end', marginTop: 8 }}>
-              <View style={{ width: 140 }}><TextField ltr inputMode="decimal" label={L({ en: 'Price AED', ar: 'السعر بالدرهم' })} value={price} onChangeText={setPrice} error={parsed === null ? '!' : null} /></View>
+              <View style={{ width: 140 }}><TextField ltr inputMode="decimal" label={`${L({ en: 'Price', ar: 'السعر' })} (${activeCurrency()})`} value={price} onChangeText={setPrice} error={parsed === null ? '!' : null} /></View>
               <Button size="sm" label={L({ en: 'Save', ar: 'حفظ' })} disabled={parsed === null} onPress={() => { if (parsed !== null) void dashboard.setItemPrice(item.id, parsed).then(() => setEditing(false)); }} />
               <Button size="sm" variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={() => { setPrice(minorToInput(item.priceMinor)); setEditing(false); }} />
             </Row>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
 import { Copy, MessageCircle } from 'lucide-react-native';
-import { parseAmountToMinor } from '@app/core';
+import { parseAmountToMinor, activeCurrency } from '@app/core';
 import { dashboard, type LinkRow } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Pill, Row, Segmented, Stack, Text, TextField, useTheme } from '@app/ui';
@@ -66,8 +66,8 @@ export default function Links() {
             <Segmented label={L({ en: 'Amount', ar: 'المبلغ' })} value={kind} onChange={setKind}
               options={[{ value: 'fixed', label: L({ en: 'Fixed amount', ar: 'مبلغ محدد' }) }, { value: 'open', label: L({ en: 'Guest chooses (deposit)', ar: 'يختار الضيف (عربون)' }) }]} />
             <View style={{ maxWidth: 240 }}>
-              <TextField ltr inputMode="decimal" label={kind === 'fixed' ? L({ en: 'Amount in AED', ar: 'المبلغ بالدرهم' }) : L({ en: 'Minimum in AED', ar: 'الحد الأدنى بالدرهم' })} value={amount} onChangeText={setAmount}
-                error={amount && (minor === null || minor < 100) ? L({ en: 'At least AED 1.00', ar: 'درهم واحد على الأقل' }) : null} />
+              <TextField ltr inputMode="decimal" label={kind === 'fixed' ? `${L({ en: 'Amount', ar: 'المبلغ' })} (${activeCurrency()})` : L({ en: 'Minimum in AED', ar: 'الحد الأدنى بالدرهم' })} value={amount} onChangeText={setAmount}
+                error={amount && (minor === null || minor < 100) ? `${L({ en: 'At least', ar: 'على الأقل' })} ${activeCurrency()} 1` : null} />
             </View>
             <Segmented label={L({ en: 'Expires after', ar: 'ينتهي بعد' })} value={days} onChange={setDays}
               options={[{ value: '1', label: L({ en: '1 day', ar: 'يوم' }) }, { value: '7', label: L({ en: '7 days', ar: '7 أيام' }) }, { value: '30', label: L({ en: '30 days', ar: '30 يومًا' }) }]} />

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { minorToInput, parseAmountToMinor, validateSettings, type SettingsError } from '@app/core';
+import { activeCurrency, can, CURRENCIES, minorToInput, parseAmountToMinor, PayError, validateSettings, type CurrencyCode, type SettingsError } from '@app/core';
+import { useI18n } from '@app/i18n';
 import { dashboard } from '@app/api';
 import { Banner, Button, Card, ChoiceGrid, Row, Stack, Text, TextField } from '@app/ui';
-import { DashShell, LoadState, useL, useLoad } from '@/features/dashboard/kit';
+import { DashShell, LoadState, useL, useLoad, useSession } from '@/features/dashboard/kit';
 
 const pct = (bp: number) => String(bp / 100);
 const toBp = (s: string) => {
@@ -43,7 +44,7 @@ export default function Settings() {
     THREE_PRESETS_0_50: { en: 'Three tips between 0 and 50%.', ar: 'ثلاث نسب بين 0 و50%.' },
     PRESETS_UNIQUE: { en: 'Use three different tip amounts.', ar: 'استخدم ثلاث نسب مختلفة.' },
     SERVICE_0_20: { en: 'Between 0 and 20%.', ar: 'بين 0 و20%.' },
-    MIN_1_1000: { en: 'Between AED 1 and AED 1,000.', ar: 'بين 1 و1,000 درهم.' },
+    MIN_1_1000: { en: `Between ${activeCurrency()} 1 and ${activeCurrency()} 1,000.`, ar: `بين 1 و1,000 ${activeCurrency()}.` },
     HTTPS_URL: { en: 'Use a full https:// link.', ar: 'استخدم رابطًا كاملًا يبدأ بـ https://.' },
   };
   const e = (k: keyof SettingsError) => (errors[k] ? L(msg[errors[k]!] ?? { en: errors[k]!, ar: errors[k]! }) : null);
@@ -71,9 +72,10 @@ export default function Settings() {
           <Card>
             <Stack gap={2}>
               <Text variant="h3">{s.data?.venueName}</Text>
-              <Text variant="caption" tone="text-muted">{`TRN ${s.data?.trn ?? ''} · ${L({ en: 'Prices include 5% VAT', ar: 'الأسعار شاملة ضريبة القيمة المضافة 5%' })}`}</Text>
+              <Text variant="caption" tone="text-muted">{`TRN ${s.data?.trn ?? ''} · ${L({ en: `Prices include ${(s.data?.vatRateBp ?? 500) / 100}% VAT`, ar: `الأسعار شاملة ضريبة القيمة المضافة ${(s.data?.vatRateBp ?? 500) / 100}%` })} · ${s.data?.currency ?? ''}`}</Text>
             </Stack>
           </Card>
+          {s.data ? <CurrencyCard current={s.data.currency} vatRateBp={s.data.vatRateBp} lockedReason={s.data.currencyLockedReason} onDone={s.reload} /> : null}
           <Card>
             <Stack gap={3}>
               <Text variant="h3">{L({ en: 'Tips', ar: 'الإكراميات' })}</Text>
@@ -92,7 +94,7 @@ export default function Settings() {
             <Stack gap={3}>
               <Text variant="h3">{L({ en: 'Charges and payments', ar: 'الرسوم والمدفوعات' })}</Text>
               <View style={{ maxWidth: 220 }}><TextField ltr inputMode="decimal" label={L({ en: 'Service charge (%)', ar: 'رسوم الخدمة (%)' })} value={service} onChangeText={setService} error={e('serviceChargeBp')} /></View>
-              <View style={{ maxWidth: 220 }}><TextField ltr inputMode="decimal" label={L({ en: 'Smallest payment a guest can make (AED)', ar: 'أقل مبلغ يمكن للضيف دفعه (درهم)' })} value={min} onChangeText={setMin} error={e('minPaymentMinor')} /></View>
+              <View style={{ maxWidth: 220 }}><TextField ltr inputMode="decimal" label={`${L({ en: 'Smallest payment a guest can make', ar: 'أقل مبلغ يمكن للضيف دفعه' })} (${activeCurrency()})`} value={min} onChangeText={setMin} error={e('minPaymentMinor')} /></View>
               <Banner tone="warning" body={L({ en: 'Check with your accountant how service charges and tips are treated for VAT before changing them.', ar: 'تحقق مع محاسبك من المعاملة الضريبية لرسوم الخدمة والإكراميات قبل تغييرها.' })} />
             </Stack>
           </Card>
@@ -109,5 +111,70 @@ export default function Settings() {
         </Stack>
       </LoadState>
     </DashShell>
+  );
+}
+
+/** Currency + VAT rate: owner only, refused while bills are open; prices keep their face value. */
+function CurrencyCard({ current, vatRateBp, lockedReason, onDone }: { current: CurrencyCode; vatRateBp: number; lockedReason: 'open_bills' | null; onDone: () => void }) {
+  const L = useL();
+  const { session } = useSession();
+  const { locale } = useI18n();
+  const [pick, setPick] = useState<CurrencyCode>(current);
+  const [vat, setVat] = useState(String(vatRateBp / 100));
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: 'success' | 'danger' | 'warning'; text: string } | null>(null);
+  const owner = can(session?.role, 'venue.currency');
+  const changing = pick !== current;
+  const vatBp = Math.round(Number(vat.replace(',', '.')) * 100);
+  const vatOk = Number.isInteger(vatBp) && vatBp >= 0 && vatBp <= 3000;
+  const run = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await dashboard.setCurrency(pick, vatBp);
+      setMsg({ tone: 'success', text: changing
+        ? L({ en: `Now trading in ${pick}. ${r.rescaledItems} menu prices kept their numbers: review them, nothing was converted.`, ar: `أصبحت العملة ${pick}. احتفظت ${r.rescaledItems} من أسعار القائمة بأرقامها: راجعها، لم يتم أي تحويل.` })
+        : L({ en: 'VAT rate saved.', ar: 'تم حفظ نسبة الضريبة.' }) });
+      setConfirm(false);
+      onDone();
+    } catch (e) {
+      const code = e instanceof PayError ? e.code : 'UNKNOWN';
+      setMsg({ tone: 'danger', text: code === 'CURRENCY_LOCKED' ? L({ en: 'Close or settle every open bill first.', ar: 'أغلق أو سدّد كل الفواتير المفتوحة أولًا.' }) : code === 'FORBIDDEN' ? L({ en: 'Only an owner can change this.', ar: 'يمكن للمالك فقط تغيير ذلك.' }) : `${L({ en: 'That did not work', ar: 'لم ينجح ذلك' })} (${code})` });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <Stack gap={3}>
+        <Text variant="h3">{L({ en: 'Currency and VAT', ar: 'العملة والضريبة' })}</Text>
+        <ChoiceGrid label={L({ en: 'Currency', ar: 'العملة' })} columns={3} value={pick}
+          onChange={(v) => { setPick(v); setConfirm(false); if (v !== current) setVat(String(CURRENCIES[v].suggestedVatBp / 100)); }}
+          options={(Object.keys(CURRENCIES) as CurrencyCode[]).map((code) => ({ value: code, label: code, sublabel: CURRENCIES[code].name[locale === 'ar' ? 'ar' : 'en'] }))} />
+        <View style={{ maxWidth: 220 }}>
+          <TextField ltr inputMode="decimal" label={L({ en: 'VAT rate (%)', ar: 'نسبة الضريبة (%)' })} value={vat} onChangeText={setVat}
+            error={vatOk ? null : L({ en: 'Between 0 and 30%.', ar: 'بين 0 و30%.' })}
+            hint={changing ? L({ en: `Suggested for ${pick}: ${CURRENCIES[pick].suggestedVatBp / 100}%. Confirm with your tax adviser.`, ar: `المقترح لـ ${pick}: ${CURRENCIES[pick].suggestedVatBp / 100}%. أكّد مع مستشارك الضريبي.` }) : undefined} />
+        </View>
+        {lockedReason && changing ? <Banner tone="warning" body={L({ en: 'There are open bills. Settle or close them before changing currency.', ar: 'هناك فواتير مفتوحة. سدّدها أو أغلقها قبل تغيير العملة.' })} /> : null}
+        {msg ? <Banner tone={msg.tone} body={msg.text} /> : null}
+        {!owner ? <Text variant="caption" tone="text-muted">{L({ en: 'Only an owner can change currency or VAT.', ar: 'يمكن للمالك فقط تغيير العملة أو الضريبة.' })}</Text>
+          : !confirm ? (
+            <View style={{ alignSelf: 'flex-start' }}>
+              <Button variant="secondary" label={changing ? L({ en: `Switch to ${pick}`, ar: `التحويل إلى ${pick}` }) : L({ en: 'Save VAT rate', ar: 'حفظ نسبة الضريبة' })}
+                disabled={!vatOk || (!changing && vatBp === vatRateBp)} onPress={() => (changing ? setConfirm(true) : void run())} />
+            </View>
+          ) : (
+            <Stack gap={2}>
+              <Banner tone="warning" body={L({ en: `Every price, receipt and report will be in ${pick}. Menu prices keep their numbers (${current} 42.00 becomes ${pick} 42${CURRENCIES[pick].decimals === 3 ? '.000' : '.00'}); no exchange rate is applied. Past payments stay in ${current}.`, ar: `ستكون كل الأسعار والإيصالات والتقارير بعملة ${pick}. تحتفظ أسعار القائمة بأرقامها دون تطبيق سعر صرف. تبقى المدفوعات السابقة بعملة ${current}.` })} />
+              <Row gap={2}>
+                <Button variant="danger" label={L({ en: `Yes, switch to ${pick}`, ar: `نعم، التحويل إلى ${pick}` })} loading={busy} onPress={() => void run()} />
+                <Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={() => setConfirm(false)} />
+              </Row>
+            </Stack>
+          )}
+      </Stack>
+    </Card>
   );
 }

@@ -1,3 +1,4 @@
+import { activeCurrency, currencyInfo } from './currency';
 /**
  * Money is always an integer number of minor units (fils: 100 fils = 1 AED).
  * The database uses bigint; TypeScript uses number, guarded to safe integers
@@ -42,12 +43,13 @@ export function normalizeDigits(input: string): string {
     .replace(/،/g, ''); // Arabic comma
 }
 
-/** "120", "120.5", "١٢٠٫٥٠" -> 12050. Returns null for anything that isn't a clean amount. */
-export function parseAmountToMinor(input: string): Minor | null {
+/** "120", "120.5", "١٢٠٫٥٠" -> 12050 (AED). Uses the currency's decimals (KWD "1.5" -> 1500). Null if not a clean amount. */
+export function parseAmountToMinor(input: string, currency: string = activeCurrency()): Minor | null {
   const s = normalizeDigits(input.trim());
-  if (!/^\d{1,9}(\.\d{0,2})?$/.test(s)) return null;
+  const dp = currencyInfo(currency).decimals;
+  if (!new RegExp(`^\\d{1,9}(\\.\\d{0,${dp}})?$`).test(s)) return null;
   const [whole = '0', frac = ''] = s.split('.');
-  return Number(whole) * 100 + Number(frac.padEnd(2, '0'));
+  return Number(whole) * 10 ** dp + Number(frac.padEnd(dp, '0'));
 }
 
 export interface FormatOptions {
@@ -61,39 +63,45 @@ export interface FormatOptions {
 const fmtCache = new Map<string, Intl.NumberFormat>();
 
 export function formatMoney(minor: Minor, opts: FormatOptions = {}): string {
-  const { locale = 'en', currency = 'AED', digits = 'latn', isolate = true } = opts;
-  const key = `${locale}|${currency}|${digits}`;
+  const { locale = 'en', currency = activeCurrency(), digits = 'latn', isolate = true } = opts;
+  const info = currencyInfo(currency);
+  const key = `${locale}|${info.code}|${digits}`;
   let fmt = fmtCache.get(key);
   if (!fmt) {
-    fmt = new Intl.NumberFormat(`${locale}-AE-u-nu-${digits}`, {
+    fmt = new Intl.NumberFormat(`${locale}-${info.country === 'EU' ? 'AE' : info.country}-u-nu-${digits}`, {
       style: 'currency',
-      currency,
+      currency: info.code,
       currencyDisplay: 'code',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: info.decimals,
+      maximumFractionDigits: info.decimals,
     });
     fmtCache.set(key, fmt);
   }
   // currencyDisplay 'code' puts a non-breaking space between code and number in most locales.
-  const out = fmt.format(minor / 100);
+  const out = fmt.format(minor / 10 ** info.decimals);
   return isolate ? `⁨${out}⁩` : out;
 }
 
-/** Plain number without currency, e.g. for inputs: 12050 -> "120.50". */
-export function minorToInput(minor: Minor): string {
-  return (minor / 100).toFixed(2);
+/** Plain number without currency, e.g. for inputs: 12050 -> "120.50" (KWD 1500 -> "1.500"). */
+export function minorToInput(minor: Minor, currency: string = activeCurrency()): string {
+  const dp = currencyInfo(currency).decimals;
+  return (minor / 10 ** dp).toFixed(dp);
 }
 
-/** What a screen reader says: "120 dirhams and 50 fils". */
-export function spokenMoney(minor: Minor, locale: Locale = 'en'): string {
-  const dirhams = Math.trunc(Math.abs(minor) / 100);
-  const fils = Math.abs(minor) % 100;
+/** What a screen reader says: "120 dirhams and 50 fils", "1 dinar and 500 fils". */
+export function spokenMoney(minor: Minor, locale: Locale = 'en', currency: string = activeCurrency()): string {
+  const info = currencyInfo(currency);
+  const per = 10 ** info.decimals;
+  const major = Math.trunc(Math.abs(minor) / per);
+  const sub = Math.abs(minor) % per;
   const sign = minor < 0 ? (locale === 'ar' ? 'سالب ' : 'minus ') : '';
   if (locale === 'ar') {
-    return fils ? `${sign}${dirhams} درهم و${fils} فلس` : `${sign}${dirhams} درهم`;
+    const [m, s] = info.spoken.ar;
+    return sub ? `${sign}${major} ${m} و${sub} ${s}` : `${sign}${major} ${m}`;
   }
-  const d = `${dirhams} ${dirhams === 1 ? 'dirham' : 'dirhams'}`;
-  return fils ? `${sign}${d} and ${fils} fils` : `${sign}${d}`;
+  const [one, many, small] = info.spoken.en;
+  const d = `${major} ${major === 1 ? one : many}`;
+  return sub ? `${sign}${d} and ${sub} ${small}` : `${sign}${d}`;
 }
 
 export function sum(values: readonly Minor[]): Minor {

@@ -28,7 +28,8 @@ export class StripeProvider implements PaymentProvider {
   async createCheckout(i: Parameters<PaymentProvider['createCheckout']>[0]) {
     const s = await this.call('checkout/sessions', {
       mode: 'payment',
-      'line_items[0][price_data][currency]': 'aed',
+      // Stripe takes minor units; for 3-decimal currencies (KWD, BHD, OMR) the last digit must be 0
+      'line_items[0][price_data][currency]': i.currency.toLowerCase(),
       'line_items[0][price_data][unit_amount]': String(i.amountMinor),
       'line_items[0][price_data][product_data][name]': i.description,
       'line_items[0][quantity]': '1',

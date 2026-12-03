@@ -11,7 +11,7 @@ export interface VenuePublic {
   name: I18nText;
   legalName: string;
   trn: string;
-  currency: 'AED';
+  currency: import('@app/core').CurrencyCode;
   vatRateBp: number;
   pricesIncludeVat: boolean;
   tipPresetsBp: number[];
@@ -53,6 +53,8 @@ export interface Attempt {
   reservedUntil: string | null;
   createdAt: string;
   capturedAt: string | null;
+  /** currency the payment was taken in (history keeps it after a venue changes currency) */
+  currency?: string;
 }
 
 export interface ReserveInput {
@@ -211,6 +213,7 @@ export interface PaymentRow {
   receiptNo: string | null;
   cardLast4: string | null;
   rating: number | null;
+  currency?: string;
 }
 
 export interface RefundRow {
@@ -328,10 +331,17 @@ export interface DashboardApi {
   inviteStaff(name: string, phone: string, role: StaffRole): Promise<void>;
   setRole(staffId: string, role: StaffRole): Promise<void>;
   setActive(staffId: string, active: boolean): Promise<void>;
-  getSettings(): Promise<VenueSettingsInput & { venueName: string; trn: string }>;
+  getSettings(): Promise<VenueSettingsInput & { venueName: string; trn: string; currency: import('@app/core').CurrencyCode; vatRateBp: number; currencyLockedReason: 'open_bills' | null }>;
   saveSettings(s: VenueSettingsInput): Promise<void>;
+  /** owner only; refused while bills are open. Prices keep their face value (no exchange-rate conversion). */
+  setCurrency(currency: import('@app/core').CurrencyCode, vatRateBp: number): Promise<{ rescaledItems: number }>;
   /** switch the active venue (multi-venue staff only) */
   switchVenue(venueId: string): Promise<StaffSession>;
+  stock(): Promise<StockView>;
+  /** receive (+), waste (-) or count (set the real number); reason required for waste and counts */
+  stockAdjust(itemId: string, kind: 'receive' | 'waste' | 'count', qty: number, reason: string): Promise<StockView>;
+  saveStockItem(i: { id?: string; name: string; unit: import('@app/core').StockUnit; par: number; onHand?: number }): Promise<StockView>;
+  setRecipe(menuItemId: string, lines: import('@app/core').RecipeLine[]): Promise<StockView>;
   posProviders(): PosProviderInfo[];
   posSettings(): Promise<PosSettings>;
   posConnect(provider: Exclude<PosProviderId, 'none'>, locationRef: string): Promise<PosSettings>;
@@ -604,7 +614,7 @@ export interface LeadInput {
 }
 
 // ---------------------------------------------------------------- Halabill POS
-import type { LineDiscount, LineState, PosAction, Station, TicketKind } from '@app/core';
+import type { LineDiscount, LineState, PosAction, ReceiptDoc, Station, TicketKind } from '@app/core';
 
 export interface PosSession { staffId: string; name: string; role: StaffRole; venueId: string; venueName: string }
 
@@ -622,6 +632,8 @@ export interface PosTicketLine {
   state: LineState;
   discount: LineDiscount | null;
   netMinor: Minor;
+  /** rung in while offline, waiting to sync */
+  pending?: boolean;
   /** lines from guest QR orders or seeded bills, not entered on this POS */
   external: boolean;
 }
@@ -674,6 +686,31 @@ export interface PosShift {
   sales: { count: number; cashMinor: Minor; cardMinor: Minor; qrMinor: Minor; tipsMinor: Minor; discountsMinor: Minor; voids: number };
 }
 
+export interface PrinterConfig {
+  id: string;
+  name: string;
+  /** what it prints: customer receipts, kitchen tickets or bar tickets */
+  role: 'receipt' | 'kitchen' | 'bar';
+  /** virtual = on-screen demo printer; browser = system print dialog; usb/serial = Chrome WebUSB / Web Serial; epos = Epson ePOS over the network */
+  connection: 'virtual' | 'browser' | 'usb' | 'serial' | 'epos';
+  /** IP or host for epos, e.g. 192.168.1.50 */
+  address: string | null;
+  /** characters per line: 32 (58 mm), 42 or 48 (80 mm) */
+  width: 32 | 42 | 48;
+  /** a cash drawer is wired to this printer */
+  drawer: boolean;
+  autoPrint: boolean;
+}
+
+export interface StockItem { id: string; name: string; unit: import('@app/core').StockUnit; onHand: number; par: number; status: 'ok' | 'low' | 'out' }
+export interface StockMove { at: string; itemId: string; itemName: string; kind: import('@app/core').StockMoveKind; delta: number; reason: string | null; by: string }
+export interface StockView {
+  items: StockItem[];
+  /** menu items with their recipe and how many more can be made */
+  dishes: { menuItemId: string; name: string; recipe: import('@app/core').RecipeLine[]; portionsLeft: number | null; autoSoldOut: boolean }[];
+  moves: StockMove[];
+}
+
 export type OpenTicketInput = { kind: 'dine_in'; tableId: string; guests: number } | { kind: 'takeaway'; name: string } | { kind: 'quick' };
 
 /** The Halabill POS (register + kitchen display). Approver PINs are checked server-side; never stored on the device. */
@@ -697,10 +734,17 @@ export interface PosApi {
   discountLine(ticketId: string, lineId: string, d: LineDiscount | null, approverPin?: string): Promise<PosTicket>;
   discountTicket(ticketId: string, d: LineDiscount | null, approverPin?: string): Promise<PosTicket>;
   setLineMeta(ticketId: string, lineId: string, meta: { seat?: number | null; course?: number; note?: string | null }): Promise<PosTicket>;
-  send(ticketId: string): Promise<{ ticket: PosTicket; kitchenTickets: number }>;
-  fireCourse(ticketId: string, course: number): Promise<{ ticket: PosTicket; kitchenTickets: number }>;
-  payCash(ticketId: string, amountMinor: Minor, tenderedMinor: Minor, idempotencyKey: string): Promise<{ ticket: PosTicket; changeMinor: Minor; receiptNo: string }>;
-  payCard(ticketId: string, amountMinor: Minor, tipMinor: Minor, idempotencyKey: string, simulate?: 'approved' | 'declined'): Promise<{ ticket: PosTicket; result: 'approved' | 'declined'; receiptNo: string | null }>;
+  send(ticketId: string): Promise<{ ticket: PosTicket; kitchenTickets: number; printed: KdsTicket[] }>;
+  fireCourse(ticketId: string, course: number): Promise<{ ticket: PosTicket; kitchenTickets: number; printed: KdsTicket[] }>;
+  payCash(ticketId: string, amountMinor: Minor, tenderedMinor: Minor, idempotencyKey: string): Promise<{ ticket: PosTicket; changeMinor: Minor; receiptNo: string; receipt: ReceiptDoc }>;
+  payCard(ticketId: string, amountMinor: Minor, tipMinor: Minor, idempotencyKey: string, simulate?: 'approved' | 'declined'): Promise<{ ticket: PosTicket; result: 'approved' | 'declined'; receiptNo: string | null; receipt: ReceiptDoc | null }>;
+  /** receipt for a ticket (all payments so far); reprints are marked as copies */
+  receipt(ticketId: string): Promise<ReceiptDoc>;
+  /** what the register needs to total a ticket while offline (cached on the device) */
+  pricing(): Promise<{ charges: import('@app/core').ChargeRule[]; vatRateBp: number; pricesIncludeVat: boolean; currency: string; venueName: string; legalName: string; trn: string }>;
+  printers(): Promise<PrinterConfig[]>;
+  savePrinter(p: PrinterConfig): Promise<PrinterConfig[]>;
+  removePrinter(id: string): Promise<PrinterConfig[]>;
   moveTicket(ticketId: string, toTableId: string): Promise<PosTicket>;
   currentShift(): Promise<PosShift | null>;
   openShift(floatMinor: Minor): Promise<PosShift>;
