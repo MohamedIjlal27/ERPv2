@@ -117,6 +117,35 @@ export function supabaseRepo(url: string, serviceKey: string, anonKey: string): 
     async openCase(attemptId, reason, text) {
       return String(await one(admin.rpc('open_support_case', { p_attempt: attemptId, p_reason: reason, p_text: text })));
     },
+    async terminalReader(venueId) {
+      const r = (await one(admin.from('terminal_devices').select('adapter, adapter_device_ref').eq('venue_id', venueId).eq('status', 'active').neq('adapter', 'fake').limit(1).maybeSingle())) as { adapter: string; adapter_device_ref: string | null } | null;
+      return r ? { adapter: r.adapter, ref: r.adapter_device_ref } : null;
+    },
+    async markTerminal(attemptId, provider, ref) {
+      await one(admin.from('payment_attempts').update({ channel: 'terminal', psp: provider, psp_session_ref: ref, method: 'card', status: 'pending' }).eq('id', attemptId).in('status', ['reserved', 'pending']));
+    },
+    async billVersion(billId) {
+      return ((await one(admin.from('bills').select('version').eq('id', billId).maybeSingle())) as { version: number } | null)?.version ?? null;
+    },
+    async invoiceSource(attemptId) {
+      const a = (await one(admin.from('payment_attempts').select('org_id, venue_id, status, share_minor, method, currency, bill_id, receipts(number), bills(total_minor, vat_minor, charges_minor, discount_minor, bill_items(name, qty, line_total_minor, voided))').eq('id', attemptId).maybeSingle())) as Record<string, any> | null;
+      if (!a) return null;
+      const v = (await one(admin.from('venues').select('vat_rate_bp, address, city, emirate, organizations(name, trn)').eq('id', a.venue_id).single())) as Record<string, any>;
+      const ex = (await one(admin.from('e_invoices').select('number, asp_status, xml').eq('attempt_id', attemptId).neq('asp_status', 'rejected').maybeSingle())) as Record<string, any> | null;
+      const b = a.bills as Record<string, any> | null;
+      return {
+        orgId: a.org_id, venueId: a.venue_id, status: a.status, shareMinor: Number(a.share_minor), method: a.method, currency: a.currency, receiptNo: a.receipts?.[0]?.number ?? a.receipts?.number ?? null, vatRateBp: v.vat_rate_bp,
+        seller: { legalName: v.organizations?.name ?? '', trn: v.organizations?.trn ?? '', street: v.address ?? '', city: v.city, emirate: v.emirate },
+        bill: b ? { totalMinor: Number(b.total_minor), vatMinor: Number(b.vat_minor), chargesMinor: Number(b.charges_minor), discountMinor: Number(b.discount_minor), lines: (b.bill_items as Record<string, any>[]).filter((x) => !x.voided).map((x) => ({ name: x.name, qty: Number(x.qty), amountMinor: Number(x.line_total_minor) })) } : null,
+        existing: ex ? { number: ex.number, status: ex.asp_status, xml: ex.xml } : null,
+      };
+    },
+    async nextEInvoiceNumber(orgId) {
+      return String(await one(admin.rpc('next_einvoice_number', { p_org: orgId })));
+    },
+    async saveEInvoice(r) {
+      await one(admin.from('e_invoices').insert({ org_id: r.orgId, venue_id: r.venueId, attempt_id: r.attemptId, number: r.number, buyer: r.buyer, total_minor: r.totalMinor, currency: r.currency, xml: r.xml, asp: r.asp, asp_status: r.status, asp_ref: r.ref, asp_message: r.message }));
+    },
     async guestBound(userId, tableId) {
       return (await one(admin.rpc('guest_bound', { p_user: userId, p_table: tableId }))) === true;
     },

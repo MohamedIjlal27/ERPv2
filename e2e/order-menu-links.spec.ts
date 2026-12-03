@@ -23,11 +23,11 @@ test('F10-H1 order one item and pay now', async ({ page }) => {
 test('F13-H1 payment link with an open amount enforces the minimum', async ({ page }) => {
   await page.goto('/l/deposit-terrace');
   await axe(page, 'S21 link');
-  await page.getByRole('textbox', { name: 'Amount in AED' }).fill('50');
+  await page.getByRole('textbox', { name: 'Amount (AED)' }).fill('50');
   await page.getByRole('textbox', { name: 'Your name' }).fill('Lina Test');
   await page.getByRole('textbox', { name: 'Mobile number' }).fill('+971500000001');
   await expect(page.getByRole('button', { name: 'Pay by card' })).toBeDisabled();
-  await page.getByRole('textbox', { name: 'Amount in AED' }).fill('150');
+  await page.getByRole('textbox', { name: 'Amount (AED)' }).fill('150');
   await expect(page.getByRole('button', { name: 'Pay by card' })).toBeEnabled();
   await page.getByRole('button', { name: 'Pay by card' }).click();
   await expect(page).toHaveURL(/fake-psp/);
@@ -38,5 +38,5 @@ test('F13-N1 expired and paid links cannot be paid', async ({ page }) => {
   await page.goto('/l/event-old');
   await expect(page.getByRole('heading', { name: 'This payment link has expired' })).toBeVisible();
   await page.goto('/l/paid-done');
-  await expect(page.getByRole('textbox', { name: 'Amount in AED' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Amount (AED)' })).toHaveCount(0);
 });

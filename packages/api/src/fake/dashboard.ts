@@ -1,4 +1,4 @@
-import { can, isCurrency, mulBp, PayError, portionsLeft, stockStatus, validStockQty, PLACEHOLDER_FEE_BP, refundableMinor, rescaleMinor, setActiveCurrency, validateSettings, type Action, type StaffRole } from '@app/core';
+import { can, isCurrency, isTrn, mulBp, PayError, pintAeInvoiceXml, portionsLeft, stockStatus, validStockQty, PLACEHOLDER_FEE_BP, refundableMinor, rescaleMinor, setActiveCurrency, validateSettings, type Action, type StaffRole } from '@app/core';
 import type { DashboardApi, PaymentDetail, PaymentRow, PosProviderInfo, PosSettings, Range, ReconDay, StaffSession, StockView } from '../types';
 import { ORG_STAFF, POS_CATALOG, VENUES } from './seed';
 import { audit, getActiveVenue, read, refreshAvailability, seedStock, setActiveVenue, subscribe, tx, type AttemptRow, type FakeDb } from './store';
@@ -141,6 +141,48 @@ export const fakeDashboard: DashboardApi = {
     const s = sessionFor(staffId);
     persist(s);
     return s;
+  },
+
+  async issueBusinessInvoice(paymentId, buyer) {
+    const s = guard('payments.refund'); // owner/manager: tax documents
+    if (!isTrn(buyer.trn)) throw new PayError('INVALID_INPUT', { field: 'trn' });
+    if (buyer.legalName.trim().length < 2 || buyer.street.trim().length < 2 || buyer.city.trim().length < 2) throw new PayError('INVALID_INPUT', { field: 'buyer' });
+    await wait();
+    return tx((db) => {
+      db.einvoices ??= [];
+      const a = db.attempts[paymentId];
+      if (!a || a.status !== 'captured' || !a.billId) throw new PayError('NOT_FOUND');
+      const existing = db.einvoices.find((x) => x.paymentId === paymentId && x.status !== 'rejected');
+      if (existing) return structuredClone(existing);
+      const b = db.bills[a.billId]!;
+      // a business invoice covers what this payment paid for: the bill when it paid it all, otherwise its share as one line
+      const whole = a.shareMinor === b.totalMinor;
+      const share = a.shareMinor;
+      const vat = whole ? b.vatMinor : Math.round((share * db.venue.vatRateBp) / (10_000 + db.venue.vatRateBp));
+      const year = new Date().getUTCFullYear();
+      const seq = db.einvoices.filter((x) => x.number.startsWith(`INV-${year}-`)).length + 1;
+      const number = `INV-${year}-${String(seq).padStart(6, '0')}`;
+      const input = {
+        number, uuid: crypto.randomUUID(), issueDate: new Date().toISOString().slice(0, 10), currency: b.currency, vatRateBp: db.venue.vatRateBp,
+        seller: { legalName: db.venue.legalName, trn: db.venue.trn, ...db.sellerAddress },
+        buyer: { ...buyer, legalName: buyer.legalName.trim(), street: buyer.street.trim(), city: buyer.city.trim() },
+        paymentMeans: a.method === 'cash' ? 'cash' as const : 'card' as const,
+        lines: whole ? b.items.filter((i) => !i.voided).map((i) => ({ name: i.name, qty: i.qty, amountMinor: i.lineTotalMinor })) : [{ name: `Share of bill ${a.receiptNo ?? ''}`.trim(), qty: 1, amountMinor: share }],
+        chargesMinor: whole ? b.chargesMinor : 0, discountMinor: whole ? b.discountMinor : 0, vatMinor: vat, totalMinor: share,
+      };
+      const xml = pintAeInvoiceXml(input);
+      // demo ASP: accepts anything that passed our validation. A real ASP validates against PINT AE and the FTA.
+      const inv = { number, paymentId, issuedAt: new Date().toISOString(), buyer: input.buyer, totalMinor: share, currency: b.currency, status: 'accepted' as const, aspRef: `DEMO-ASP-${seq}`, aspMessage: 'Accepted by the demo ASP (not the FTA)', xml };
+      db.einvoices.unshift(inv);
+      audit(db, s.name, 'einvoice.issue', 'payment', `${number} for ${input.buyer.legalName} (TRN ${input.buyer.trn})`);
+      return structuredClone(inv);
+    });
+  },
+
+  async businessInvoices() {
+    guard('payments.refund');
+    await wait(60);
+    return read((db) => structuredClone(db.einvoices ?? []));
   },
 
   async stock() {

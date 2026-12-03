@@ -10,3 +10,4 @@ export * from './currency';
 export * from './escpos';
 export * from './stock';
 export * from './outbox';
+export * from './einvoice';

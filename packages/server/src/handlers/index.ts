@@ -1,6 +1,8 @@
 import { z } from 'zod';
-import { can, refundableMinor, type Action } from '@app/core';
+import { can, pintAeInvoiceXml, refundableMinor, type Action, type EInvoiceParty, type Emirate } from '@app/core';
 import type { PaymentProvider } from '../providers/types';
+import type { CardTerminal } from '../providers/terminal';
+import type { AspProvider } from '../providers/asp';
 
 /** Everything handlers need from storage. Implemented by supabaseRepo (prod) and MemoryRepo (tests). */
 export interface Repo {
@@ -27,6 +29,19 @@ export interface Repo {
   openCase(attemptId: string, reason: string, text: string): Promise<string>;
   notifyTable(tableId: string, type: 'assist', title: string, body: string): Promise<void>;
   guestBound(userId: string, tableId: string): Promise<boolean>;
+  /** active reader registered for the venue (terminal_devices), if any */
+  terminalReader(venueId: string): Promise<{ adapter: string; ref: string | null } | null>;
+  markTerminal(attemptId: string, provider: string, ref: string): Promise<void>;
+  billVersion(billId: string): Promise<number | null>;
+  /** everything a tax invoice needs about a captured payment */
+  invoiceSource(attemptId: string): Promise<{
+    orgId: string; venueId: string; status: string; shareMinor: number; method: string | null; currency: string; receiptNo: string | null; vatRateBp: number;
+    seller: { legalName: string; trn: string; street: string; city: string; emirate: Emirate };
+    bill: { totalMinor: number; vatMinor: number; chargesMinor: number; discountMinor: number; lines: { name: string; qty: number; amountMinor: number }[] } | null;
+    existing: { number: string; status: string; xml: string } | null;
+  } | null>;
+  nextEInvoiceNumber(orgId: string): Promise<string>;
+  saveEInvoice(r: { orgId: string; venueId: string; attemptId: string; number: string; buyer: EInvoiceParty; totalMinor: number; currency: string; xml: string; asp: string; status: string; ref: string | null; message: string | null }): Promise<void>;
 }
 
 export interface Ctx {
@@ -219,6 +234,65 @@ export async function cardMachine(body: unknown, ctx: Ctx, repo: Repo) {
   if (!(await repo.guestBound(uid, tableId))) throw new HttpError(403, 'FORBIDDEN'); // only guests at that table
   await repo.notifyTable(tableId, 'assist', 'Guest wants the card machine', 'The guest prefers to pay with the card machine.');
   return { ok: true };
+}
+
+// ---------------------------------------------------------------- terminal-charge (card reader)
+export const TerminalChargeSchema = z.object({ billId: uuid, amountMinor: minor.min(1), tipMinor: minor, idempotencyKey: z.string().min(8).max(100) });
+/** Staff take a card payment on the venue's reader. Amount is held on the bill first, so QR and reader can never both take it. */
+export async function terminalCharge(body: unknown, ctx: Ctx, repo: Repo, terminal: CardTerminal) {
+  const uid = needUser(ctx);
+  await limit(repo, `term:${uid}`, 30, 60);
+  const i = TerminalChargeSchema.parse(body);
+  if (i.tipMinor > i.amountMinor * 2) throw new HttpError(422, 'TIP_TOO_HIGH');
+  const venueId = await repo.billVenue(i.billId);
+  if (!venueId) throw new HttpError(404, 'BILL_NOT_FOUND');
+  if (!(await repo.staffRole(uid, venueId))) throw new HttpError(403, 'FORBIDDEN');
+  const reader = await repo.terminalReader(venueId);
+  if (terminal.id !== 'fake_terminal' && !reader?.ref) throw new HttpError(409, 'NO_READER');
+  let held;
+  try {
+    const version = await repo.billVersion(i.billId);
+    held = await repo.reserve(ctx.jwt!, { billId: i.billId, billVersion: version ?? 0, mode: 'custom', shareMinor: i.amountMinor, tipMinor: i.tipMinor, idempotencyKey: i.idempotencyKey, items: [], memberDiscountMinor: 0, dinerId: null, points: 0 });
+  } catch (e) {
+    throw pgCode(e);
+  }
+  const a = await repo.attempt(held.id);
+  if (!a) throw new HttpError(404, 'NOT_FOUND');
+  if (a.status === 'captured') return { result: 'approved' as const, attemptId: a.id }; // replay of the same tap
+  const r = await terminal.charge({ attemptId: a.id, amountMinor: a.amountMinor, currency: a.currency, readerRef: reader?.ref ?? null, idempotencyKey: i.idempotencyKey });
+  await repo.markTerminal(a.id, terminal.id, r.ref);
+  if (r.status === 'approved') await repo.capture(a.id, r.ref, 'card', null, null);
+  if (r.status === 'declined') await repo.release(a.id, 'failed', 'PSP_DECLINED');
+  return { result: r.status, attemptId: a.id };
+}
+
+// ---------------------------------------------------------------- einvoice-issue (UAE PINT AE, business customers)
+export const EInvoiceSchema = z.object({
+  attemptId: uuid,
+  buyer: z.object({ legalName: z.string().min(2).max(120), trn: z.string().regex(/^\d{15}$/), street: z.string().min(2).max(120), city: z.string().min(2).max(60), emirate: z.enum(['AUH', 'DXB', 'SHJ', 'AJM', 'UAQ', 'RAK', 'FUJ']) }),
+});
+export async function einvoiceIssue(body: unknown, ctx: Ctx, repo: Repo, asp: AspProvider) {
+  const uid = needUser(ctx);
+  await limit(repo, `einv:${uid}`, 20, 3600);
+  const i = EInvoiceSchema.parse(body);
+  const src = await repo.invoiceSource(i.attemptId);
+  if (!src) throw new HttpError(404, 'NOT_FOUND');
+  const role = await repo.staffRole(uid, src.venueId);
+  if (role !== 'owner' && role !== 'manager') throw new HttpError(403, 'FORBIDDEN');
+  if (src.status !== 'captured') throw new HttpError(409, 'BILL_NOT_PAYABLE');
+  if (src.existing && src.existing.status !== 'rejected') return { number: src.existing.number, status: src.existing.status, xml: src.existing.xml };
+  const whole = !!src.bill && src.bill.totalMinor === src.shareMinor;
+  const vat = whole ? src.bill!.vatMinor : Math.round((src.shareMinor * src.vatRateBp) / (10_000 + src.vatRateBp));
+  const number = await repo.nextEInvoiceNumber(src.orgId);
+  const xml = pintAeInvoiceXml({
+    number, uuid: crypto.randomUUID(), issueDate: new Date().toISOString().slice(0, 10), currency: src.currency, vatRateBp: src.vatRateBp,
+    seller: src.seller, buyer: i.buyer, paymentMeans: src.method === 'cash' ? 'cash' : 'card',
+    lines: whole ? src.bill!.lines : [{ name: `Share of bill ${src.receiptNo ?? ''}`.trim(), qty: 1, amountMinor: src.shareMinor }],
+    chargesMinor: whole ? src.bill!.chargesMinor : 0, discountMinor: whole ? src.bill!.discountMinor : 0, vatMinor: vat, totalMinor: src.shareMinor,
+  });
+  const r = await asp.submit({ invoiceNumber: number, xml, sellerTrn: src.seller.trn, buyerTrn: i.buyer.trn });
+  await repo.saveEInvoice({ orgId: src.orgId, venueId: src.venueId, attemptId: i.attemptId, number, buyer: i.buyer, totalMinor: src.shareMinor, currency: src.currency, xml, asp: asp.id, status: r.status, ref: r.ref, message: r.message });
+  return { number, status: r.status, aspRef: r.ref, message: r.message, xml };
 }
 
 /** Turns handler results/errors into HTTP responses (used by the Edge Function wrappers). */

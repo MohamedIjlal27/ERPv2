@@ -1,0 +1,47 @@
+-- Migration 0008: receipt numbers, qty, meta, move.
+select t_eq((select number like 'A1-0000%' from receipts r join payment_attempts a on a.id = r.attempt_id where a.idempotency_key = 'cash-1'), true, 'captured payment got a receipt number');
+select t_eq((select count(*) from payment_attempts a where a.status = 'captured' and not exists (select 1 from receipts r where r.attempt_id = a.id)), 0::bigint, 'every captured payment has a receipt');
+select t_eq((select count(distinct number) = count(*) from receipts where venue_id = '20000000-0000-0000-0000-000000000001'), true, 'receipt numbers unique per venue');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e3';
+create temp table t2 as select pos_open_ticket('20000000-0000-0000-0000-000000000001','takeaway',null,1,'Sara') as id;
+create temp table l2 as select pos_add_line((select id from t2), (select id from menu_items where name_i18n->>'en' = 'Shawarma'), '{}', 1, null, null, 1) as id;
+select pos_set_qty((select id from l2), 3);
+select t_eq((select total_minor from bills where id = (select id from t2)), 8250::bigint, 'unsent: qty 3 -> 75.00 + 10% = 82.50');
+select pos_set_line_meta((select id from l2), 2, 2, 'extra garlic');
+select t_eq((select course from bill_items where id = (select id from l2)), 2::smallint, 'course changed before sending');
+select t_eq((select bool_or(m->>'name' = 'Note: extra garlic') from bill_items, jsonb_array_elements(modifiers) m where id = (select id from l2)), true, 'note stored');
+update pos_tickets set fired_courses = '{1,2}' where bill_id = (select id from t2);
+reset role;
+update pos_tickets set fired_courses = '{1,2}' where bill_id = (select id from t2);
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e3';
+select count(*) from pos_send((select id from t2));
+select t_raises($$select pos_set_qty((select id from l2), 1)$$, 'FORBIDDEN', 'sent lines cannot be reduced (void instead)');
+select pos_set_qty((select id from l2), 4);
+select t_eq((select count(*) from bill_items where bill_id = (select id from t2) and line_state = 'new'), 1::bigint, 'one more of a sent item = a new line for the kitchen');
+select t_raises($$select pos_move_ticket((select id from t2), '30000000-0000-0000-0000-000000000003')$$, 'NOT_FOUND', 'cannot move to another venue''s table');
+reset role;
+insert into tables(id,org_id,venue_id,label) values ('30000000-0000-0000-0000-000000000021','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','21');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e3';
+select pos_open_ticket('20000000-0000-0000-0000-000000000001','dine_in','30000000-0000-0000-0000-000000000021',2,null);
+select t_raises($$select pos_move_ticket((select id from t2), '30000000-0000-0000-0000-000000000021')$$, 'INVALID_INPUT', 'cannot move onto a table with an open bill');
+select pos_move_ticket((select id from t2), '30000000-0000-0000-0000-000000000009');
+select t_eq((select label from pos_tickets where bill_id = (select id from t2)), 'Table 9', 'moved to a free table');
+reset role;
+-- e-invoice numbering and RLS (migration 0009)
+select t_eq(next_einvoice_number('10000000-0000-0000-0000-000000000001') like 'INV-20__-000001', true, 'first e-invoice number of the year');
+select t_eq(next_einvoice_number('10000000-0000-0000-0000-000000000001') like 'INV-20__-000002', true, 'numbers are sequential');
+select t_eq(next_einvoice_number('10000000-0000-0000-0000-000000000002') like 'INV-20__-000001', true, 'each supplier has its own sequence');
+insert into e_invoices(org_id, venue_id, attempt_id, number, buyer, total_minor, currency, xml, asp, asp_status)
+select '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001', id, 'INV-T-1', '{"trn":"100200300400503","legalName":"Gulf Events"}', 2200, 'AED', '<Invoice/>', 'fake_asp', 'accepted' from payment_attempts where idempotency_key = 'cash-1';
+select t_raises($$insert into e_invoices(org_id, venue_id, attempt_id, number, buyer, total_minor, currency, xml, asp, asp_status) select '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001', id, 'INV-T-2', '{"trn":"100200300400503","legalName":"Gulf Events"}', 2200, 'AED', '<Invoice/>', 'fake_asp', 'accepted' from payment_attempts where idempotency_key = 'cash-1'$$, '%one_einvoice_per_payment', 'one live e-invoice per payment');
+select t_raises($$insert into e_invoices(org_id, venue_id, attempt_id, number, buyer, total_minor, currency, xml, asp, asp_status) select '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001', id, 'INV-T-3', '{"trn":"123","legalName":"X"}', 1, 'AED', '<Invoice/>', 'fake_asp', 'rejected' from payment_attempts where idempotency_key = 'cash-1'$$, '%e_invoices_buyer_check', 'buyer must have a 15-digit TRN');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e3';
+select t_eq((select count(*) from e_invoices), 0::bigint, 'waiters cannot read tax documents');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
+select t_eq((select count(*) from e_invoices), 1::bigint, 'owner reads them');
+select t_raises($$select next_einvoice_number('10000000-0000-0000-0000-000000000001')$$, 'permission denied', 'numbers only issued by the server');
+reset role;

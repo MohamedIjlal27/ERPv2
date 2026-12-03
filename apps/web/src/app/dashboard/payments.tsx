@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
-import { can, newIdempotencyKey, parseAmountToMinor, PayError, refundableMinor, vatIncluded, activeCurrency } from '@app/core';
+import { can, EMIRATES, isTrn, newIdempotencyKey, parseAmountToMinor, PayError, refundableMinor, vatIncluded, activeCurrency, type EInvoiceParty, type Emirate } from '@app/core';
 import { dashboard, type PaymentRow, type Range } from '@app/api';
 import { useI18n } from '@app/i18n';
-import { AmountText, Banner, Button, Card, Divider, Pill, Row, Segmented, Stack, Text, TextField, space, useTheme } from '@app/ui';
-import { DashShell, DataTable, LoadState, RangePicker, fmtDateTime, useL, useLoad, useSession } from '@/features/dashboard/kit';
+import { AmountText, Banner, Button, Card, ChoiceGrid, Divider, Pill, Row, Segmented, Stack, Text, TextField, space, useTheme } from '@app/ui';
+import { DashShell, DataTable, LoadState, RangePicker, downloadText, fmtDateTime, useL, useLoad, useSession } from '@/features/dashboard/kit';
 
 const METHOD: Record<string, string> = { apple_pay: 'Apple Pay', google_pay: 'Google Pay', card: 'Card', cash: 'Cash' };
 
@@ -178,9 +178,66 @@ function Detail({ id }: { id: string }) {
                 <Text variant="body" tone="text-muted">{L({ en: 'Only owners and managers can issue refunds.', ar: 'يمكن للمالك والمدير فقط إجراء عمليات الاسترداد.' })}</Text>
               )}
             </Card>
+            {can(session?.role, 'payments.refund') && p.status !== 'failed' ? <BusinessInvoiceCard paymentId={p.id} /> : null}
           </View>
         ) : null}
       </LoadState>
     </DashShell>
+  );
+}
+
+/** UAE e-invoice for a business customer (B2B is in the mandate; guest receipts are not, for now). */
+function BusinessInvoiceCard({ paymentId }: { paymentId: string }) {
+  const L = useL();
+  const list = useLoad(() => dashboard.businessInvoices(), []);
+  const existing = list.data?.find((x) => x.paymentId === paymentId && x.status !== 'rejected') ?? null;
+  const [open, setOpen] = useState(false);
+  const [buyer, setBuyer] = useState<EInvoiceParty>({ legalName: '', trn: '', street: '', city: '', emirate: 'DXB' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const trnOk = isTrn(buyer.trn);
+  const issue = async () => {
+    setBusy(true); setErr(null);
+    try { await dashboard.issueBusinessInvoice(paymentId, buyer); setOpen(false); list.reload(); }
+    catch (e) { setErr(e instanceof PayError && e.code === 'INVALID_INPUT' ? L({ en: 'Check the company name, 15-digit TRN and address.', ar: 'تحقق من اسم الشركة ورقم التسجيل الضريبي (15 رقمًا) والعنوان.' }) : `${L({ en: 'Could not issue', ar: 'تعذّر الإصدار' })}${e instanceof PayError ? ` (${e.code})` : ''}`); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Card>
+      <Stack gap={3}>
+        <Text variant="h3">{L({ en: 'Business invoice (UAE e-invoice)', ar: 'فاتورة لشركة (فاتورة إلكترونية)' })}</Text>
+        {existing ? (
+          <Stack gap={2}>
+            <Row gap={2} style={{ flexWrap: 'wrap' }}>
+              <Text variant="label" weight="semibold">{existing.number}</Text>
+              <Pill tone={existing.status === 'accepted' ? 'success' : existing.status === 'submitted' ? 'info' : 'danger'} label={existing.status} />
+            </Row>
+            <Text variant="caption" tone="text-muted">{`${existing.buyer.legalName} · TRN ${existing.buyer.trn} · ${existing.aspMessage ?? ''}`}</Text>
+            <View style={{ alignSelf: 'flex-start' }}>
+              <Button size="sm" variant="secondary" label={L({ en: 'Download XML (PINT AE)', ar: 'تنزيل XML (PINT AE)' })} onPress={() => downloadText(`${existing.number}.xml`, existing.xml)} />
+            </View>
+          </Stack>
+        ) : !open ? (
+          <Stack gap={2}>
+            <Text variant="caption" tone="text-muted">{L({ en: 'For a company that needs a tax invoice with its TRN (catering, events, corporate dinners). Sent through your Accredited Service Provider. Guest receipts are not in the mandate for now.', ar: 'لشركة تحتاج فاتورة ضريبية برقم تسجيلها (تموين، فعاليات، عشاء عمل). تُرسل عبر مزوّد الخدمة المعتمد. إيصالات الضيوف ليست ضمن الإلزام حاليًا.' })}</Text>
+            <View style={{ alignSelf: 'flex-start' }}><Button size="sm" variant="secondary" label={L({ en: 'Issue a business invoice', ar: 'إصدار فاتورة لشركة' })} onPress={() => setOpen(true)} /></View>
+          </Stack>
+        ) : (
+          <Stack gap={3}>
+            <TextField label={L({ en: 'Company legal name', ar: 'الاسم القانوني للشركة' })} value={buyer.legalName} onChangeText={(legalName) => setBuyer({ ...buyer, legalName })} />
+            <TextField ltr inputMode="tel" label={L({ en: 'Company TRN (15 digits)', ar: 'رقم التسجيل الضريبي (15 رقمًا)' })} value={buyer.trn} onChangeText={(trn) => setBuyer({ ...buyer, trn: trn.replace(/\D/g, '').slice(0, 15) })} error={buyer.trn && !trnOk ? L({ en: 'A TRN has 15 digits.', ar: 'رقم التسجيل 15 رقمًا.' }) : null} />
+            <TextField label={L({ en: 'Street and building', ar: 'الشارع والمبنى' })} value={buyer.street} onChangeText={(street) => setBuyer({ ...buyer, street })} />
+            <TextField label={L({ en: 'City', ar: 'المدينة' })} value={buyer.city} onChangeText={(city) => setBuyer({ ...buyer, city })} />
+            <ChoiceGrid label={L({ en: 'Emirate', ar: 'الإمارة' })} columns={4} value={buyer.emirate} onChange={(emirate) => setBuyer({ ...buyer, emirate })}
+              options={(Object.keys(EMIRATES) as Emirate[]).map((k) => ({ value: k, label: k, sublabel: EMIRATES[k] }))} />
+            {err ? <Banner tone="danger" body={err} /> : null}
+            <Row gap={2}>
+              <Button label={L({ en: 'Issue and send', ar: 'إصدار وإرسال' })} loading={busy} disabled={!trnOk || buyer.legalName.trim().length < 2 || buyer.street.trim().length < 2 || buyer.city.trim().length < 2} onPress={() => void issue()} />
+              <Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={() => setOpen(false)} />
+            </Row>
+          </Stack>
+        )}
+      </Stack>
+    </Card>
   );
 }

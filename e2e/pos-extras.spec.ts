@@ -121,3 +121,32 @@ test('OFF-1 offline: ring in, send, take cash; it syncs when back online', async
   // Karak tea 12.00 + 10% service = 13.20: the offline total used the venue's real charges
   await expect(page.getByRole('row', { name: /Cash.*13 dirhams and 20 fils/ }).first()).toBeVisible();
 });
+
+test('EINV-1 manager issues a UAE e-invoice (PINT AE) for a business customer', async ({ page }) => {
+  await unlock(page, '2222');
+  await page.getByRole('button', { name: /^Table 9 Free/ }).click();
+  await page.getByRole('button', { name: 'Open ticket' }).click();
+  await addItem(page, /^Grilled hammour, /);
+  await showTicket(page);
+  await page.getByRole('button', { name: /^Pay · / }).click();
+  await page.getByRole('tab', { name: 'Card (terminal)' }).click();
+  await page.getByRole('button', { name: /^Charge / }).click();
+  await expect(page.getByText(/Card approved/)).toBeVisible();
+
+  await login(page, 'Karim · Manager');
+  await page.goto('/dashboard/payments');
+  await page.getByRole('row', { name: /Table 9/ }).first().click();
+  await page.getByRole('button', { name: 'Issue a business invoice' }).click();
+  await page.getByRole('textbox', { name: 'Company legal name' }).fill('Gulf Events FZ-LLC');
+  await page.getByRole('textbox', { name: 'Company TRN (15 digits)' }).fill('12345');
+  await expect(page.getByText('A TRN has 15 digits.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Company TRN (15 digits)' }).fill('100200300400503');
+  await page.getByRole('textbox', { name: 'Street and building' }).fill('Khalifa Street 12');
+  await page.getByRole('textbox', { name: 'City' }).fill('Abu Dhabi');
+  await page.getByRole('radio', { name: /^AUH/ }).click();
+  await axe(page, 'business invoice form');
+  await page.getByRole('button', { name: 'Issue and send' }).click();
+  await expect(page.getByText(/^INV-\d{4}-000001$/)).toBeVisible();
+  await expect(page.getByText(/Accepted by the demo ASP/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download XML (PINT AE)' })).toBeVisible();
+});

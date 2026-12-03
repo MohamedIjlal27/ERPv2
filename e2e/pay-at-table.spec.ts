@@ -49,9 +49,9 @@ test.describe('Pay at table', () => {
   test('F04-N1 custom amount above what is left is refused', async ({ page }) => {
     await page.goto('/t/demo-3/pay');
     await page.getByRole('tab', { name: 'Choose an amount' }).click();
-    await page.getByRole('textbox', { name: 'Amount in AED' }).fill('500');
+    await page.getByRole('textbox', { name: 'Amount (AED)' }).fill('500');
     await expect(page.getByRole('button', { name: /^Continue|You pay/ })).toBeDisabled();
-    await page.getByRole('textbox', { name: 'Amount in AED' }).fill('20');
+    await page.getByRole('textbox', { name: 'Amount (AED)' }).fill('20');
     await expect(page.getByRole('button', { name: /You pay/ })).toBeEnabled();
   });
 
@@ -59,7 +59,7 @@ test.describe('Pay at table', () => {
     await page.goto('/t/demo-3/pay');
     await page.getByRole('tab', { name: 'Choose an amount' }).click();
     for (const junk of ['abc', '😀', '-5', '1e5', '10.999', '']) {
-      await page.getByRole('textbox', { name: 'Amount in AED' }).fill(junk);
+      await page.getByRole('textbox', { name: 'Amount (AED)' }).fill(junk);
       await expect(page.getByRole('button', { name: /^Continue|You pay/ }), junk).toBeDisabled();
     }
   });

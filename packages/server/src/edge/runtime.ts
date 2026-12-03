@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { FakeProvider } from '../providers/fake';
 import { StripeProvider } from '../providers/stripe';
+import { FakeCardTerminal, StripeTerminal, type CardTerminal } from '../providers/terminal';
+import { FakeAsp, type AspProvider } from '../providers/asp';
 import type { PaymentProvider } from '../providers/types';
 import { respond, type Ctx, type Repo } from '../handlers/index';
 import { supabaseRepo } from '../supabaseRepo';
@@ -19,6 +21,14 @@ export function repo(): Repo {
 }
 
 /** PSP_PROVIDER=fake (default, no money moves) or stripe (hosted Checkout, test keys first). */
+/** ASP_PROVIDER: only the demo ASP exists until you contract an Accredited Service Provider. */
+export function aspProvider(): AspProvider { return new FakeAsp(); }
+
+/** TERMINAL_PROVIDER=stripe_terminal uses the venue's registered reader (terminal_devices); default is the fake. */
+export function cardTerminal(): CardTerminal {
+  return optional('TERMINAL_PROVIDER') === 'stripe_terminal' ? new StripeTerminal(env('STRIPE_SECRET_KEY')) : new FakeCardTerminal();
+}
+
 export function provider(): PaymentProvider {
   const appUrl = env('APP_URL');
   if (optional('PSP_PROVIDER') === 'stripe') return new StripeProvider(env('STRIPE_SECRET_KEY'), env('STRIPE_WEBHOOK_SECRET'));

@@ -23,7 +23,7 @@ echo "   supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=...   
 read -r -p "Secrets set? [y/N] " ok; [[ "$ok" == "y" ]] || exit 1
 
 echo "5/5 deploy functions"
-for f in guest-session pay-reserve pay-start refund-create lead-create report-problem card-machine; do supabase functions deploy "$f"; done
+for f in guest-session pay-reserve pay-start refund-create lead-create report-problem card-machine terminal-charge einvoice-issue; do supabase functions deploy "$f"; done
 supabase functions deploy psp-webhook --no-verify-jwt   # PSP calls it; it verifies the PSP signature itself
 
 echo "Done. Next, in the Supabase dashboard: enable anonymous sign-ins + CAPTCHA, phone auth provider,"

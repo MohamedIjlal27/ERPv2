@@ -73,6 +73,13 @@ export class StripeProvider implements PaymentProvider {
         if (o.mode === 'subscription') return { id: e.id, type: 'ignored', raw: e };
         if (o.payment_status !== 'paid') return { id: e.id, type: 'ignored', raw: e };
         return { id: e.id, type: 'payment.captured', sessionRef: o.id, attemptId: o.metadata?.attempt_id ?? o.client_reference_id ?? null, paymentRef: String(o.payment_intent), method: 'card', brand: null, last4: null, raw: e };
+      // card-present payments from a Stripe Terminal reader (our terminal-charge function sets metadata.attempt_id)
+      case 'payment_intent.succeeded':
+        if (!o.metadata?.attempt_id || !(o.payment_method_types ?? []).includes('card_present')) return { id: e.id, type: 'ignored', raw: e };
+        return { id: e.id, type: 'payment.captured', sessionRef: String(o.id), attemptId: o.metadata.attempt_id, paymentRef: String(o.id), method: 'card', brand: null, last4: null, raw: e };
+      case 'payment_intent.payment_failed':
+        if (!o.metadata?.attempt_id || !(o.payment_method_types ?? []).includes('card_present')) return { id: e.id, type: 'ignored', raw: e };
+        return { id: e.id, type: 'payment.failed', sessionRef: String(o.id), attemptId: o.metadata.attempt_id, code: String(o.last_payment_error?.code ?? 'declined'), raw: e };
       case 'checkout.session.expired':
       case 'checkout.session.async_payment_failed':
         return { id: e.id, type: 'payment.failed', sessionRef: o.id, attemptId: o.metadata?.attempt_id ?? null, code: e.type, raw: e };

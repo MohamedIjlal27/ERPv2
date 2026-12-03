@@ -208,3 +208,7 @@ Own POS on the shared bill: /pos lock, register (floor, tickets, seats, courses,
 ## Visual redesign v2 (2026-12-03)
 
 New tokens (cool neutrals, emerald, Inter), restyled primitives, marketing hero with phone preview, dashboard chart/figures, guest shell; fixed half-applied dark mode and tabular-figure spacing. 86/86 e2e, 76/76 unit, 100/100 DB. See replica/redesign/.
+
+## POS completion (2026-12-03)
+
+Currency per venue, printers + drawer, stock, offline mode, register on Supabase (migrations 0007–0008), card reader (terminal-charge), UAE e-invoices (0009, einvoice-issue). 96/96 e2e, 106/106 unit, 155/155 SQL, 10 functions. Fixes: dialogs under the page (portal), offline cash without cached pricing, no receipt numbers on the database side.

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, '../../supabase/functions');
-const names = ['guest-session', 'pay-reserve', 'pay-start', 'refund-create', 'lead-create', 'report-problem', 'card-machine', 'psp-webhook'];
+const names = ['guest-session', 'pay-reserve', 'pay-start', 'refund-create', 'lead-create', 'report-problem', 'card-machine', 'terminal-charge', 'einvoice-issue', 'psp-webhook'];
 for (const name of names) {
   const entry = join(here, `.entry-${name}.ts`);
   writeFileSync(entry, `import { functions } from './src/edge/functions';\nimport { serve } from './src/edge/runtime';\nserve(functions[${JSON.stringify(name)}]);\n`);

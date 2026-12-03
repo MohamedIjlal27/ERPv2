@@ -337,6 +337,9 @@ export interface DashboardApi {
   setCurrency(currency: import('@app/core').CurrencyCode, vatRateBp: number): Promise<{ rescaledItems: number }>;
   /** switch the active venue (multi-venue staff only) */
   switchVenue(venueId: string): Promise<StaffSession>;
+  /** UAE e-invoice (PINT AE) for a business customer, sent to the Accredited Service Provider */
+  issueBusinessInvoice(paymentId: string, buyer: import('@app/core').EInvoiceParty): Promise<BusinessInvoice>;
+  businessInvoices(): Promise<BusinessInvoice[]>;
   stock(): Promise<StockView>;
   /** receive (+), waste (-) or count (set the real number); reason required for waste and counts */
   stockAdjust(itemId: string, kind: 'receive' | 'waste' | 'count', qty: number, reason: string): Promise<StockView>;
@@ -709,6 +712,20 @@ export interface StockView {
   /** menu items with their recipe and how many more can be made */
   dishes: { menuItemId: string; name: string; recipe: import('@app/core').RecipeLine[]; portionsLeft: number | null; autoSoldOut: boolean }[];
   moves: StockMove[];
+}
+
+export interface BusinessInvoice {
+  number: string;
+  paymentId: string;
+  issuedAt: string;
+  buyer: import('@app/core').EInvoiceParty;
+  totalMinor: Minor;
+  currency: string;
+  /** what the Accredited Service Provider said */
+  status: 'accepted' | 'submitted' | 'rejected';
+  aspRef: string | null;
+  aspMessage: string | null;
+  xml: string;
 }
 
 export type OpenTicketInput = { kind: 'dine_in'; tableId: string; guests: number } | { kind: 'takeaway'; name: string } | { kind: 'quick' };

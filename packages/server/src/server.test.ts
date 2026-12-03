@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { FakeProvider } from './providers/fake';
 import { StripeProvider } from './providers/stripe';
+import { FakeCardTerminal, StripeTerminal } from './providers/terminal';
+import { FakeAsp } from './providers/asp';
 import { hmacSha256Hex } from './providers/types';
-import { HttpError, cardMachine, leadCreate, payReserve, payStart, pspWebhook, refundCreate, type Ctx, type Repo } from './handlers/index';
+import { HttpError, cardMachine, einvoiceIssue, terminalCharge, leadCreate, payReserve, payStart, pspWebhook, refundCreate, type Ctx, type Repo } from './handlers/index';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const BILL = '22222222-2222-4222-8222-222222222222';
@@ -12,7 +14,7 @@ function memoryRepo(over: Partial<Repo> = {}) {
   const state = {
     events: new Set<string>(), marked: [] as [string, string | null][], captured: [] as string[], released: [] as string[],
     attempt: { id: A, payerUserId: 'guest-1', venueId: VENUE, amountMinor: 10_000, currency: 'AED', status: 'reserved', psp: 'fake', sessionRef: null as string | null, paymentRef: 'pi_1' as string | null, refundedMinor: 0 },
-    refunds: new Map<string, { id: string; status: string }>(), reserveArgs: null as unknown,
+    refunds: new Map<string, { id: string; status: string }>(), reserveArgs: null as unknown, einvoice: null as unknown,
   };
   const repo: Repo = {
     rateLimit: async () => true,
@@ -38,6 +40,14 @@ function memoryRepo(over: Partial<Repo> = {}) {
     openCase: async () => 'CASE-1001',
     notifyTable: async () => undefined,
     guestBound: async (uid) => uid === 'guest-1',
+    terminalReader: async () => ({ adapter: 'stripe_terminal', ref: 'tmr_123' }),
+    markTerminal: async (id) => { state.attempt.status = 'pending'; void id; },
+    billVersion: async () => 7,
+    invoiceSource: async () => ({ orgId: 'o1', venueId: VENUE, status: 'captured', shareMinor: 25190, method: 'card', currency: 'AED', receiptNo: 'HLK-000001', vatRateBp: 500,
+      seller: { legalName: 'Harbour Lane Kitchen LLC', trn: '100000000000003', street: 'Harbour Lane 1', city: 'Dubai', emirate: 'DXB' as const },
+      bill: { totalMinor: 25190, vatMinor: 1200, chargesMinor: 2290, discountMinor: 0, lines: [{ name: 'Grilled halloumi', qty: 2, amountMinor: 8400 }, { name: 'Lamb', qty: 1, amountMinor: 14500 }] }, existing: null }),
+    nextEInvoiceNumber: async () => 'INV-2027-000001',
+    saveEInvoice: async (r) => { state.einvoice = r; },
     ...over,
   };
   return { repo, state };
@@ -147,5 +157,59 @@ describe('card-machine', () => {
     await expect(cardMachine({ tableId: T }, ctx('stranger'), repo)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(cardMachine({ tableId: T }, ctx('guest-1'), repo)).resolves.toEqual({ ok: true });
     expect(sent).toEqual([T]);
+  });
+});
+
+describe('terminal-charge (card reader)', () => {
+  const body = { billId: BILL, amountMinor: 5000, tipMinor: 500, idempotencyKey: 'tap-12345' };
+  it('only staff; the amount is held on the bill (current version) before the reader is asked', async () => {
+    const { repo, state } = memoryRepo();
+    await expect(terminalCharge(body, ctx('guest-1'), repo, new FakeCardTerminal())).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    const r = await terminalCharge(body, ctx('waiter'), repo, new FakeCardTerminal());
+    expect(r).toEqual({ result: 'approved', attemptId: A });
+    expect((state.reserveArgs as { billVersion: number; shareMinor: number; tipMinor: number })).toMatchObject({ billVersion: 7, shareMinor: 5000, tipMinor: 500 });
+    expect(state.captured).toEqual([A]);
+  });
+  it('a declined card releases the hold', async () => {
+    const { repo, state } = memoryRepo();
+    expect((await terminalCharge(body, ctx('mgr'), repo, new FakeCardTerminal('declined'))).result).toBe('declined');
+    expect(state.released).toEqual([A]);
+  });
+  it('Stripe Terminal: card_present PaymentIntent in the venue currency, then the registered reader; result comes by webhook', async () => {
+    const calls: { url: string; body: string; key: string | null }[] = [];
+    const fake = (async (url: string, init: RequestInit) => {
+      calls.push({ url, body: String(init.body), key: (init.headers as Record<string, string>)['Idempotency-Key'] ?? null });
+      return new Response(JSON.stringify(url.endsWith('payment_intents') ? { id: 'pi_77' } : { id: 'tmr_123' }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const t = new StripeTerminal('sk_test_x', fake);
+    const r = await t.charge({ attemptId: A, amountMinor: 5500, currency: 'KWD', readerRef: 'tmr_123', idempotencyKey: 'tap-1' });
+    expect(r).toEqual({ ref: 'pi_77', status: 'pending' });
+    expect(calls[0]!.body).toContain('payment_method_types%5B%5D=card_present');
+    expect(calls[0]!.body).toContain('currency=kwd');
+    expect(calls[0]!.body).toContain(`metadata%5Battempt_id%5D=${A}`);
+    expect(calls[1]!.url).toBe('https://api.stripe.com/v1/terminal/readers/tmr_123/process_payment_intent');
+    expect(calls.map((c) => c.key)).toEqual(['pi:tap-1', 'reader:tap-1']);
+    await expect(t.charge({ attemptId: A, amountMinor: 1, currency: 'AED', readerRef: null, idempotencyKey: 'x' })).rejects.toThrow('NO_READER');
+  });
+  it('webhook maps a card_present payment_intent.succeeded to a capture; online checkout intents are ignored', async () => {
+    const s = new StripeProvider('sk_test_x', 'whsec_x');
+    const sign = async (raw: string) => { const t0 = Math.floor(Date.now() / 1000); return new Headers({ 'stripe-signature': `t=${t0},v1=${await hmacSha256Hex('whsec_x', `${t0}.${raw}`)}` }); };
+    const ok = JSON.stringify({ id: 'evt_t', type: 'payment_intent.succeeded', data: { object: { id: 'pi_77', payment_method_types: ['card_present'], metadata: { attempt_id: A } } } });
+    expect(await s.verifyWebhook(ok, await sign(ok))).toMatchObject({ type: 'payment.captured', attemptId: A, paymentRef: 'pi_77' });
+    const online = JSON.stringify({ id: 'evt_o', type: 'payment_intent.succeeded', data: { object: { id: 'pi_9', payment_method_types: ['card'], metadata: { attempt_id: A } } } });
+    expect(await s.verifyWebhook(online, await sign(online))).toMatchObject({ type: 'ignored' });
+  });
+});
+
+describe('einvoice-issue (UAE PINT AE)', () => {
+  const buyer = { legalName: 'Gulf Events FZ-LLC', trn: '100200300400503', street: 'Khalifa Street 12', city: 'Abu Dhabi', emirate: 'AUH' };
+  it('owner/manager only; validates the TRN; builds PINT AE, sends to the ASP and stores it', async () => {
+    const { repo, state } = memoryRepo();
+    await expect(einvoiceIssue({ attemptId: A, buyer }, ctx('waiter'), repo, new FakeAsp())).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(einvoiceIssue({ attemptId: A, buyer: { ...buyer, trn: '12' } }, ctx('mgr'), repo, new FakeAsp())).rejects.toBeTruthy();
+    const r = await einvoiceIssue({ attemptId: A, buyer }, ctx('mgr'), repo, new FakeAsp());
+    expect(r).toMatchObject({ number: 'INV-2027-000001', status: 'accepted' });
+    expect(r.xml).toContain('urn:peppol:pint:billing-1@ae-1');
+    expect((state.einvoice as { asp: string; buyer: { trn: string } })).toMatchObject({ asp: 'fake_asp', buyer: { trn: '100200300400503' } });
   });
 });

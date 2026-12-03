@@ -133,6 +133,9 @@ export interface FakeDb {
   posShifts: import('../types').PosShift[];
   printers: import('../types').PrinterConfig[];
   stock: StockDb;
+  einvoices: import('../types').BusinessInvoice[];
+  /** seller address for tax invoices */
+  sellerAddress: { street: string; city: string; emirate: import('@app/core').Emirate };
 }
 
 export interface StockDb {
@@ -257,6 +260,8 @@ export function seedDb(venueId: string = activeVenue): FakeDb {
     bills: {}, openBillByTable: {}, attempts: {}, idem: {}, events: {}, receiptSeq: 0, links: {}, seq: 0,
     posTickets: {}, posLines: {}, billDiscounts: {}, kds: [], posShifts: [],
     stock: { ...seedStock(), autoOut: ['i-kibbeh'] },
+    einvoices: [],
+    sellerAddress: { street: marina ? 'Marina Walk 3' : 'Harbour Lane 1', city: 'Dubai', emirate: 'DXB' },
     printers: [
       { id: 'pr-receipt', name: 'Counter receipt printer', role: 'receipt', connection: 'virtual', address: null, width: 42, drawer: true, autoPrint: true },
       { id: 'pr-kitchen', name: 'Kitchen printer', role: 'kitchen', connection: 'virtual', address: null, width: 42, drawer: false, autoPrint: true },

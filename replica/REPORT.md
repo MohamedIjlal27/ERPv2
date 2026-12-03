@@ -12,14 +12,15 @@ and legal work only you can do.
 
 | Area | What exists | Proof |
 |---|---|---|
-| Guest web (static) | QR landing, live bill, split 4 ways (all / evenly / by item / amount), tip with nothing preselected, checkout via a hosted page, receipt (VAT, TRN), review routing, problem reports, card-machine request, menu, ordering (pay now / later), payment links, EN/AR RTL | 86/86 Playwright e2e on phone + desktop with axe |
+| Guest web (static) | QR landing, live bill, split 4 ways (all / evenly / by item / amount), tip with nothing preselected, checkout via a hosted page, receipt (VAT, TRN), review routing, problem reports, card-machine request, menu, ordering (pay now / later), payment links, EN/AR RTL | 96/96 Playwright e2e on phone + desktop with axe |
 | Dashboard | 15 pages (incl. POS connection) with a venue switcher: overview, payments + refunds, reconciliation, tips per staff, reviews, tables & QR, menu (86 + prices), links, staff & roles, settings, audit log, reports, orders, guest cases | e2e, unit |
 | Staff app (Expo) | floor, table detail, bill builder, alerts, tips, SoftPOS flow on a **fake** terminal | unit, bundle |
 | Diner app (Expo) | trial with consent, wallet, offers with schedules, QR scan, points at checkout, one-tap cancel with 48 h refund, account deletion | unit, bundle |
-| Backend | Supabase schema + RLS, money functions (reservations, version locking, idempotency, webhook ledger dedupe), refunds, points, subscriptions, cases, rate limits, POS settings, 8 Edge Functions, guest Supabase adapter | 100/100 SQL checks incl. second-user RLS, 76/76 unit |
+| Backend | Supabase schema + RLS, money functions (reservations, version locking, idempotency, webhook ledger dedupe), refunds, points, subscriptions, cases, rate limits, POS settings, 8 Edge Functions, guest Supabase adapter | 155/155 SQL checks incl. second-user RLS, 106/106 unit |
 | Payments | `PaymentProvider` with a signed fake provider; Stripe hosted-Checkout adapter written from public docs (**not tested against Stripe**) | unit (signature, replay, dedupe) |
 | POS | typed `PosAdapter`, POS settings screen (S65) per venue, fake POS that pushes and edits bills | e2e, 15 SQL checks |
 | **Halabill POS** (own POS, added 2026-12-03) | PIN-locked tablet register on the same bill guests pay by QR: seats, courses, kitchen/bar routing, kitchen display, discounts and voids with manager PIN, cash/card/QR/split payments, shifts with blind count and X/Z report | 12 e2e, 16 unit, 19 SQL checks; `replica/pos.md` |
+| POS additions (2026-12-03) | printers + cash drawer, currency per venue (9 currencies), offline mode, stock with recipes, register on Supabase, card reader via payment partner, UAE e-invoices (PINT AE) for business customers | e2e PRN/CUR/OFF/STK/EINV, SQL 70/80, `replica/pos.md` |
 | Multi-venue | second demo branch, venue switcher in dashboard and staff app, role per venue, data scoped per venue | e2e, unit |
 | Research | 260 real public reviews with links, ranked themes, 8 fixes built, positioning | `reviews.csv`, `feedback.md`, `fixes.md` |
 | Brand | name **Halabill** (web screening + whois run; trademark checks to run), palette (AA, 0 failures), interim mark, voice, clean sweep | `brand.md` |
@@ -37,7 +38,7 @@ English on the Arabic bill).
 - Network International / Checkout.com adapters; Stripe adapter untested.
 - Real OTP sign-in, email receipts/invites, push notifications, receipt PDF, menu create/import, rewards map.
 - Nothing has run against a live Supabase project, a real PSP, a real POS or a real device.
-- Halabill POS hardware and offline work: receipt/kitchen printers, cash drawer, real card reader, offline mode, inventory, a Supabase client for the register (`replica/pos.md`).
+- POS hardware is written but untested on devices (printers, drawer, card reader); Arabic on paper; credit notes for business refunds (`replica/pos.md`).
 - Guest JS bundle ~295 KB gzip vs the 120 KB target in `architecture.md` (open decision).
 - OG/social image; final logo (interim mark in place).
 
@@ -50,6 +51,8 @@ English on the Arabic bill).
 5. Register halabill.ae / .com once the search is clear.
 6. Apple Developer and Google Play accounts; Expo/EAS project.
 7. Email provider with domain verification; error tracking and uptime.
+8. For e-invoicing: contract an Accredited Service Provider and have your tax adviser confirm scope and dates.
+9. For card readers: register a reader with your payment partner.
 8. POS partner programmes; SoftPOS certification with a certified PSP SDK (months).
 
 Not cloneable or licensed, so left out on purpose: the reference's brand, copy, images, testimonials, customer

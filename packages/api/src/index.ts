@@ -38,6 +38,9 @@ import type { DinerApi } from './types';
 export const rewards: DinerApi = fakeRewards;
 
 import { fakePosApp } from './fake/pos';
+import { supabasePosApi } from './supabase/pos';
 import type { PosApi } from './types';
-/** Halabill POS (register + kitchen display). Fake now; Supabase in migration 0006 + Edge Functions. */
-export const pos: PosApi = fakePosApp;
+/** Halabill POS (register + kitchen display). EXPO_PUBLIC_DATA=supabase uses migrations 0006–0008; default is the fake. */
+export const pos: PosApi = useSupabase
+  ? supabasePosApi(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '')
+  : fakePosApp;

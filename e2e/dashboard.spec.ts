@@ -30,7 +30,7 @@ test('F16-N1 refund cannot exceed what was paid', async ({ page }) => {
   await page.goto('/dashboard/payments');
   await page.getByRole('row', { name: /Paid/ }).first().click();
   await page.getByRole('textbox', { name: 'Reason (shown in the audit log)' }).fill('Test');
-  await page.getByRole('textbox', { name: 'Amount in AED' }).fill('999999');
+  await page.getByRole('textbox', { name: 'Amount (AED)' }).fill('999999');
   await expect(page.getByText(/At most .* can be refunded/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review refund' })).toBeDisabled();
   await axe(page, 'S57 payment detail');

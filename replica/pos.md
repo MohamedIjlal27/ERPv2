@@ -35,17 +35,33 @@ Issues found while building and fixed before commit: table tiles' spoken names d
 (WCAG 2.5.3); the register overflowed sideways on phones; reopening a ticket on a phone landed on the menu instead of
 the ticket.
 
-## Not built yet
+## Added 2026-12-03 (previously "not built")
 
-| Gap | Why it matters | Needs |
+| Item | What exists now | Proof | Still needs |
+|---|---|---|---|
+| Receipt + kitchen printers | ESC/POS encoder (receipts with TRN/VAT/QR, kitchen/bar tickets); transports: on-screen, browser print, USB (WebUSB), serial (Web Serial), Epson ePOS network; auto-print on Send and payment; Printers screen with test print and print log | 5 unit (byte level), e2e PRN-1 | testing on physical printers; Arabic needs raster printing |
+| Cash drawer | drawer kick (ESC p) through the receipt printer on cash sales and no-sale; "Test drawer" | unit + e2e PRN-1 | a printer with a drawer port |
+| Currency setting | 9 currencies (AED, SAR, QAR, KWD, BHD, OMR, USD, EUR, GBP) incl. 3-decimal dinars; owner-only; refused while bills are open; prices keep face value (no exchange rates); past payments keep their currency; Settings card with VAT suggestion | 5 core unit, fake unit, SQL (`venue_set_currency`), e2e CUR-1 | confirm VAT with a tax adviser per country |
+| Offline mode | outbox with idempotent replay in order, temp ticket ids mapped on sync, ring-in / Send (prints locally) / new tickets / cash (receipt + drawer) offline; refusals parked for staff; cash refused if pricing was never cached; "Work offline" switch to try it | 3 core unit, e2e OFF-1 (incl. service charge correct after sync) | card/QR/voids/discounts need the connection by design |
+| Stock tracking | stock items, recipes, deduction on Send and on accepting guest orders, auto sold-out and back on, manual 86 respected, receive/waste/count with reasons, low-stock alerts; Stock page | 3 core + 3 fake unit, SQL, e2e STK-1 | supplier orders, costing |
+| Register on Supabase | `packages/api/src/supabase/pos.ts` behind `EXPO_PUBLIC_DATA=supabase`; server functions for pricing (matches the app to the fil), ring-in, qty/meta, send/fire, voids/discounts with manager PIN, cash, move, stock, printers, gap-free receipt numbers | 155 SQL checks total (70_pos_server, 80_pos_more) | running it against your Supabase project; the device signs in as a cashier account |
+| Card reader | `terminal-charge` function: amount held on the bill first, then the partner's reader; Stripe Terminal adapter (card_present PaymentIntent → reader) with webhook capture; fake terminal for demos; `terminal_devices` accepts countertop readers | server unit (request shape, webhook mapping) | your PSP account, a registered reader, live test |
+| UAE e-invoicing | research below; PINT AE (UBL 2.1) invoices for **business** customers from any payment (dashboard → payment → Business invoice); per-year numbering; ASP seam with a demo ASP; `einvoice-issue` function; `e_invoices` table | 5 core unit (totals reconcile exactly), server unit, SQL, e2e EINV-1 | an Accredited Service Provider contract, ASP validation, tax adviser sign-off |
+
+### UAE e-invoicing: what we found (public sources, read 2026-12-03)
+
+- Mandatory dates: ASP appointment by 30 Oct 2026 and go-live **1 Jan 2027** for revenue ≥ AED 50m; ASP by 31 Mar 2027 and go-live **1 Jul 2027** for the rest (MoF Electronic Invoicing Guidelines V2.0/2.1; Ministerial Decisions 243/244 of 2025, 66/168/197 of 2026).
+- Format: Peppol **PINT AE** (UBL 2.1 XML), exchanged only through MoF-accredited ASPs (5-corner model).
+- **B2C (guest) sales are outside the mandate until a further ministerial decision** (MoF guidelines, as reported by Deloitte, Rödl & Partner and others). Restaurant guest receipts stay simplified tax invoices; business sales (catering, events, corporate dinners) are in scope.
+- Penalties exist (Cabinet Decision 173 of 2026); e.g. AED 5,000 per month for not appointing an ASP on time.
+- **Check scope and dates with your tax adviser** before relying on this; rules changed several times in 2026.
+
+## Still not built
+
+| Gap | Why | Needs |
 |---|---|---|
-| Receipt printers and kitchen printers | many kitchens still want paper | ESC/POS over network or a print bridge app; hardware to test |
-| Cash drawer kick | drawer opens on cash sale / no-sale | via the receipt printer (ESC/POS pulse) |
-| Real card reader | card payments are simulated | certified PSP terminal SDK (see `softpos-integration.md`) |
-| Offline mode | Wi-Fi drops during service | local queue + replay with idempotency keys; conflict rules for bills |
-| Inventory and recipes | stock counts, auto-86 when out | new tables + menu link |
-| Supabase client for the POS | the register runs on the in-browser fake | adapter like `packages/api/src/supabase/guest.ts` + Edge Functions for send/pay |
-| Refunds from the register | done from the dashboard today | reuse `refund-create` |
-| Native tablet app | browser works; native gives kiosk mode and printers | wrap with Expo (dev build) |
-| UAE e-invoicing | the UAE is introducing mandatory e-invoicing for businesses; scope and dates for restaurants to check | tax adviser + an accredited service provider |
-| Demo PINs | demo uses 1111–9999, which the real `pos_set_pin` refuses as too obvious | staff set their own PINs |
+| Hardware testing | printers, drawer, reader are written to public command sets/APIs only | the devices |
+| Arabic on paper | ESC/POS code page 437 prints ASCII; Arabic needs raster images | image rendering of receipts |
+| Credit notes (381) for refunds of business invoices | needed once B2B refunds happen | small addition to the e-invoice builder |
+| Native tablet app | browser works; native gives kiosk mode | Expo dev build |
+| Dashboard on Supabase | dashboard/staff/orders/rewards clients still use the demo data | client adapters (SQL exists) |
