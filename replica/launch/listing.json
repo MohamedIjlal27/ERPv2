@@ -1,0 +1,46 @@
+{
+  "staff_app": {
+    "app_store": {
+      "name": "Halabill for Staff",
+      "subtitle": "Tables, payments and tips",
+      "promotional_text": "See which tables have paid the moment it happens, take a payment at the table, and track every dirham of your tips. Arabic and English.",
+      "keywords": "restaurant,waiter,server,tips,table,payments,bill,split,cafe,hospitality,dubai,uae,floor,pos",
+      "description": "Halabill for Staff is the app your restaurant team uses alongside Halabill pay-at-table.\n\nWhen a guest pays from their phone, you see it straight away: the table, the amount and the tip. No more walking over to check.\n\nWHAT YOU CAN DO\n- Live floor view: every table, open, part-paid or paid\n- Alerts when a table pays, when an order comes in, and when a guest asks for the card machine\n- Start a bill and add items for venues without a connected POS\n- Send a payment link by WhatsApp\n- See your own tips per shift and per day. Staff keep 100% of their tips\n- Arabic and English, right-to-left supported\n\nFOR MANAGERS\n- Refunds with a reason, recorded in the audit log\n- Role-based access: owner, manager, cashier, waiter\n\nThis app is for staff of venues that use Halabill. Your manager invites you with your phone number.\n\nPayments are processed by a licensed payment partner. Card details are never entered in this app.",
+      "category": "Business",
+      "age_rating": "4+",
+      "support_url": "TO SET (your domain)/support",
+      "privacy_url": "TO SET (your domain)/legal/privacy",
+      "review_notes": "Use the demo sign-in: tap 'Maya · Waiter' or 'Karim · Manager' on the login screen. Payments in this build are simulated (fake payment partner); no real money moves. Tap to Pay is shown on a simulated terminal and is labelled as such."
+    },
+    "google_play": {
+      "title": "Halabill for Staff",
+      "short_description": "Live table payments, alerts and your tips, for Halabill restaurant teams.",
+      "full_description": "SAME AS APP STORE DESCRIPTION"
+    }
+  },
+  "diner_app": {
+    "app_store": {
+      "name": "Halabill Rewards",
+      "subtitle": "Member savings off your bill",
+      "promotional_text": "Your member discount and points come straight off the bill you are paying. Cancel in one tap, with your money back if you cancel within 48 hours of a charge.",
+      "keywords": "restaurant,dining,discount,offers,cafe,dubai,abu dhabi,uae,membership,points,bill,save,food,deals",
+      "description": "Halabill Rewards is an optional membership for people who eat out in the UAE.\n\nHOW IT WORKS\n- Find venues with member offers near you\n- At the table, scan the QR code and pay as usual. Your member discount comes off that bill\n- Spend your points on the same payment. 1 point = 1 fils, shown before you pay\n\nNO SURPRISES\n- You never sign up while paying a bill. Membership starts only here, in the app\n- Free trial once per phone number\n- Cancel in one tap from your profile. If you cancel within 48 hours of a charge, you get it back\n- Offers show the days and times they work, before you go\n\nYOUR DATA\n- Your consent choices are listed in the app and can be changed any time\n- Delete your account from the app\n\nArabic and English.\n\nPayments are processed by a licensed payment partner. Card details are entered on the partner's secure page, never in this app.",
+      "category": "Food & Drink",
+      "age_rating": "4+",
+      "support_url": "TO SET (your domain)/support",
+      "privacy_url": "TO SET (your domain)/legal/privacy",
+      "review_notes": "Start the free trial with any phone number; the code step is skipped in this demo build and payments are simulated. To test a discount, scan or type the code demo-12 from the Scan tab."
+    },
+    "google_play": {
+      "title": "Halabill Rewards",
+      "short_description": "Member discounts and points that come off the bill you are paying.",
+      "full_description": "SAME AS APP STORE DESCRIPTION"
+    }
+  },
+  "still_to_prepare": [
+    "Screenshots at the sizes App Store Connect and Play Console ask for at upload (6.9in / 6.5in iPhone, iPad if supported, Play phone)",
+    "App privacy labels and Play data safety form (phone number, payment info via PSP, usage, crash data)",
+    "Support and privacy URLs on your domain; privacy policy reviewed by UAE counsel (PDPL)",
+    "Demo account notes updated once real OTP sign-in replaces the demo picker"
+  ]
+}

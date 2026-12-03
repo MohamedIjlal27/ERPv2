@@ -53,7 +53,7 @@ export default function Home() {
         </View>
       </Section>
 
-      <Section eyebrow={M({ en: 'How it works', ar: 'كيف يعمل' })} title={M({ en: 'Live in a week, without changing your POS', ar: 'جاهز خلال أسبوع دون تغيير نظام نقاط البيع' })}>
+      <Section eyebrow={M({ en: 'How it works', ar: 'كيف يعمل' })} title={M({ en: 'Set up without changing your POS', ar: 'جاهز دون تغيير نظام نقاط البيع' })}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[4] }}>
           {[
             [{ en: '1. Connect', ar: '1. الربط' }, { en: 'We connect to your POS, or you run standalone with our menu and bill builder.', ar: 'نربط نظام نقاط البيع لديك، أو تعمل بشكل مستقل بقائمتنا وأداة إنشاء الفواتير.' }],
@@ -67,6 +67,23 @@ export default function Home() {
         <Text variant="h2">{M({ en: 'Built for the people doing the serving', ar: 'مصمم لمن يقدمون الخدمة' })}</Text>
         <Text variant="bodyLg" tone="text-muted">{M({ en: 'Waiters see their tables, their alerts and every dirham of their tips in real time. We take nothing from tips.', ar: 'يرى النُدُل طاولاتهم وتنبيهاتهم وكل درهم من إكرامياتهم لحظة بلحظة. لا نأخذ أي شيء من الإكراميات.' })}</Text>
       </View>
+
+      <Section eyebrow={M({ en: 'Questions', ar: 'أسئلة' })} title={M({ en: 'What venues ask us first', ar: 'ما تسألنا عنه المنشآت أولًا' })}>
+        <Stack gap={4}>
+          {[
+            [{ en: 'Do guests pay anything extra?', ar: 'هل يدفع الضيوف أي مبلغ إضافي؟' }, { en: 'No. The guest pays the bill and any tip they choose. The venue pays the plan and the payment rate.', ar: 'لا. يدفع الضيف الفاتورة وأي إكرامية يختارها. تدفع المنشأة الاشتراك ونسبة الدفع.' }],
+            [{ en: 'Will it work with our POS?', ar: 'هل يعمل مع نظام نقاط البيع لدينا؟' }, { en: 'POS connections are built per partner and listed on the integrations page as they go live. Without one, you build bills in our staff app.', ar: 'تُبنى روابط أنظمة نقاط البيع مع كل شريك وتظهر في صفحة التكاملات عند إطلاقها. وبدونها، تنشئ الفواتير من تطبيق الموظفين.' }],
+            [{ en: 'Who holds the money?', ar: 'من يحتفظ بالأموال؟' }, { en: 'A licensed payment partner processes every payment and settles to your bank account. Card details are entered on their page, never ours.', ar: 'يعالج شريك دفع مرخّص كل عملية دفع ويحوّلها إلى حسابك البنكي. تُدخل بيانات البطاقة في صفحته، لا في صفحتنا.' }],
+            [{ en: 'What happens when two guests pay at once?', ar: 'ماذا يحدث إذا دفع ضيفان في الوقت نفسه؟' }, { en: 'Each payment holds its amount while the guest pays, so the table can never be paid twice.', ar: 'تحجز كل عملية دفع مبلغها أثناء الدفع، فلا يمكن دفع الطاولة مرتين.' }],
+            [{ en: 'Can we leave?', ar: 'هل يمكننا الإلغاء؟' }, { en: 'Monthly plans cancel from the dashboard, effective at the end of the month.', ar: 'تُلغى الباقات الشهرية من لوحة التحكم وتسري في نهاية الشهر.' }],
+          ].map(([q, a], i) => (
+            <Stack key={i} gap={1}>
+              <Text variant="h3">{M(q!)}</Text>
+              <Text variant="body" tone="text-muted">{M(a!)}</Text>
+            </Stack>
+          ))}
+        </Stack>
+      </Section>
 
       <CtaBand />
     </MarketingShell>
