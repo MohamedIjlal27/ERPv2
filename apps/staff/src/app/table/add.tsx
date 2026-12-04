@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
-import { newIdempotencyKey, PayError, priceLine } from '@app/core';
+import { newIdempotencyKey, orderableNow, PayError, priceLine } from '@app/core';
 import { api, orders, type MenuItem } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Pill, Row, Stack, Text, space, useTheme } from '@app/ui';
@@ -60,16 +60,16 @@ export default function AddItems() {
           {cat.items.map((i) => {
             const n = qty[i.id] ?? 0;
             return (
-              <Card key={i.id} style={!i.available ? { opacity: 0.5 } : n ? { borderColor: c.accent, borderWidth: 2 } : undefined}>
+              <Card key={i.id} style={!orderableNow(i) ? { opacity: 0.5 } : n ? { borderColor: c.accent, borderWidth: 2 } : undefined}>
                 <Row style={{ justifyContent: 'space-between' }}>
                   <View style={{ flex: 1 }}>
                     <Text variant="body" weight="semibold">{tx(i.name)}</Text>
                     <Row gap={2}>
                       <AmountText minor={i.priceMinor} variant="caption" tone="text-muted" />
-                      {!i.available ? <Pill tone="neutral" label={L({ en: 'Sold out', ar: 'نفد' })} /> : i.groups.some((g) => g.min > 0) ? <Text variant="caption" tone="text-muted">{L({ en: 'default options', ar: 'خيارات افتراضية' })}</Text> : null}
+                      {!i.available ? <Pill tone="neutral" label={L({ en: 'Sold out', ar: 'نفد' })} /> : !orderableNow(i) ? <Pill tone="neutral" label={L({ en: 'Not now', ar: 'ليس الآن' })} /> : i.groups.some((g) => g.min > 0) ? <Text variant="caption" tone="text-muted">{L({ en: 'default options', ar: 'خيارات افتراضية' })}</Text> : null}
                     </Row>
                   </View>
-                  {i.available ? (
+                  {orderableNow(i) ? (
                     <Row gap={2}>
                       <Pressable role="button" aria-label={`${tx(i.name)} −1`} disabled={!n} onPress={() => setQty({ ...qty, [i.id]: Math.max(0, n - 1) })}
                         style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: c['border-input'], alignItems: 'center', justifyContent: 'center', opacity: n ? 1 : 0.4 }}><Text variant="h3">−</Text></Pressable>

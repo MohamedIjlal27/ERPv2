@@ -1,6 +1,6 @@
 import { PayError, type Bill } from '@app/core';
 import type { Attempt, DataApi, GuestContext, PaymentLinkPublic } from '../types';
-import { notify_, read, release, reserve, setActiveVenue, subscribe, tx, venueForToken, type AttemptRow } from './store';
+import { guestMenu, notify_, read, release, reserve, setActiveVenue, subscribe, tx, venueForToken, type AttemptRow } from './store';
 import { computeMemberDiscount, currentDinerId, pointsBalance } from './rewards';
 
 export { fakePos, fakePsp, resetDb, setActiveVenue, getActiveVenue } from './store';
@@ -142,7 +142,7 @@ export const fakeApi: DataApi = {
   async getMenu() {
     await latency();
     requireOnline();
-    return read((db) => structuredClone(db.menu));
+    return read((db) => guestMenu(db));
   },
 
   async getLink(code) {

@@ -1,7 +1,7 @@
 import { can, canMoveOrder, PayError, priceLine, type BillItem } from '@app/core';
 import type { GuestOrder, OrderRow, OrdersApi } from '../types';
 import { fakeDashboard } from './dashboard';
-import { applyItems, audit, consumeStock, newBill, notify_, read, tx, type FakeDb, type OrderDb } from './store';
+import { applyItems, audit, consumeStock, findMenuItem, newBill, notify_, read, tx, type FakeDb, type OrderDb } from './store';
 
 const wait = (ms = 150 + Math.random() * 150) => new Promise((r) => setTimeout(r, ms));
 
@@ -22,9 +22,8 @@ export const fakeOrders: OrdersApi = {
       const table = db.tables.find((t) => t.id === tableId);
       if (!table) throw new PayError('NOT_FOUND');
       if (!lines.length) throw new PayError('BELOW_MINIMUM');
-      const items = db.menu.categories.flatMap((c) => c.items);
       const priced = lines.map((l) => {
-        const item = items.find((i) => i.id === l.menuItemId);
+        const item = findMenuItem(db, l.menuItemId);
         if (!item) throw new PayError('ITEM_UNAVAILABLE', { menuItemId: l.menuItemId });
         const r = priceLine(item, l.modifierIds, l.qty);
         if (!r.ok) throw new PayError('ITEM_UNAVAILABLE', { menuItemId: l.menuItemId, errors: r.errors });

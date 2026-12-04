@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, View } from 'react-native';
 import { BookOpen, X } from 'lucide-react-native';
-import { PayError } from '@app/core';
+import { nextOpening, orderableNow, PayError } from '@app/core';
 import { api, type I18nText, type Menu, type MenuItem } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Pill, Row, Skeleton, StateView, Stack, Text, TextField, radius, space, useTheme } from '@app/ui';
 import { GuestShell } from '@/components/GuestShell';
-import { ItemPicker } from '@/components/ItemPicker';
+import { ItemPicker, whenText } from '@/components/ItemPicker';
 import { useCart } from '@/features/guest/Cart';
 import { useRouter } from 'expo-router';
 import { useGuest } from '@/features/guest/GuestContext';
@@ -79,6 +79,7 @@ export default function MenuScreen() {
     <GuestShell
       title={t('menu.title')}
       subtitle={g.ctx ? tx(g.ctx.venue.name) : undefined}
+      hero={g.ctx?.venue.branding ? { tagline: g.ctx.venue.branding.tagline ? tx(g.ctx.venue.branding.tagline) : null, coverUrl: g.ctx.venue.branding.coverUrl, logoUrl: g.ctx.venue.branding.logoUrl, name: tx(g.ctx.venue.name) } : undefined}
       footer={cart.count ? (
         <Button size="lg" full testID="view-order" label={`${t('menu.viewOrder', { count: cart.count })} · ${money(cart.totalMinor)}`} onPress={() => router.push(`/t/${g.token}/cart`)} />
       ) : undefined}
@@ -101,23 +102,29 @@ export default function MenuScreen() {
       {filtered.map((cat) => (
         <Stack key={cat.id} gap={2}>
           <Text variant="h2">{tx(cat.name)}</Text>
-          {cat.items.map((i) => (
-            <Pressable key={i.id} role="button" onPress={() => setOpen(i)}>
-              <Card style={!i.available ? { backgroundColor: c['surface-2'] } : undefined}>
-                <Row style={{ alignItems: 'flex-start' }}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text variant="h3">{tx(i.name)}</Text>
-                    <Text variant="label" weight="regular" tone="text-muted" numberOfLines={2}>{tx(i.description)}</Text>
-                    <Row gap={2} style={{ flexWrap: 'wrap', marginTop: 4 }}>
-                      {i.tags.map((tg) => <Pill key={tg} tone="success" label={tx(TAG[tg] ?? { en: tg })} />)}
-                      {!i.available ? <Pill tone="neutral" label={t('menu.soldOut')} /> : null}
-                    </Row>
-                  </View>
-                  <AmountText minor={i.priceMinor} weight="semibold" />
-                </Row>
-              </Card>
-            </Pressable>
-          ))}
+          {cat.items.map((i) => {
+            const now = orderableNow(i);
+            const opens = !now && i.available ? nextOpening(i.schedule) : null;
+            return (
+              <Pressable key={i.id} role="button" onPress={() => setOpen(i)}>
+                <Card style={!now ? { backgroundColor: c['surface-2'] } : undefined}>
+                  <Row style={{ alignItems: 'flex-start' }}>
+                    {i.photoUrl ? <Image source={{ uri: i.photoUrl }} accessibilityLabel={t('menu.photoAlt', { name: tx(i.name) })} resizeMode="cover" style={{ width: 72, height: 72, borderRadius: radius.md, backgroundColor: c['surface-2'] }} /> : null}
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text variant="h3">{tx(i.name)}</Text>
+                      <Text variant="label" weight="regular" tone="text-muted" numberOfLines={2}>{tx(i.description)}</Text>
+                      <Row gap={2} style={{ flexWrap: 'wrap', marginTop: 4 }}>
+                        {i.tags.map((tg) => <Pill key={tg} tone="success" label={tx(TAG[tg] ?? { en: tg })} />)}
+                        {!i.available ? <Pill tone="neutral" label={t('menu.soldOut')} /> : null}
+                        {opens ? <Pill tone="neutral" label={t('menu.availableFrom', { when: whenText(opens, t as never, locale) })} /> : null}
+                      </Row>
+                    </View>
+                    <AmountText minor={i.priceMinor} weight="semibold" />
+                  </Row>
+                </Card>
+              </Pressable>
+            );
+          })}
         </Stack>
       ))}
       <Text variant="caption" tone="text-muted">{t('menu.allergensNote')}</Text>

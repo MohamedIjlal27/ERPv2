@@ -16,8 +16,7 @@ import {
   RESERVATION_TTL_MS,
   statusFor,
   type Bill,
-  type BillItem,
-} from '@app/core';
+  type BillItem, effectiveSchedule } from '@app/core';
 import type { ChargeRule } from '@app/core';
 import type { Attempt, Menu, PayMethod, VenuePublic } from '../types';
 import { DEMO_BILLS, DEMO_CHARGES, DEMO_MENU, DEMO_TABLES, DEMO_VENUE, MARINA_BILLS, MARINA_TABLES, POS_CATALOG, VENUES, staffForVenue, type SeedStaff, type SeedTable } from './seed';
@@ -216,7 +215,7 @@ export interface PosConfigDb {
   log: { at: string; level: 'info' | 'error'; text: string }[];
 }
 
-const KEY_BASE = 'fakedb:v11';
+const KEY_BASE = 'fakedb:v12';
 const keyFor = (venueId: string) => `${KEY_BASE}:${venueId}`;
 
 // ---------- active venue (RLS stand-in: every read/write is scoped to one venue) ----------
@@ -593,3 +592,19 @@ export const fakePsp = {
     });
   },
 };
+
+/** A menu item with its effective schedule (item, else category): what pricing and guests must use. */
+export function findMenuItem(db: FakeDb, id: string): import('../types').MenuItem | null {
+  for (const c of db.menu.categories) {
+    const it = c.items.find((i) => i.id === id);
+    if (it) return { ...it, schedule: effectiveSchedule(it, c) };
+  }
+  return null;
+}
+
+/** The menu guests and the register see: effective schedules on every item. */
+export function guestMenu(db: FakeDb): import('../types').Menu {
+  const m = structuredClone(db.menu);
+  for (const c of m.categories) for (const it of c.items) it.schedule = effectiveSchedule(it, c);
+  return m;
+}

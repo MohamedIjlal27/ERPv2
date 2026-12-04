@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useI18n } from '@app/i18n';
 import { Banner, Text, layout, radius, space, useTheme } from '@app/ui';
 import { api } from '@app/api';
 import { useOnline } from '@/features/useOnline';
 
 /** Mobile column (max 480) with header, demo banner, offline banner and a sticky footer slot. */
-export function GuestShell({ title, subtitle, children, footer, showLang = true }: { title?: string; subtitle?: string; children: ReactNode; footer?: ReactNode; showLang?: boolean }) {
+export function GuestShell({ title, subtitle, children, footer, showLang = true, hero }: { title?: string; subtitle?: string; children: ReactNode; footer?: ReactNode; showLang?: boolean; hero?: { name: string; tagline: string | null; coverUrl: string | null; logoUrl: string | null } }) {
   const { c } = useTheme();
   const { t } = useI18n();
   const online = useOnline();
@@ -19,6 +19,15 @@ export function GuestShell({ title, subtitle, children, footer, showLang = true 
       ) : null}
       <View style={{ width: '100%', maxWidth: layout['guest-max'], flex: 1 }}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: space[5], gap: space[4], paddingBottom: footer ? 128 : space[8] }}>
+          {hero ? (
+            <View style={{ gap: space[3] }}>
+              {hero.coverUrl ? <Image source={{ uri: hero.coverUrl }} accessibilityLabel={hero.name} resizeMode="cover" style={{ width: '100%', height: 120, borderRadius: radius.lg, backgroundColor: c['surface-2'] }} /> : null}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
+                {hero.logoUrl ? <Image source={{ uri: hero.logoUrl }} accessibilityLabel="" resizeMode="contain" style={{ width: 44, height: 44, borderRadius: radius.md }} /> : null}
+                {hero.tagline ? <Text variant="label" tone="text-muted" style={{ flex: 1 }}>{hero.tagline}</Text> : null}
+              </View>
+            </View>
+          ) : null}
           {title || showLang ? (
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space[3] }}>
               <View style={{ flex: 1, gap: space[1] }}>

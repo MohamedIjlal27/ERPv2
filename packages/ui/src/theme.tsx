@@ -52,3 +52,21 @@ export function useType() {
     };
   };
 }
+
+const mix = (hex: string, withHex: string, t: number) => {
+  const a = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2].map((i) => Math.round(a(hex, i) * (1 - t) + a(withHex, i) * t).toString(16).padStart(2, '0')).join('')}`;
+};
+
+/**
+ * A venue's own accent colour for its guest pages. The caller has checked it keeps white text at WCAG AA.
+ * Light mode only: dark mode keeps its tuned accent so contrast on dark surfaces is never at risk.
+ */
+export function BrandScope({ accent, children }: { accent: string | null | undefined; children: ReactNode }) {
+  const parent = useTheme();
+  const value = useMemo(() => {
+    if (!accent || !/^#[0-9a-f]{6}$/i.test(accent) || parent.mode !== 'light') return parent;
+    return { mode: parent.mode, c: { ...parent.c, accent, 'accent-hover': mix(accent, '#000000', 0.15), 'accent-soft': mix(accent, '#ffffff', 0.9), 'on-accent-soft': mix(accent, '#000000', 0.25), 'on-accent': '#FFFFFF' } as Palette };
+  }, [accent, parent]);
+  return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
+}

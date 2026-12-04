@@ -5,7 +5,7 @@ import {
 import type { KdsTicket, OpenTicketInput, PosApi, PosPayment, PosSession, PosShift, PosTicket, PosTicketLine } from '../types';
 import { ORG_STAFF, VENUES, staffForVenue } from './seed';
 import {
-  applyItems, audit, capture, consumeStock, getActiveVenue, read, release, reserve, setActiveVenue, subscribe, tx,
+  applyItems, audit, capture, consumeStock, findMenuItem, getActiveVenue, read, release, reserve, setActiveVenue, subscribe, tx,
   type AttemptRow, type FakeDb, type PosLineDb,
 } from './store';
 
@@ -259,7 +259,7 @@ export const fakePosApp: PosApi = {
     return tx((db) => {
       const b = bill(db, ticketId);
       editable(b);
-      const item = db.menu.categories.flatMap((c) => c.items).find((x) => x.id === i.menuItemId);
+      const item = findMenuItem(db, i.menuItemId);
       if (!item) throw new PayError('NOT_FOUND');
       const priced = priceLine(item, i.modifierIds, i.qty);
       if (!priced.ok) throw new PayError('ITEM_UNAVAILABLE', { errors: priced.errors });

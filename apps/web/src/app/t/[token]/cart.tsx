@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ShoppingBag } from 'lucide-react-native';
-import { newIdempotencyKey, PayError, priceLine } from '@app/core';
-import { api, orders, type I18nText } from '@app/api';
+import { newIdempotencyKey, PayError, priceLine, upsellsFor } from '@app/core';
+import { api, orders, type I18nText, type Menu } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Divider, Row, StateView, Stack, Stepper, Text, useTheme } from '@app/ui';
 import { GuestShell } from '@/components/GuestShell';
@@ -22,12 +22,14 @@ export default function CartScreen() {
   const [busy, setBusy] = useState<'now' | 'later' | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [idem, setIdem] = useState(newIdempotencyKey);
+  const [menu, setMenu] = useState<Menu | null>(null);
 
   // Revalidate against the live menu: drop lines that sold out, refresh prices.
   const revalidate = async () => {
     if (!g.ctx || !cart.lines.length) return true;
-    const menu = await api.getMenu(g.ctx.venue.id);
-    const items = menu.categories.flatMap((x) => x.items);
+    const live = await api.getMenu(g.ctx.venue.id);
+    setMenu(live);
+    const items = live.categories.flatMap((x) => x.items);
     const gone: string[] = [];
     const next = cart.lines.flatMap((l) => {
       const item = items.find((i) => i.id === l.menuItemId);
@@ -59,6 +61,8 @@ export default function CartScreen() {
       setBusy(null);
     }
   };
+
+  const suggestions = menu ? upsellsFor(cart.lines.map((l) => l.menuItemId), menu.categories.flatMap((x) => x.items).filter((i) => i.groups.every((gr) => gr.min === 0))) : [];
 
   if (!cart.lines.length) {
     return (
@@ -105,6 +109,20 @@ export default function CartScreen() {
           <Text variant="caption" tone="text-muted">{t('cart.chargesNote')}</Text>
         </Stack>
       </Card>
+      {suggestions.length ? (
+        <Stack gap={2}>
+          <Text variant="h3" level={2}>{t('menu.goesWith')}</Text>
+          {suggestions.map((u) => (
+            <Card key={u.id}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <View style={{ flex: 1 }}><Text variant="body" weight="semibold">{tx(u.name)}</Text></View>
+                <Button size="sm" variant="secondary" label={`${t('menu.addOne', { name: tx(u.name), amount: money(u.priceMinor) })}`} accessibilityLabel={`${t('menu.addOne', { name: tx(u.name), amount: money(u.priceMinor) })}`}
+                  onPress={() => cart.add({ menuItemId: u.id, name: u.name, modifierIds: [], modifierNames: [], qty: 1, unitMinor: u.priceMinor, note: '' })} />
+              </Row>
+            </Card>
+          ))}
+        </Stack>
+      ) : null}
       <Text variant="caption" tone="text-muted">{`${t('cart.payNowHint')} ${t('cart.payLaterHint')}`}</Text>
     </GuestShell>
   );

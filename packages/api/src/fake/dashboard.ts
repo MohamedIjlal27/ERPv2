@@ -1,4 +1,4 @@
-import { can, isCurrency, isTrn, mulBp, PayError, pintAeInvoiceXml, portionsLeft, stockStatus, validStockQty, PLACEHOLDER_FEE_BP, refundableMinor, rescaleMinor, setActiveCurrency, validateSettings, type Action, type StaffRole } from '@app/core';
+import { can, isCurrency, validAccent, validateMenuItem, validateSchedule, isTrn, mulBp, PayError, pintAeInvoiceXml, portionsLeft, stockStatus, validStockQty, PLACEHOLDER_FEE_BP, refundableMinor, rescaleMinor, setActiveCurrency, validateSettings, type Action, type StaffRole } from '@app/core';
 import type { DashboardApi, PaymentDetail, PaymentRow, PosProviderInfo, PosSettings, Range, ReconDay, StaffSession, StockView } from '../types';
 import { ORG_STAFF, POS_CATALOG, VENUES } from './seed';
 import { audit, getActiveVenue, read, refreshAvailability, seedStock, setActiveVenue, subscribe, tx, type AttemptRow, type FakeDb } from './store';
@@ -536,7 +536,7 @@ export const fakeDashboard: DashboardApi = {
     return read((db) => ({
       venueName: db.venue.name.en, trn: db.venue.trn, tipPresetsBp: [...db.venue.tipPresetsBp], serviceChargeBp: db.charges.find((c) => c.code === 'service')?.rateBp ?? 0,
       minPaymentMinor: db.venue.minPaymentMinor, reviewThreshold: db.venue.reviewThreshold, reviewUrl: db.venue.reviewUrl,
-      currency: db.venue.currency, vatRateBp: db.venue.vatRateBp,
+      currency: db.venue.currency, vatRateBp: db.venue.vatRateBp, branding: db.venue.branding ?? null,
       currencyLockedReason: Object.keys(db.openBillByTable).length || Object.values(db.bills).some((b) => !b.tableId && (b.status === 'open' || b.status === 'part_paid') && b.items.length) ? 'open_bills' as const : null,
     }));
   },
@@ -608,6 +608,131 @@ export const fakeDashboard: DashboardApi = {
       item.priceMinor = priceMinor;
       db.menu.version += 1;
       audit(db, s.name, 'menu_item.update', 'menu', `${item.name.en} AED ${aed(before)} -> ${aed(priceMinor)}`);
+    });
+  },
+
+  async menuAdmin() {
+    guard('menu.toggle_availability');
+    await wait();
+    return read((db) => structuredClone(db.menu));
+  },
+
+  async saveMenuItem(categoryId, draft) {
+    const s = guard('menu.manage');
+    const errors = validateMenuItem(draft);
+    if (errors.length) throw new PayError('INVALID_INPUT', { errors });
+    return tx((db) => {
+      const cat = db.menu.categories.find((c) => c.id === categoryId);
+      if (!cat) throw new PayError('NOT_FOUND');
+      const all = db.menu.categories.flatMap((c) => c.items);
+      const upsellIds = (draft.upsellIds ?? []).filter((u) => all.some((i) => i.id === u));
+      const existing = draft.id ? all.find((i) => i.id === draft.id) : undefined;
+      if (draft.id && !existing) throw new PayError('NOT_FOUND');
+      const id = existing?.id ?? `i-${++db.seq}`;
+      // keep modifier ids stable by position so open carts and recipes still match
+      const groups = draft.groups.map((g, gi) => {
+        const old = existing?.groups[gi];
+        return {
+          id: old?.id ?? `g-${id}-${++db.seq}`, name: { en: g.name.en.trim(), ar: g.name.ar?.trim() || undefined }, min: g.min, max: g.max,
+          modifiers: g.modifiers.map((m, mi) => ({
+            id: old?.modifiers[mi]?.id ?? `m-${id}-${++db.seq}`, name: { en: m.name.en.trim(), ar: m.name.ar?.trim() || undefined },
+            priceDeltaMinor: m.priceDeltaMinor, available: old?.modifiers[mi]?.available ?? true,
+          })),
+        };
+      });
+      const item = {
+        id, name: { en: draft.name.en.trim(), ar: draft.name.ar?.trim() || undefined },
+        description: { en: draft.description?.en.trim() ?? '', ar: draft.description?.ar?.trim() || undefined },
+        priceMinor: draft.priceMinor, allergens: existing?.allergens ?? [], tags: existing?.tags ?? [], available: existing?.available ?? true,
+        groups, photoUrl: draft.photoUrl || null, schedule: draft.schedule?.length ? draft.schedule : null, upsellIds,
+      };
+      if (existing) {
+        const from = db.menu.categories.find((c) => c.items.includes(existing))!;
+        const idx = from.items.indexOf(existing);
+        if (from === cat) from.items[idx] = item;
+        else { from.items.splice(idx, 1); cat.items.push(item); }
+      } else cat.items.push(item);
+      db.menu.version += 1;
+      audit(db, s.name, existing ? 'menu_item.update' : 'menu_item.create', 'menu', `${item.name.en} ${aed(item.priceMinor)}${item.schedule ? ', scheduled' : ''}`);
+      return { id };
+    });
+  },
+
+  async deleteMenuItem(itemId) {
+    const s = guard('menu.manage');
+    await tx((db) => {
+      const cat = db.menu.categories.find((c) => c.items.some((i) => i.id === itemId));
+      if (!cat) throw new PayError('NOT_FOUND');
+      const item = cat.items.find((i) => i.id === itemId)!;
+      cat.items = cat.items.filter((i) => i.id !== itemId);
+      for (const c of db.menu.categories) for (const i of c.items) if (i.upsellIds) i.upsellIds = i.upsellIds.filter((u) => u !== itemId);
+      delete db.stock.recipes[itemId];
+      db.menu.version += 1;
+      audit(db, s.name, 'menu_item.delete', 'menu', item.name.en);
+    });
+  },
+
+  async saveCategory(c) {
+    const s = guard('menu.manage');
+    const name = c.name.en.trim();
+    if (name.length < 2 || name.length > 60) throw new PayError('INVALID_INPUT', { errors: ['NAME'] });
+    if (!validateSchedule(c.schedule)) throw new PayError('INVALID_INPUT', { errors: ['SCHEDULE'] });
+    return tx((db) => {
+      const schedule = c.schedule?.length ? c.schedule : null;
+      if (c.id) {
+        const cat = db.menu.categories.find((x) => x.id === c.id);
+        if (!cat) throw new PayError('NOT_FOUND');
+        cat.name = { en: name, ar: c.name.ar?.trim() || undefined };
+        cat.schedule = schedule;
+        db.menu.version += 1;
+        audit(db, s.name, 'menu_category.update', 'menu', `${name}${schedule ? ', scheduled' : ''}`);
+        return { id: cat.id };
+      }
+      const id = `c-${++db.seq}`;
+      db.menu.categories.push({ id, name: { en: name, ar: c.name.ar?.trim() || undefined }, items: [], schedule });
+      db.menu.version += 1;
+      audit(db, s.name, 'menu_category.create', 'menu', name);
+      return { id };
+    });
+  },
+
+  async deleteCategory(categoryId) {
+    const s = guard('menu.manage');
+    await tx((db) => {
+      const cat = db.menu.categories.find((c) => c.id === categoryId);
+      if (!cat) throw new PayError('NOT_FOUND');
+      if (cat.items.length) throw new PayError('INVALID_INPUT', { errors: ['CATEGORY_NOT_EMPTY'] });
+      db.menu.categories = db.menu.categories.filter((c) => c.id !== categoryId);
+      db.menu.version += 1;
+      audit(db, s.name, 'menu_category.delete', 'menu', cat.name.en);
+    });
+  },
+
+  async moveMenuEntry(kind, id, dir) {
+    guard('menu.manage');
+    await tx((db) => {
+      const list: { id: string }[] | undefined = kind === 'category' ? db.menu.categories : db.menu.categories.find((c) => c.items.some((i) => i.id === id))?.items;
+      if (!list) throw new PayError('NOT_FOUND');
+      const i = list.findIndex((x) => x.id === id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j]!, list[i]!];
+      db.menu.version += 1;
+    });
+  },
+
+  async saveBranding(b) {
+    const s = guard('settings.manage');
+    if (b) {
+      const errors: string[] = [];
+      if (!validAccent(b.accent)) errors.push('ACCENT_CONTRAST');
+      for (const [k, u] of [['COVER_URL', b.coverUrl], ['LOGO_URL', b.logoUrl]] as const) if (u && !/^https:\/\/[^\s"'<>]+$/.test(u)) errors.push(k);
+      if ((b.tagline?.en ?? '').length > 80 || (b.tagline?.ar ?? '').length > 80) errors.push('TAGLINE');
+      if (errors.length) throw new PayError('INVALID_INPUT', { errors });
+    }
+    await tx((db) => {
+      db.venue.branding = b ? { accent: b.accent.toLowerCase(), tagline: b.tagline?.en.trim() ? { en: b.tagline.en.trim(), ar: b.tagline.ar?.trim() || undefined } : null, coverUrl: b.coverUrl || null, logoUrl: b.logoUrl || null } : null;
+      audit(db, s.name, 'venue.branding', 'venue', b ? `accent ${b.accent}` : 'reset to default');
     });
   },
 

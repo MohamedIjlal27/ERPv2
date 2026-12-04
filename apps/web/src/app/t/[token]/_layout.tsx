@@ -1,6 +1,7 @@
 import { Slot, useLocalSearchParams } from 'expo-router';
+import { BrandScope } from '@app/ui';
 import { CartProvider } from '@/features/guest/Cart';
-import { GuestProvider } from '@/features/guest/GuestContext';
+import { GuestProvider, useGuest } from '@/features/guest/GuestContext';
 
 /**
  * Guest routes: /t/{qrToken}. Static export pre-renders the demo tokens; in production the
@@ -18,8 +19,14 @@ export default function GuestLayout() {
   return (
     <GuestProvider token={String(token ?? '')}>
       <CartProvider token={String(token ?? '')}>
-        <Slot />
+        <Branded />
       </CartProvider>
     </GuestProvider>
   );
+}
+
+/** The venue's accent colour on its guest pages (checked for AA contrast when it is saved). */
+function Branded() {
+  const g = useGuest();
+  return <BrandScope accent={g.ctx?.venue.branding?.accent}><Slot /></BrandScope>;
 }

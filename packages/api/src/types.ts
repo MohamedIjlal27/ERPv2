@@ -20,6 +20,15 @@ export interface VenuePublic {
   reviewUrl: string | null;
   reviewThreshold: number;
   acceptingPayments: boolean;
+  /** the venue's own look on guest pages; accent always passes WCAG AA with white text */
+  branding?: VenueBranding | null;
+}
+
+export interface VenueBranding {
+  accent: string;
+  tagline: I18nText | null;
+  coverUrl: string | null;
+  logoUrl: string | null;
 }
 
 export interface TablePublic {
@@ -93,11 +102,18 @@ export interface MenuItem {
   tags: string[];
   available: boolean;
   groups: MenuModifierGroup[];
+  /** https image; uploads go to storage in Supabase */
+  photoUrl?: string | null;
+  /** when it can be ordered, venue time. Guest reads get the effective schedule (item, else category). */
+  schedule?: import('@app/core').MenuSchedule;
+  /** "goes well with" suggestions shown in the cart, max 3 */
+  upsellIds?: string[];
 }
 export interface MenuCategory {
   id: string;
   name: I18nText;
   items: MenuItem[];
+  schedule?: import('@app/core').MenuSchedule;
 }
 export interface Menu {
   venueId: string;
@@ -331,7 +347,7 @@ export interface DashboardApi {
   inviteStaff(name: string, phone: string, role: StaffRole): Promise<void>;
   setRole(staffId: string, role: StaffRole): Promise<void>;
   setActive(staffId: string, active: boolean): Promise<void>;
-  getSettings(): Promise<VenueSettingsInput & { venueName: string; trn: string; currency: import('@app/core').CurrencyCode; vatRateBp: number; currencyLockedReason: 'open_bills' | null }>;
+  getSettings(): Promise<VenueSettingsInput & { venueName: string; trn: string; currency: import('@app/core').CurrencyCode; vatRateBp: number; branding: VenueBranding | null; currencyLockedReason: 'open_bills' | null }>;
   saveSettings(s: VenueSettingsInput): Promise<void>;
   /** owner only; refused while bills are open. Prices keep their face value (no exchange-rate conversion). */
   setCurrency(currency: import('@app/core').CurrencyCode, vatRateBp: number): Promise<{ rescaledItems: number }>;
@@ -353,6 +369,18 @@ export interface DashboardApi {
   posSyncNow(): Promise<PosSettings>;
   setItemAvailable(itemId: string, available: boolean): Promise<void>;
   setItemPrice(itemId: string, priceMinor: Minor): Promise<void>;
+  /** the menu as stored (own schedules, not merged), for the editor */
+  menuAdmin(): Promise<Menu>;
+  /** create (no id) or update an item with its modifier groups; returns the item id */
+  saveMenuItem(categoryId: string, draft: import('@app/core').MenuItemDraft): Promise<{ id: string }>;
+  /** removes the item from the menu; open bills keep their lines */
+  deleteMenuItem(itemId: string): Promise<void>;
+  saveCategory(c: { id?: string; name: I18nText; schedule: import('@app/core').MenuSchedule }): Promise<{ id: string }>;
+  /** only empty categories */
+  deleteCategory(categoryId: string): Promise<void>;
+  /** move an item or category one place up (-1) or down (1) */
+  moveMenuEntry(kind: 'item' | 'category', id: string, dir: -1 | 1): Promise<void>;
+  saveBranding(b: VenueBranding | null): Promise<void>;
   listLinks(): Promise<LinkRow[]>;
   createLink(i: { title: string; description: string | null; amountMinor: Minor | null; minAmountMinor: Minor | null; expiresInDays: number }): Promise<{ code: string }>;
   cancelLink(code: string): Promise<void>;

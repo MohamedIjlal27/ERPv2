@@ -78,7 +78,9 @@ export const DEMO_MENU: Menu = {
           { id: 'g-extra', name: t('Extras', 'إضافات'), min: 0, max: 3, modifiers: [
             { id: 'm-feta', name: t('Feta', 'جبنة فيتا'), priceDeltaMinor: 600, available: true },
             { id: 'm-avo', name: t('Avocado', 'أفوكادو'), priceDeltaMinor: 900, available: false },
-            { id: 'm-sujuk', name: t('Beef sujuk', 'سجق لحم'), priceDeltaMinor: 1100, available: true }] }] },
+            { id: 'm-sujuk', name: t('Beef sujuk', 'سجق لحم'), priceDeltaMinor: 1100, available: true }] }], upsellIds: ['i-karak', 'i-lemon'] },
+        { id: 'i-brunch', name: t('Weekend brunch board', 'لوح فطور نهاية الأسبوع'), description: t('Eggs, labneh, olives, pastries for two. Fridays and Saturdays.', 'بيض ولبنة وزيتون ومعجنات لشخصين. الجمعة والسبت.'), priceMinor: 12500, allergens: ['eggs', 'milk', 'gluten'], tags: [], available: true, groups: [],
+          schedule: [{ days: [5, 6], from: '09:00', to: '15:00' }], upsellIds: ['i-karak'] },
         { id: 'i-croissant', name: t("Za'atar croissant", 'كرواسون بالزعتر'), description: t('Buttery, flaky, with za\'atar and olive oil.', 'هش بالزبدة مع الزعتر وزيت الزيتون.'), priceMinor: 1900, allergens: ['gluten', 'milk'], tags: ['vegetarian'], available: true, groups: [] },
       ],
     },
@@ -91,11 +93,11 @@ export const DEMO_MENU: Menu = {
     },
     {
       id: 'c-mains', name: t('Mains', 'الأطباق الرئيسية'), items: [
-        { id: 'i-lamb', name: t('Slow-cooked lamb with rice', 'لحم مطهو ببطء مع الأرز'), description: t('Spiced rice, toasted nuts, yoghurt.', 'أرز متبّل ومكسرات محمصة ولبن.'), priceMinor: 14500, allergens: ['nuts', 'milk'], tags: [], available: true,
+        { id: 'i-lamb', name: t('Slow-cooked lamb with rice', 'لحم مطهو ببطء مع الأرز'), description: t('Spiced rice, toasted nuts, yoghurt.', 'أرز متبّل ومكسرات محمصة ولبن.'), priceMinor: 14500, allergens: ['nuts', 'milk'], tags: [], available: true, upsellIds: ['i-hummus', 'i-lemon'],
           groups: [{ id: 'g-size', name: t('Portion', 'الحصة'), min: 1, max: 1, modifiers: [
             { id: 'm-reg', name: t('Regular', 'عادي'), priceDeltaMinor: 0, available: true },
             { id: 'm-share', name: t('To share (2 people)', 'للمشاركة (شخصان)'), priceDeltaMinor: 9000, available: true }] }] },
-        { id: 'i-fish', name: t('Grilled hammour', 'هامور مشوي'), description: t('Saffron rice, lemon butter.', 'أرز بالزعفران وزبدة الليمون.'), priceMinor: 12800, allergens: ['fish', 'milk'], tags: [], available: true, groups: [] },
+        { id: 'i-fish', name: t('Grilled hammour', 'هامور مشوي'), description: t('Saffron rice, lemon butter.', 'أرز بالزعفران وزبدة الليمون.'), priceMinor: 12800, allergens: ['fish', 'milk'], tags: [], available: true, groups: [], upsellIds: ['i-halloumi', 'i-lemon'] },
       ],
     },
     {
@@ -136,6 +138,7 @@ export const MARINA_VENUE: VenuePublic = {
   legalName: 'Harbour Lane Kitchen LLC (demo), Marina branch',
   tipPresetsBp: [500, 1000, 1500],
   minPaymentMinor: 300,
+  branding: { accent: '#9a3412', tagline: { en: 'Coffee and small plates by the water', ar: 'قهوة وأطباق صغيرة على الماء' }, coverUrl: null, logoUrl: null },
 };
 
 export const VENUES: { venue: VenuePublic; receiptPrefix: string; tokenPrefix: string }[] = [
