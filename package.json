@@ -7,11 +7,13 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "node scripts/dev.mjs",
     "typecheck": "tsc -p packages/core && tsc -p packages/api --noEmit && npm run typecheck -w web",
     "test": "vitest run",
     "tokens": "node replica/design/build-tokens.mjs && cp replica/design/tokens.ts packages/ui/src/tokens.ts",
-    "web": "npm run web -w web",
-    "export:web": "npm run export -w web"
+    "web": "npm run web -w web -- --port 8081",
+    "export:web": "npm run export -w web",
+    "serve": "npm run export:web && node e2e/serve.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
