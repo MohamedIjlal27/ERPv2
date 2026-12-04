@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fakeDashboard as d } from './dashboard';
 import { fakeApi } from './index';
 import { fakeOrders } from './orders';
+import { fakeStaff as staffApi } from './staff';
 import { resetDb } from './store';
 
 const draft = {
@@ -86,5 +87,65 @@ describe('menu manager', () => {
     await d.saveBranding({ accent: '#1D4ED8', tagline: { en: 'Fresh daily' }, coverUrl: 'https://example.com/c.jpg', logoUrl: null });
     const g = await fakeApi.guestSession('demo-12');
     expect(g.venue.branding?.accent).toBe('#1d4ed8');
+  });
+});
+
+describe('tip pooling', () => {
+  it('pooling keeps the total, lowers nobody below zero, and the guest sees who tips go to', async () => {
+    resetDb();
+    await d.signIn('st-mgr');
+    const before = await d.tips('30d');
+    const total = before.reduce((s, r) => s + r.tipsMinor, 0);
+    expect(total).toBeGreaterThan(0);
+    await d.saveTipRules({ mode: 'pooled_equal', weights: { owner: 0, manager: 0, cashier: 0.5, waiter: 1 } });
+    const after = await d.tips('30d');
+    expect(after.reduce((s, r) => s + r.tipsMinor, 0)).toBe(total);
+    expect(after.every((r) => r.tipsMinor >= 0)).toBe(true);
+    // everyone active shares; own-table tips still shown beside what they receive
+    expect(after.length).toBeGreaterThan(before.length - 1);
+    expect(after.reduce((s, r) => s + r.ownTipsMinor, 0)).toBe(total);
+    expect((await fakeApi.guestSession('demo-12')).venue.tipMode).toBe('pooled');
+    expect((await d.audit())[0]?.action).toBe('tips.rules');
+  });
+  it('only owner or manager can change the rule; bad rules are refused', async () => {
+    resetDb();
+    await d.signIn('st-cash');
+    await expect(d.saveTipRules({ mode: 'pooled_equal', weights: { owner: 0, manager: 0, cashier: 1, waiter: 1 } })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await d.signIn('st-mgr');
+    await expect(d.saveTipRules({ mode: 'pooled_weighted', weights: { owner: 0, manager: 0, cashier: 0, waiter: 0 } })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+});
+
+describe('receipts and devices', () => {
+  it('sends receipts by email or SMS, masks the recipient, and ignores a double click', async () => {
+    resetDb();
+    await d.signIn('st-cash');
+    const [p] = (await d.listPayments({ range: '30d' })).filter((r) => r.status === 'captured');
+    const r1 = await d.sendPaymentReceipt(p!.id, 'sms', '050 123 4567');
+    expect(r1.to).toBe('+971 ••• ••• 567');
+    expect(r1.status).toBe('queued');
+    expect((await d.sendPaymentReceipt(p!.id, 'sms', '0501234567')).id).toBe(r1.id);
+    await d.sendPaymentReceipt(p!.id, 'email', 'Sara@Example.com');
+    expect((await d.receiptDeliveries(p!.id)).map((x) => x.channel).sort()).toEqual(['email', 'sms']);
+    await expect(d.sendPaymentReceipt(p!.id, 'email', 'nope')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(d.sendPaymentReceipt('att-missing', 'email', 'a@b.co')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+  it('a new device pairs once with its code; expired or wrong codes are refused', async () => {
+    resetDb();
+    await d.signIn('st-maya');
+    await expect(d.registerDevice('Bar phone', 'softpos_phone')).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await d.signIn('st-mgr');
+    const dev = await d.registerDevice('Bar phone', 'softpos_phone');
+    expect(dev.pairingCode).toMatch(/^\d{6}$/);
+    await expect(staffApi.pairDevice('000000', 'android')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    const paired = await staffApi.pairDevice(dev.pairingCode!, 'android');
+    expect(paired.status).toBe('active');
+    expect(paired.pairingCode).toBeNull();
+    await expect(staffApi.pairDevice(dev.pairingCode!, 'android')).rejects.toMatchObject({ code: 'NOT_FOUND' }); // one use
+    await d.setDeviceStatus(dev.id, 'disabled');
+    expect((await d.devices()).find((x) => x.id === dev.id)?.status).toBe('disabled');
+    await d.removeDevice(dev.id);
+    expect((await d.devices()).some((x) => x.id === dev.id)).toBe(false);
+    expect((await d.audit()).map((a) => a.action)).toEqual(expect.arrayContaining(['device.register', 'device.disable', 'device.remove']));
   });
 });

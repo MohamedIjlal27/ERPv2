@@ -3,7 +3,7 @@ import { Animated, Easing, Pressable, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { ArrowLeft, CheckCircle2, Nfc, XCircle } from 'lucide-react-native';
-import { equalShare, fullShare, mulBp, newIdempotencyKey, parseAmountToMinor, PayError, remainingMinor, type SplitMode, activeCurrency } from '@app/core';
+import { equalShare, fullShare, mulBp, newIdempotencyKey, normalizeReceiptTarget, parseAmountToMinor, type ReceiptChannel, PayError, remainingMinor, type SplitMode, activeCurrency } from '@app/core';
 import { createTerminal, staff, type Attempt } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, ChoiceGrid, Row, Segmented, Stack, Stepper, Text, TextField, space, useTheme } from '@app/ui';
@@ -151,6 +151,7 @@ export default function Terminal() {
           <AmountText minor={attempt.amountMinor} variant="display" />
           {outcome === 'approved' ? <Text variant="label" tone="text-muted">{`${attempt.receiptNo ?? ''} · ${L({ en: 'table updated', ar: 'تم تحديث الطاولة' })}`}</Text> : null}
           {outcome === 'timeout' ? <Text variant="body" tone="text-muted" align="center">{L({ en: "Don't charge again yet. The payment will confirm or fail by itself in a moment.", ar: 'لا تكرر التحصيل الآن. سيتأكد الدفع أو يفشل تلقائيًا بعد لحظات.' })}</Text> : null}
+          {outcome === 'approved' ? <SendReceipt attemptId={attempt.id} /> : null}
           <Stack gap={2} style={{ alignSelf: 'stretch' }}>
             {outcome !== 'approved' && outcome !== 'timeout' ? <Button full label={L({ en: 'Try again', ar: 'حاول مرة أخرى' })} onPress={() => { idem.current = newIdempotencyKey(); setAttempt(null); setOutcome(null); tb.reload(); setStep('amount'); }} /> : null}
             <Button full variant="secondary" testID="terminal-done" label={L({ en: 'Done', ar: 'تم' })} onPress={() => router.back()} />
@@ -158,5 +159,36 @@ export default function Terminal() {
         </Stack>
       ) : null}
     </Screen>
+  );
+}
+
+/** S40: give the guest their receipt without paper. Delivery needs a connected email/SMS provider; until then it is queued. */
+function SendReceipt({ attemptId }: { attemptId: string }) {
+  const L = useL();
+  const [channel, setChannel] = useState<ReceiptChannel>('sms');
+  const [to, setTo] = useState('');
+  const [state, setState] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ok = normalizeReceiptTarget(channel, to) !== null;
+  const send = async () => {
+    setBusy(true); setState(null);
+    try {
+      const r = await staff.sendReceipt(attemptId, channel, to);
+      setState({ tone: 'success', text: L({ en: `Receipt queued for ${r.to}`, ar: `تم وضع الإيصال في قائمة الإرسال إلى ${r.to}` }) });
+      setTo('');
+    } catch { setState({ tone: 'danger', text: L({ en: 'That address does not look right.', ar: 'هذا العنوان غير صحيح.' }) }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Card style={{ alignSelf: 'stretch' }}>
+      <Stack gap={2}>
+        <Text variant="label" weight="semibold">{L({ en: 'Send the receipt', ar: 'إرسال الإيصال' })}</Text>
+        <Segmented<ReceiptChannel> label={L({ en: 'Send by', ar: 'إرسال عبر' })} value={channel} onChange={(v) => { setChannel(v); setTo(''); setState(null); }} columns={2}
+          options={[{ value: 'sms', label: L({ en: 'SMS', ar: 'رسالة نصية' }) }, { value: 'email', label: L({ en: 'Email', ar: 'البريد' }) }]} />
+        <TextField ltr inputMode={channel === 'email' ? 'email' : 'tel'} label={channel === 'email' ? L({ en: 'Guest email', ar: 'بريد الضيف' }) : L({ en: 'Guest mobile', ar: 'جوال الضيف' })} value={to} onChangeText={setTo} />
+        {state ? <Banner tone={state.tone} body={state.text} /> : null}
+        <Button variant="secondary" label={L({ en: 'Send receipt', ar: 'إرسال الإيصال' })} disabled={!ok} loading={busy} onPress={() => void send()} />
+      </Stack>
+    </Card>
   );
 }

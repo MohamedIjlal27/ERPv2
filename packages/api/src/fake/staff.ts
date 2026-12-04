@@ -1,6 +1,6 @@
 import { can, mulBp, PayError, remainingMinor, RESERVATION_TTL_MS, type Bill } from '@app/core';
 import type { Attempt, FloorTable, StaffApi } from '../types';
-import { fakeDashboard } from './dashboard';
+import { fakeDashboard, pairDeviceDb, queueReceipt } from './dashboard';
 import { capture, read, recordEvent, release, reserve, tx, type AttemptRow, type FakeDb } from './store';
 
 const wait = (ms = 120 + Math.random() * 120) => new Promise((r) => setTimeout(r, ms));
@@ -75,6 +75,18 @@ export const fakeStaff: StaffApi = {
       return row;
     });
     return pub(a);
+  },
+
+  async sendReceipt(attemptId, channel, target) {
+    const s = me();
+    await wait();
+    return tx((db) => queueReceipt(db, attemptId, channel, target, s.name));
+  },
+
+  async pairDevice(code, platform) {
+    me();
+    await wait();
+    return tx((db) => pairDeviceDb(db, code, platform));
   },
 
   async terminalResult(attemptId, result) {

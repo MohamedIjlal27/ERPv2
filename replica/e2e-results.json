@@ -4,7 +4,9 @@
       "/opt/homebrew/Cellar/node@24/24.22.3/bin/node",
       "/Users/ijlalfairos/Documents/qClub/node_modules/.bin/playwright",
       "test",
-      "e2e/menu-manager.spec.ts"
+      "e2e/ops-modules.spec.ts",
+      "-g",
+      "TIP-1"
     ],
     "configFile": "/Users/ijlalfairos/Documents/qClub/playwright.config.ts",
     "rootDir": "/Users/ijlalfairos/Documents/qClub/e2e",
@@ -18,7 +20,7 @@
     "grepInvert": null,
     "maxFailures": 0,
     "metadata": {
-      "actualWorkers": 3
+      "actualWorkers": 2
     },
     "preserveOutput": "always",
     "projects": [
@@ -27,7 +29,7 @@
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
-          "actualWorkers": 3
+          "actualWorkers": 2
         },
         "id": "phone",
         "name": "phone",
@@ -43,7 +45,7 @@
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
-          "actualWorkers": 3
+          "actualWorkers": 2
         },
         "id": "desktop",
         "name": "desktop",
@@ -63,7 +65,7 @@
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
-          "actualWorkers": 3
+          "actualWorkers": 2
         },
         "name": "phone",
         "testDir": "/Users/ijlalfairos/Documents/qClub/e2e",
@@ -101,7 +103,7 @@
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
-          "actualWorkers": 3
+          "actualWorkers": 2
         },
         "name": "desktop",
         "testDir": "/Users/ijlalfairos/Documents/qClub/e2e",
@@ -163,13 +165,13 @@
   },
   "suites": [
     {
-      "title": "menu-manager.spec.ts",
-      "file": "menu-manager.spec.ts",
+      "title": "ops-modules.spec.ts",
+      "file": "ops-modules.spec.ts",
       "column": 0,
       "line": 0,
       "specs": [
         {
-          "title": "MENU-1 manager adds a scheduled item with options; guests see it and the venue look",
+          "title": "TIP-1 manager switches to a shared pool; every dirham is still paid out",
           "ok": true,
           "tags": [],
           "tests": [
@@ -184,12 +186,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 5935,
+                  "duration": 4462,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-04T17:03:17.607Z",
+                  "startTime": "2026-12-04T17:11:45.909Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -202,74 +204,17 @@
               "expectedStatus": "passed",
               "projectId": "desktop",
               "projectName": "desktop",
-              "results": [
-                {
-                  "workerIndex": 3,
-                  "parallelIndex": 1,
-                  "status": "passed",
-                  "duration": 5635,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-04T17:03:21.894Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "04ec6151236e7a67330a-a44d0a5032736dda6c31",
-          "file": "menu-manager.spec.ts",
-          "line": 3,
-          "column": 1
-        },
-        {
-          "title": "MENU-2 category time window shows \"Available\" notes to guests and blocks nothing it should not",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 45000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "phone",
-              "projectName": "phone",
               "results": [
                 {
                   "workerIndex": 1,
                   "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 3661,
+                  "duration": 4480,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-04T17:03:17.603Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            },
-            {
-              "timeout": 45000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "desktop",
-              "projectName": "desktop",
-              "results": [
-                {
-                  "workerIndex": 4,
-                  "parallelIndex": 2,
-                  "status": "passed",
-                  "duration": 3413,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-04T17:03:22.290Z",
+                  "startTime": "2026-12-04T17:11:45.907Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -277,123 +222,9 @@
               "status": "expected"
             }
           ],
-          "id": "04ec6151236e7a67330a-2a0dc9c7d198e54c4a19",
-          "file": "menu-manager.spec.ts",
-          "line": 31,
-          "column": 1
-        },
-        {
-          "title": "MENU-3 venue look: accent must keep white text readable",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 45000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "phone",
-              "projectName": "phone",
-              "results": [
-                {
-                  "workerIndex": 2,
-                  "parallelIndex": 2,
-                  "status": "passed",
-                  "duration": 2482,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-04T17:03:17.604Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            },
-            {
-              "timeout": 45000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "desktop",
-              "projectName": "desktop",
-              "results": [
-                {
-                  "workerIndex": 5,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 2367,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-04T17:03:24.281Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "04ec6151236e7a67330a-fc010cdb483bf3f1bf81",
-          "file": "menu-manager.spec.ts",
-          "line": 48,
-          "column": 1
-        },
-        {
-          "title": "MENU-4 a waiter can switch items off but cannot edit the menu",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 45000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "phone",
-              "projectName": "phone",
-              "results": [
-                {
-                  "workerIndex": 2,
-                  "parallelIndex": 2,
-                  "status": "passed",
-                  "duration": 1585,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-04T17:03:20.392Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            },
-            {
-              "timeout": 45000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "desktop",
-              "projectName": "desktop",
-              "results": [
-                {
-                  "workerIndex": 4,
-                  "parallelIndex": 2,
-                  "status": "passed",
-                  "duration": 1477,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-04T17:03:25.825Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "04ec6151236e7a67330a-6d8dd85b223df1808774",
-          "file": "menu-manager.spec.ts",
-          "line": 65,
+          "id": "eddb05d1356ffe3b5498-5c07ad01973f38ee4a04",
+          "file": "ops-modules.spec.ts",
+          "line": 3,
           "column": 1
         }
       ]
@@ -401,9 +232,9 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-04T17:03:17.049Z",
-    "duration": 10645.921,
-    "expected": 8,
+    "startTime": "2026-12-04T17:11:45.402Z",
+    "duration": 5377.317,
+    "expected": 2,
     "skipped": 0,
     "unexpected": 0,
     "flaky": 0

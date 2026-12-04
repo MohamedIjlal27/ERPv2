@@ -1,5 +1,5 @@
-import { can, isCurrency, validAccent, validateMenuItem, validateSchedule, isTrn, mulBp, PayError, pintAeInvoiceXml, portionsLeft, stockStatus, validStockQty, PLACEHOLDER_FEE_BP, refundableMinor, rescaleMinor, setActiveCurrency, validateSettings, type Action, type StaffRole } from '@app/core';
-import type { DashboardApi, PaymentDetail, PaymentRow, PosProviderInfo, PosSettings, Range, ReconDay, StaffSession, StockView } from '../types';
+import { allocateTips, can, isPairingCode, maskReceiptTarget, normalizeReceiptTarget, PAIRING_TTL_MS, type ReceiptChannel, DEFAULT_TIP_RULES, validateTipRules, isCurrency, validAccent, validateMenuItem, validateSchedule, isTrn, mulBp, PayError, pintAeInvoiceXml, portionsLeft, stockStatus, validStockQty, PLACEHOLDER_FEE_BP, refundableMinor, rescaleMinor, setActiveCurrency, validateSettings, type Action, type StaffRole } from '@app/core';
+import type { DashboardApi, DeviceRow, ReceiptDelivery, PaymentDetail, PaymentRow, PosProviderInfo, PosSettings, Range, ReconDay, StaffSession, StockView } from '../types';
 import { ORG_STAFF, POS_CATALOG, VENUES } from './seed';
 import { audit, getActiveVenue, read, refreshAvailability, seedStock, setActiveVenue, subscribe, tx, type AttemptRow, type FakeDb } from './store';
 
@@ -69,6 +69,41 @@ function guard(action: Action): StaffSession {
   if (getActiveVenue() !== s.venueId) setActiveVenue(s.venueId);
   if (!can(s.role, action)) throw new PayError('FORBIDDEN', { action });
   return s;
+}
+
+/** Receipts are queued and logged; the demo never sends anything. A real provider (email/SMS) drains the queue. */
+export function queueReceipt(db: FakeDb, attemptId: string, channel: ReceiptChannel, raw: string, by: string): ReceiptDelivery {
+  const a = db.attempts[attemptId];
+  if (!a || a.status !== 'captured') throw new PayError('NOT_FOUND');
+  const target = normalizeReceiptTarget(channel, raw);
+  if (!target) throw new PayError('INVALID_INPUT', { field: channel === 'email' ? 'email' : 'phone' });
+  db.receiptLog ??= [];
+  // the same receipt to the same place within a minute is a double click, not a second message
+  const recent = db.receiptLog.find((r) => r.attemptId === attemptId && r.channel === channel && r.to === maskReceiptTarget(channel, target) && Date.now() - Date.parse(r.at) < 60_000);
+  if (recent) return recent;
+  const row = { id: `rcp-${++db.seq}`, attemptId, at: new Date().toISOString(), channel, to: maskReceiptTarget(channel, target), by, status: 'queued' as const };
+  db.receiptLog.unshift(row);
+  if (channel === 'email') a.receiptEmail = target;
+  return row;
+}
+
+const code6 = (db: FakeDb) => {
+  const taken = new Set((db.devices ?? []).map((d) => d.pairingCode));
+  for (;;) { const c = String(100000 + Math.floor(Math.random() * 900000)); if (!taken.has(c)) return c; }
+};
+export function seedDevices(): DeviceRow[] {
+  const at = new Date(Date.now() - 2 * 3_600_000).toISOString();
+  return [
+    { id: 'dev-1', name: 'Front phone (demo terminal)', kind: 'softpos_phone', platform: 'android', status: 'active', pairingCode: null, pairingExpiresAt: null, lastSeenAt: at, adapter: 'fake', createdAt: at },
+    { id: 'dev-2', name: 'Counter receipt printer', kind: 'printer', platform: 'web', status: 'active', pairingCode: null, pairingExpiresAt: null, lastSeenAt: at, adapter: 'escpos', createdAt: at },
+  ];
+}
+export function pairDeviceDb(db: FakeDb, code: string, platform: 'ios' | 'android' | 'web', now = Date.now()): DeviceRow {
+  if (!isPairingCode(code)) throw new PayError('INVALID_INPUT', { field: 'code' });
+  const d = (db.devices ?? []).find((x) => x.status === 'pairing' && x.pairingCode === code);
+  if (!d || (d.pairingExpiresAt && Date.parse(d.pairingExpiresAt) < now)) throw new PayError('NOT_FOUND', { reason: 'bad_or_expired_code' });
+  d.status = 'active'; d.platform = platform; d.pairingCode = null; d.pairingExpiresAt = null; d.lastSeenAt = new Date(now).toISOString();
+  return structuredClone(d);
 }
 
 function stockView(db: FakeDb): StockView {
@@ -428,16 +463,103 @@ export const fakeDashboard: DashboardApi = {
     await wait();
     return read((db) => {
       const list = captured(db).filter((a) => inRange(a.capturedAt!, range) && a.refundedMinor < a.amountMinor);
-      const groups = new Map<string, AttemptRow[]>();
-      list.forEach((a) => groups.set(a.staffId ?? 'pool', [...(groups.get(a.staffId ?? 'pool') ?? []), a]));
-      return [...groups.entries()]
-        .map(([id, rows]) => {
-          const tips = rows.reduce((x, a) => x + a.tipMinor, 0);
-          const base = rows.reduce((x, a) => x + a.shareMinor, 0);
-          return { staffId: id === 'pool' ? null : id, name: db.staff.find((x) => x.id === id)?.name ?? 'Team pool', payments: rows.length, tipsMinor: tips, tipRateBp: base ? Math.round((tips / base) * 10_000) : 0 };
-        })
-        .filter((r) => can(s.role, 'tips.view_all') || r.staffId === s.staffId)
-        .sort((a, b) => b.tipsMinor - a.tipsMinor);
+      const rules = db.tipRules ?? DEFAULT_TIP_RULES;
+      const groups = new Map<string | null, AttemptRow[]>();
+      list.forEach((a) => groups.set(a.staffId ?? null, [...(groups.get(a.staffId ?? null) ?? []), a]));
+      const own = (id: string | null) => (groups.get(id) ?? []).reduce((x, a) => x + a.tipMinor, 0);
+      const attributed = [...groups.keys()].map((staffId) => ({ staffId, amountMinor: own(staffId) }));
+      const eligible = db.staff.filter((m) => m.active).map((m) => ({ staffId: m.id, role: m.role }));
+      const rows = allocateTips(attributed, eligible, rules).map((a) => {
+        const mine = groups.get(a.staffId) ?? [];
+        const base = mine.reduce((x, p) => x + p.shareMinor, 0);
+        return {
+          staffId: a.staffId, name: db.staff.find((x) => x.id === a.staffId)?.name ?? 'Team pool', payments: mine.length,
+          tipsMinor: a.amountMinor, ownTipsMinor: own(a.staffId), tipRateBp: base ? Math.round((own(a.staffId) / base) * 10_000) : 0,
+        };
+      });
+      return rows.filter((r) => can(s.role, 'tips.view_all') || r.staffId === s.staffId).sort((a, b) => b.tipsMinor - a.tipsMinor);
+    });
+  },
+
+  async sendPaymentReceipt(paymentId, channel, target) {
+    const s = guard('payments.view');
+    await wait();
+    return tx((db) => queueReceipt(db, paymentId, channel, target, s.name));
+  },
+
+  async receiptDeliveries(paymentId) {
+    guard('payments.view');
+    await wait();
+    return read((db) => (db.receiptLog ?? []).filter((r) => r.attemptId === paymentId).map(({ attemptId: _a, ...r }) => r));
+  },
+
+  async devices() {
+    guard('pos.manage');
+    await wait();
+    return read((db) => structuredClone(db.devices ?? seedDevices()).map((d) => (d.status === 'pairing' && d.pairingExpiresAt && Date.parse(d.pairingExpiresAt) < Date.now() ? { ...d, pairingCode: null } : d)));
+  },
+
+  async registerDevice(name, kind) {
+    const s = guard('pos.manage');
+    const n = name.trim();
+    if (n.length < 2 || n.length > 60) throw new PayError('INVALID_INPUT', { field: 'name' });
+    return tx((db) => {
+      db.devices ??= seedDevices();
+      const d: DeviceRow = { id: `dev-${++db.seq}`, name: n, kind, platform: null, status: 'pairing', pairingCode: code6(db), pairingExpiresAt: new Date(Date.now() + PAIRING_TTL_MS).toISOString(), lastSeenAt: null, adapter: kind === 'card_reader' ? 'stripe_terminal' : kind === 'printer' ? 'escpos' : 'fake', createdAt: new Date().toISOString() };
+      db.devices.push(d);
+      audit(db, s.name, 'device.register', 'device', `${n} (${kind})`);
+      return structuredClone(d);
+    });
+  },
+
+  async renameDevice(id, name) {
+    const s = guard('pos.manage');
+    const n = name.trim();
+    if (n.length < 2 || n.length > 60) throw new PayError('INVALID_INPUT', { field: 'name' });
+    await tx((db) => {
+      const d = (db.devices ??= seedDevices()).find((x) => x.id === id);
+      if (!d) throw new PayError('NOT_FOUND');
+      audit(db, s.name, 'device.rename', 'device', `${d.name} → ${n}`);
+      d.name = n;
+    });
+  },
+
+  async setDeviceStatus(id, status) {
+    const s = guard('pos.manage');
+    await tx((db) => {
+      const d = (db.devices ??= seedDevices()).find((x) => x.id === id);
+      if (!d) throw new PayError('NOT_FOUND');
+      if (d.status === 'pairing') throw new PayError('INVALID_INPUT', { reason: 'not_paired_yet' });
+      d.status = status;
+      audit(db, s.name, status === 'disabled' ? 'device.disable' : 'device.enable', 'device', d.name);
+    });
+  },
+
+  async removeDevice(id) {
+    const s = guard('pos.manage');
+    await tx((db) => {
+      const devices = (db.devices ??= seedDevices());
+      const d = devices.find((x) => x.id === id);
+      if (!d) throw new PayError('NOT_FOUND');
+      db.devices = devices.filter((x) => x.id !== id);
+      audit(db, s.name, 'device.remove', 'device', d.name);
+    });
+  },
+
+  async tipRules() {
+    guard('tips.view_own');
+    await wait();
+    return read((db) => structuredClone(db.tipRules ?? DEFAULT_TIP_RULES));
+  },
+
+  async saveTipRules(r) {
+    const s = guard('settings.manage');
+    const errors = validateTipRules(r);
+    if (errors.length) throw new PayError('INVALID_INPUT', { errors });
+    await tx((db) => {
+      db.tipRules = structuredClone(r);
+      db.venue.tipMode = r.mode === 'individual' ? 'individual' : 'pooled'; // the guest tip screen says who the tip goes to
+      audit(db, s.name, 'tips.rules', 'venue', r.mode === 'pooled_weighted' ? `weighted: ${Object.entries(r.weights).map(([k, v]) => `${k} ${v}`).join(', ')}` : r.mode);
     });
   },
 

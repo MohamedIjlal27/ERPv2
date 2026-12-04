@@ -11,3 +11,5 @@ export * from './escpos';
 export * from './stock';
 export * from './outbox';
 export * from './einvoice';
+export * from './tips';
+export * from './receipt';

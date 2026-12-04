@@ -246,6 +246,33 @@ export interface PaymentDetail extends PaymentRow {
   comment: string | null;
 }
 
+export type DeviceKind = 'softpos_phone' | 'card_reader' | 'printer' | 'kitchen_screen';
+export interface DeviceRow {
+  id: string;
+  name: string;
+  kind: DeviceKind;
+  platform: 'ios' | 'android' | 'web' | null;
+  status: 'pairing' | 'active' | 'disabled';
+  /** only while status is "pairing": shown once to the person setting the device up */
+  pairingCode: string | null;
+  pairingExpiresAt: string | null;
+  lastSeenAt: string | null;
+  /** what is behind it: the demo terminal, or a certified partner adapter */
+  adapter: string;
+  createdAt: string;
+}
+
+export interface ReceiptDelivery {
+  id: string;
+  at: string;
+  channel: import('@app/core').ReceiptChannel;
+  /** masked, e.g. s•••@example.com */
+  to: string;
+  by: string;
+  /** "queued" until an email/SMS provider is connected; the demo never sends anything */
+  status: 'queued' | 'sent';
+}
+
 export interface Overview {
   grossMinor: Minor;
   tipsMinor: Minor;
@@ -277,7 +304,10 @@ export interface TipRow {
   staffId: string | null;
   name: string;
   payments: number;
+  /** what this person receives under the venue's rule */
   tipsMinor: Minor;
+  /** tips paid on their own tables (the same as tipsMinor when each server keeps their own) */
+  ownTipsMinor: Minor;
   tipRateBp: number;
 }
 
@@ -339,6 +369,18 @@ export interface DashboardApi {
   refund(id: string, amountMinor: Minor, reason: string, idempotencyKey: string): Promise<RefundRow>;
   reconciliation(range: Range): Promise<ReconDay[]>;
   tips(range: Range): Promise<TipRow[]>;
+  /** send or re-send a receipt for a payment */
+  sendPaymentReceipt(paymentId: string, channel: import('@app/core').ReceiptChannel, target: string): Promise<ReceiptDelivery>;
+  receiptDeliveries(paymentId: string): Promise<ReceiptDelivery[]>;
+  devices(): Promise<DeviceRow[]>;
+  /** creates a device in "pairing" with a one-time 6-digit code, valid 15 minutes */
+  registerDevice(name: string, kind: DeviceKind): Promise<DeviceRow>;
+  renameDevice(id: string, name: string): Promise<void>;
+  setDeviceStatus(id: string, status: 'active' | 'disabled'): Promise<void>;
+  removeDevice(id: string): Promise<void>;
+  tipRules(): Promise<import('@app/core').TipRules>;
+  /** owner or manager. Changes how tips are shared from now on; the audit log records it. */
+  saveTipRules(r: import('@app/core').TipRules): Promise<void>;
   reviews(range: Range): Promise<ReviewRow[]>;
   listTables(): Promise<TableRow[]>;
   addTable(label: string, area: string): Promise<void>;
@@ -446,6 +488,10 @@ export interface StaffApi {
   terminalStart(i: TerminalStartInput): Promise<Attempt>;
   /** Fake only: the device reports the adapter outcome; a real backend waits for the PSP webhook instead. */
   terminalResult(attemptId: string, result: 'approved' | 'declined' | 'cancelled' | 'timeout'): Promise<Attempt>;
+  /** the staff app sends the receipt to the guest from the terminal screen (S40) */
+  sendReceipt(attemptId: string, channel: import('@app/core').ReceiptChannel, target: string): Promise<ReceiptDelivery>;
+  /** this phone joins the venue's devices with the code shown on the dashboard */
+  pairDevice(code: string, platform: 'ios' | 'android' | 'web'): Promise<DeviceRow>;
   notifications(): Promise<StaffNotification[]>;
   markAllRead(): Promise<void>;
   announcements(): Promise<Announcement[]>;

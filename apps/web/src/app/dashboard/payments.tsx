@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
-import { can, EMIRATES, isTrn, newIdempotencyKey, parseAmountToMinor, PayError, refundableMinor, vatIncluded, activeCurrency, type EInvoiceParty, type Emirate } from '@app/core';
-import { dashboard, type PaymentRow, type Range } from '@app/api';
+import { can, EMIRATES, normalizeReceiptTarget, type ReceiptChannel, isTrn, newIdempotencyKey, parseAmountToMinor, PayError, refundableMinor, vatIncluded, activeCurrency, type EInvoiceParty, type Emirate } from '@app/core';
+import { dashboard, type PaymentRow, type Range, type PaymentDetail } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, ChoiceGrid, Divider, Pill, Row, Segmented, Stack, Text, TextField, space, useTheme } from '@app/ui';
 import { DashShell, DataTable, LoadState, RangePicker, downloadText, fmtDateTime, useL, useLoad, useSession } from '@/features/dashboard/kit';
@@ -178,6 +178,7 @@ function Detail({ id }: { id: string }) {
                 <Text variant="body" tone="text-muted">{L({ en: 'Only owners and managers can issue refunds.', ar: 'يمكن للمالك والمدير فقط إجراء عمليات الاسترداد.' })}</Text>
               )}
             </Card>
+            {p.status !== 'failed' && p.status !== 'pending' ? <ReceiptCard p={p} /> : null}
             {can(session?.role, 'payments.refund') && p.status !== 'failed' ? <BusinessInvoiceCard paymentId={p.id} /> : null}
           </View>
         ) : null}
@@ -241,3 +242,55 @@ function BusinessInvoiceCard({ paymentId }: { paymentId: string }) {
     </Card>
   );
 }
+
+/** Send the guest their receipt again, or print it / save it as a PDF from the browser's print dialog. */
+function ReceiptCard({ p }: { p: PaymentDetail }) {
+  const L = useL();
+  const { locale, money } = useI18n();
+  const list = useLoad(() => dashboard.receiptDeliveries(p.id), [p.id]);
+  const [channel, setChannel] = useState<ReceiptChannel>('email');
+  const [to, setTo] = useState('');
+  const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ok = normalizeReceiptTarget(channel, to) !== null;
+  const send = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await dashboard.sendPaymentReceipt(p.id, channel, to);
+      setMsg({ tone: 'success', text: L({ en: `Receipt queued for ${r.to}.`, ar: `تم وضع الإيصال في قائمة الإرسال إلى ${r.to}.` }) });
+      setTo(''); list.reload();
+    } catch { setMsg({ tone: 'danger', text: L({ en: 'That address does not look right.', ar: 'هذا العنوان غير صحيح.' }) }); }
+    finally { setBusy(false); }
+  };
+  const printIt = () => {
+    if (typeof window === 'undefined') return;
+    const w = window.open('', '_blank', 'width=420,height=640');
+    if (!w) return;
+    const row = (k: string, v: string) => `<tr><td>${k}</td><td style="text-align:end">${v}</td></tr>`;
+    w.document.write(`<!doctype html><html lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${p.receiptNo ?? 'Receipt'}</title><style>body{font:14px system-ui,sans-serif;margin:24px;max-width:320px}table{width:100%;border-collapse:collapse}td{padding:4px 0}hr{border:0;border-top:1px dashed #999;margin:10px 0}h1{font-size:16px;margin:0 0 4px}small{color:#555}</style></head><body><h1>${esc(p.receiptNo ?? p.id)}</h1><small>${esc(fmtDateTime(p.at, locale))}</small><hr><table>${row(L({ en: 'Share of bill', ar: 'الحصة من الفاتورة' }), esc(money(p.shareMinor)))}${p.tipMinor ? row(L({ en: 'Tip', ar: 'الإكرامية' }), esc(money(p.tipMinor))) : ''}<tr><td colspan="2"><hr></td></tr>${row(`<b>${L({ en: 'Total', ar: 'الإجمالي' })}</b>`, `<b>${esc(money(p.amountMinor))}</b>`)}${p.refundedMinor ? row(L({ en: 'Refunded', ar: 'مسترد' }), esc(`-${money(p.refundedMinor)}`)) : ''}</table><hr><small>${esc(METHOD[p.method ?? ''] ?? '')}${p.cardLast4 ? ` ••${esc(p.cardLast4)}` : ''}</small><script>window.onload=function(){window.print()}</script></body></html>`);
+    w.document.close();
+  };
+  return (
+    <Card style={{ flexGrow: 1, flexBasis: 320 }}>
+      <Stack gap={3}>
+        <Text variant="h3">{L({ en: 'Receipt', ar: 'الإيصال' })}</Text>
+        {msg ? <Banner tone={msg.tone} body={msg.text} /> : null}
+        <Segmented<ReceiptChannel> label={L({ en: 'Send by', ar: 'إرسال عبر' })} value={channel} onChange={(c) => { setChannel(c); setTo(''); setMsg(null); }} columns={2}
+          options={[{ value: 'email', label: L({ en: 'Email', ar: 'البريد' }) }, { value: 'sms', label: L({ en: 'SMS', ar: 'رسالة نصية' }) }]} />
+        <TextField ltr inputMode={channel === 'email' ? 'email' : 'tel'} label={channel === 'email' ? L({ en: 'Guest email', ar: 'بريد الضيف' }) : L({ en: 'Guest mobile', ar: 'جوال الضيف' })} value={to} onChangeText={setTo} error={to && !ok ? '!' : null} />
+        <Row gap={2} style={{ flexWrap: 'wrap' }}>
+          <Button label={L({ en: 'Send receipt', ar: 'إرسال الإيصال' })} disabled={!ok} loading={busy} onPress={() => void send()} />
+          <Button variant="secondary" label={L({ en: 'Print or save as PDF', ar: 'طباعة أو حفظ PDF' })} onPress={printIt} />
+        </Row>
+        {(list.data ?? []).length ? (
+          <Stack gap={1}>
+            <Divider />
+            {(list.data ?? []).map((d) => <Text key={d.id} variant="caption" tone="text-muted">{`${fmtDateTime(d.at, locale)} · ${d.channel === 'email' ? 'Email' : 'SMS'} → ${d.to} · ${d.by} · ${d.status === 'queued' ? L({ en: 'queued (no email/SMS provider connected yet)', ar: 'في قائمة الإرسال (لا يوجد مزوّد بريد/رسائل متصل بعد)' }) : L({ en: 'sent', ar: 'أُرسل' })}`}</Text>)}
+          </Stack>
+        ) : null}
+      </Stack>
+    </Card>
+  );
+}
+
+const esc = (x: string) => x.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);

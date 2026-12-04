@@ -106,6 +106,10 @@ export interface FakeDb {
   charges: ChargeRule[];
   tables: (SeedTable & { staffId: string | null; area: string })[];
   staff: SeedStaff[];
+  /** how tips are shared (individual keeps each server's own) */
+  tipRules?: import('@app/core').TipRules;
+  devices?: import('../types').DeviceRow[];
+  receiptLog?: (import('../types').ReceiptDelivery & { attemptId: string })[];
   menu: Menu;
   refunds: Record<string, RefundRowDb>;
   audit: AuditRowDb[];
