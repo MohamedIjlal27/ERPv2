@@ -19,6 +19,12 @@ S2 feature broken no workaround, S3 broken with workaround or visibly wrong, S4 
 | BUG-011 | S4 | copy | When another guest holds the bill, the sheet said "Something was added or removed" | fixed ("Someone at your table is paying now") |
 | BUG-013 | S3 | ui | Tapping the same button again right after its action failed (e.g. Connect after an error) was ignored for 0.6 s | fixed (guard resets when `loading` ends); covered by POS-H1 |
 | BUG-012 | S4 | i18n | Bill item modifiers ("Extra nuts") stay English on the Arabic bill (no `name_ar` on modifiers) | open |
+| BUG-014 | S2 | ops | Tables added in the dashboard got QR tokens the guest side could not resolve: their QR codes showed "not found" in the demo | fixed (tokens carry the venue prefix); covered by PICK-1 |
+| BUG-015 | S2 | backend | Option groups and options had row security on but **no policy** (the first migration only said "same pattern one level deeper"): staff reading them directly got nothing | fixed in migration 0010; SQL check "option ids stay the same when edited" reads them as the owner |
+| BUG-016 | S2 | backend | Pairing-code guesses were never actually limited: a failed attempt raised an error, which rolled back the attempt counter | fixed: a wrong code returns null so the count survives; SQL check "too many wrong codes: locked" |
+| BUG-017 | S3 | ops | In an equal tip pool owners and managers shared tips because role shares were ignored | fixed: only roles with a share above 0 are in any pool; tests in core, demo backend and SQL |
+| BUG-018 | S3 | a11y | Register tile for an item outside its time window said "Not now" on screen but its spoken name said something else (WCAG 2.5.3) | fixed; caught by axe in POS-2, POS-3, POS-4 |
+| BUG-019 | S4 | ux | Saving an empty item form only complained about the price, not the missing name | fixed; MENU-1 |
 
 ## Details
 
@@ -64,8 +70,20 @@ table scroll region focusable, `Section hero` is the page's only h1.
 Bugs found: 13 (S1 1, S2 1, S3 7, S4 4). Fixed: 12. Open: 1 (S4). **No open S1 or S2.**
 Screenshots: `replica/clone-screens/` (36: phone + desktop, EN + AR, dashboard).
 
+## Results (2026-12-04, after the "complete system" round)
+
+| Suite | Cases | Passed | Failed |
+|---|---|---|---|
+| Playwright e2e (phone + desktop, axe on every new screen) | 120 | 120 | 0 |
+| vitest unit (core, demo backend, server, Supabase adapter) | 154 | 154 | 0 |
+| SQL on local Postgres 16 | 265 | 265 | 0 |
+
+Six more bugs found and fixed (BUG-014 to BUG-019). No open S1 or S2.
+
 ## Test-harness notes
 
+
+- The Button ignores a second tap of the same label within 600 ms (double-tap guard). E2E steps that fail validation and immediately retry the same button wait 700 ms first; a person never taps that fast.
 - Playwright tracing (`trace: retain-on-failure`) hangs on these React Native Web pages: tests sat 15 min in teardown.
   Tracing is off; screenshots on failure instead. With that, the full suite runs in ~1.2 min on 3 workers.
 

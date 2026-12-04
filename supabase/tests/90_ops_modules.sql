@@ -248,3 +248,12 @@ select t_eq((select pickup_number from orders where idempotency_key = 'pk-3'), n
 update orders set status = 'ready' where idempotency_key = 'pk-1';
 select t_eq((select status::text from orders where idempotency_key = 'pk-1'), 'ready', 'the ready status exists');
 select t_raises($$update orders set pickup_number = 2 where idempotency_key = 'pk-3'$$, '%one_pickup_number_per_day', 'a pickup number cannot repeat on the same day');
+
+-- tip rate needs the base each person's tips were paid on
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
+select tip_rules_save('20000000-0000-0000-0000-000000000001', 'individual', '{}');
+select t_eq((select base_minor from tips_report('20000000-0000-0000-0000-000000000001', now() + interval '9 days', now() + interval '11 days') where name = 'Waiter A'), 5000::bigint, 'report carries the base the tips were paid on');
+select tip_rules_save('20000000-0000-0000-0000-000000000001', 'pooled_equal', '{"waiter":1}');
+select t_eq((select base_minor from tips_report('20000000-0000-0000-0000-000000000001', now() + interval '9 days', now() + interval '11 days') where name = 'Waiter A'), 5000::bigint, 'and in a pool it is still their own tables''');
+reset role;

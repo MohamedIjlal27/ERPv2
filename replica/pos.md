@@ -62,6 +62,6 @@ the ticket.
 |---|---|---|
 | Hardware testing | printers, drawer, reader are written to public command sets/APIs only | the devices |
 | Arabic on paper | ESC/POS code page 437 prints ASCII; Arabic needs raster images | image rendering of receipts |
-| Credit notes (381) for refunds of business invoices | needed once B2B refunds happen | small addition to the e-invoice builder |
+| Credit notes (381) | built 2026-12-04 (follows a real refund; demo ASP only) | an Accredited Service Provider to validate the XML |
 | Native tablet app | browser works; native gives kiosk mode | Expo dev build |
 | Dashboard on Supabase | dashboard/staff/orders/rewards clients still use the demo data | client adapters (SQL exists) |

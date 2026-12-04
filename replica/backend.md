@@ -34,6 +34,18 @@ Totals at this point: **66 DB checks pass**, **58 vitest tests pass**.
 | `report-problem` | payer only | 5/hour | one open case per payment |
 | `card-machine` | guest bound to that table | 3/5 min | fixed this pass: previously any signed-in user could page any table |
 
+### Migration 0010 (2026-12-04): menu, look, tips, devices, receipts, credit notes, pickup
+
+Functions (all check the caller's role themselves; guests get none): `menu_save_item`, `menu_delete_item`, `menu_save_category`,
+`menu_delete_category`, `menu_move`, `venue_set_branding` (accent must pass WCAG AA with white text), `tip_rules_save`, `tips_report`,
+`device_register`, `device_pair` (returns null for a wrong code so attempts are counted: 8 per 10 minutes), `device_set_status`, `device_remove`,
+`receipt_queue` (full address kept in `receipt_targets`, readable by the server only), `next_credit_note_number`, `credit_note_creditable`.
+Rules in the database, not just the form: validation codes come back in the error DETAIL; a trigger refuses to put an item outside its time window
+on any bill; a trigger refuses a credit note for more than was refunded; pickup numbers are per venue per Dubai day and unique.
+`public_menu` and `guest_context` now carry photos, windows, suggestions, the venue look and the table kind. Option groups and options get the
+row-security policies the first migration forgot (BUG-015). Client: `packages/api/src/supabase/ops.ts` (unit-tested against a stand-in client; not run live).
+Still to do: the Edge Function that builds the credit-note XML and calls the ASP, and an email/SMS worker that drains `receipt_deliveries`.
+
 ## Roles and access
 
 `owner / manager / cashier / waiter` via `staff_roles` (org-wide or per venue), `diner` via `diners.user_id`,

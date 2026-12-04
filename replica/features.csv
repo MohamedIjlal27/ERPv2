@@ -1,6 +1,6 @@
 feature,area,priority,original,clone,notes
 QR table landing resolves venue + table,pay-at-table,must,yes,yes,"S01; P2 | build: S01; /t/{token}, invalid + paused states"
-NFC table tag opens same route,pay-at-table,should,yes,no,P12; generic NTAG with URL
+NFC table tag opens same route,pay-at-table,should,yes,partial,"P12; generic NTAG with URL | build: the printed QR sheet shows each table link with NFC-tag instructions (NTAG213/215, URL record); not tested on physical tags"
 Live bill from POS with line items,pay-at-table,must,yes,yes,S02; FakePOS in clone | build: S02 on FakePOS; real POS = adapter later
 5% VAT line + TRN on bill and receipt,pay-at-table,must,inferred,yes,UAE requirement; S02 S10 | build: inclusive VAT shown on bill + receipt with TRN
 Service charge line,pay-at-table,must,inferred,yes,"configurable per venue | build: venue charge rules, pro-rata in item split"
@@ -13,7 +13,7 @@ Tip presets + custom + no tip,pay-at-table,must,yes,yes,S07; P2 P5
 Tip attributed to table's staff member,pay-at-table,must,inferred,yes,P11 tips tracking | build: server on table at payment time; per-staff report
 Apple Pay / Google Pay,pay-at-table,must,yes,partial,via PSP hosted/wallet; FakeProvider first | build: buttons go through FakePSP; real wallet sheet needs PSP SDK + accounts
 Card via hosted PSP checkout only,pay-at-table,must,yes,partial,no card fields in our code (PCI SAQ A) | build: fake hosted page; no card fields anywhere; real PSP adapter not written
-E-receipt (view / send / PDF),pay-at-table,must,yes,partial,S10; P2 P5 | build: view + send (stub); no PDF yet
+E-receipt (view / send / PDF),pay-at-table,must,yes,partial,S10; P2 P5 | build: view + send queued by email/SMS + print/save as PDF from the dashboard; guest-side PDF and real email/SMS delivery need your provider
 Review prompt with rating routing,pay-at-table,should,yes,yes,"F09; high->external low->private+alert | build: >=4 external link, else private comment; staff alert needs staff app"
 Post-payment promo card,pay-at-table,could,yes,no,S12; P2
 Two guests paying one table concurrently,pay-at-table,must,inferred,yes,F05; per-payer reservations | build: cross-tab lock in fake; SQL 10-way race test
@@ -28,22 +28,22 @@ Browse menu by category,digital-menu,must,yes,yes,S16; P4 | build: S16 read-only
 Item detail with modifiers,digital-menu,must,yes,yes,"S17; P3 | build: S17 single/multi groups, min/max, sold-out modifiers, qty, kitchen note, live price"
 Allergen flags,digital-menu,must,yes,yes,P3
 Item availability toggle (86),digital-menu,must,yes,yes,P4 one-click hide | build: dashboard toggle -> guest menu updates live; audited
-Item + category availability schedules,digital-menu,should,yes,no,P4
+Item + category availability schedules,digital-menu,should,yes,yes,"P4 | build: time windows per item and category (venue time, past midnight ok), shown to guests as ""Available from…"", enforced when ordering (guest, register, staff) and by a database trigger; 7 core + 108 SQL checks cover it"
 Real-time menu updates,digital-menu,must,yes,partial,F19; Realtime | diff: 86 toggle reaches open guest tabs live in the fake (BroadcastChannel); Supabase menu topic not wired
-Menu branding/theme per venue,digital-menu,should,yes,no,P4
+Menu branding/theme per venue,digital-menu,should,yes,yes,"P4 | build: accent colour (must pass WCAG AA with white text), tagline, cover image and logo link; applied to guest pages in light mode"
 Menu translations EN/AR,digital-menu,must,inferred,yes,
-Menu search + dietary filter,digital-menu,could,no,partial,clone addition | build: search yes; dietary filter no
+Menu search + dietary filter,digital-menu,could,no,yes,"clone addition | build: search + vegan/vegetarian + ""without milk/gluten/eggs/nuts/sesame/fish"" filter; reflects what the venue entered, not a safety promise"
 Cart with modifiers and notes,order-and-pay,must,yes,yes,"S18; P3 | build: S18 per-table cart (sessionStorage), qty edit, revalidated against live menu"
-Upsell suggestions,order-and-pay,should,yes,no,P3 P4
+Upsell suggestions,order-and-pay,should,yes,yes,"P3 P4 | build: up to 3 ""goes well with"" items per dish, shown in the guest cart when orderable and not already in it"
 Order pay now,order-and-pay,must,yes,yes,F10 | build: order lines join the table bill; pay flow preselects exactly those lines (incl. service charge share)
 Order pay later (add to table bill),order-and-pay,must,yes,yes,F11; P12
 Order status tracking,order-and-pay,should,inferred,yes,S19 | build: S19 live stepper; rejected + refund-needed state
 Order alerts to staff + accept/reject,order-and-pay,must,yes,yes,S43; P3 | build: staff Orders tab with badge + notification; dashboard S55
 Push order to POS (adapter),order-and-pay,must,yes,partial,FakePOS | build: lines join our bill (FakePOS); real POS pushOrder is adapter work
 Standalone mode without POS,order-and-pay,must,yes,yes,P3 P5 | build: orders create/extend the table bill without a POS
-Counter / poolside ordering,order-and-pay,should,yes,partial,P3; Area entity | build: works for any table/area QR (e.g. pool loungers as tables); no counter pickup flow
+Counter / poolside ordering,order-and-pay,should,yes,yes,"P3; Area entity | build: pickup counters give guests a daily order number and a ""Ready for pickup"" step; staff mark ready from the dashboard or staff app"
 Create payment link (fixed or open amount),payment-links,must,yes,yes,"S63; P12 | build: S63 create fixed/open+min, expiry 1/7/30 d"
-Share via WhatsApp / SMS / email / copy,payment-links,must,yes,partial,P12; share sheet / deep links only | build: copy + WhatsApp share URL (staff picks recipient); SMS/email later
+Share via WhatsApp / SMS / email / copy,payment-links,must,yes,yes,"P12 | build: copy, WhatsApp, SMS and email share (the staff member picks the recipient in their own app)"
 Link expiry + expired page,payment-links,must,inferred,yes,S21; scheduled job | build: guest expired page yes; expiry job is backend | backend: pg_cron expire-links + expiry applied on read (40_guest.sql)
 Link statuses (active/paid/expired/cancelled),payment-links,must,inferred,yes,build: guest side | build: guest + dashboard; cancel from dashboard
 Deposits / partial link payments,payment-links,could,no,partial,clone addition for reservations | build: open-amount link with minimum
@@ -53,8 +53,8 @@ Terminal: preset tips on device,softpos,must,yes,yes,S38; P5 | build: venue pres
 Terminal: tap-to-pay UI,softpos,must,yes,yes,"S39; FakeTerminalAdapter only | build: S39 animated, cancel, haptics; FakeTerminalAdapter only (certified=false banner)"
 Terminal: auto-close table in POS,softpos,should,yes,partial,P5 | build: table closes in our data when fully paid; POS push is adapter work
 Terminal: standalone amount entry,softpos,must,yes,yes,F15; P5 | build: counter/events
-Terminal: receipt by QR/SMS/email,softpos,should,yes,no,S40 | build: shows receipt no. only
-Terminal device registry,softpos,should,inferred,no,S69 | build: S69 not built
+Terminal: receipt by QR/SMS/email,softpos,should,yes,partial,"S40 | build: SMS or email from the terminal result screen (queued and logged, masked recipient); QR receipt needs hosted receipt pages"
+Terminal device registry,softpos,should,inferred,yes,"S69 | build: Devices page, one-time 6-digit pairing code (15 min), disable/remove; pairing is rate-limited in the database; demo terminal until a certified partner is connected"
 Real certified tap-to-pay,softpos,skip,yes,no,needs certified PSP SDK + entitlement + PSP approval
 Staff OTP login,staff-app,must,yes,partial,S30; P11 | build: S30 phone + code UI shape; demo picker; real OTP in backend
 Role-based screens,staff-app,must,yes,yes,"P11 latest version | build: tabs + content gated by role (manager KPIs, 86 list)"
@@ -70,21 +70,21 @@ Dashboard overview KPIs by venue/date,dashboard,must,inferred,yes,"S51 | build: 
 Org > venue structure,dashboard,must,inferred,yes,"S52 | build: single demo venue; venue switcher + multi-venue RLS in backend | 2026-12-03: org staff with per-venue roles, dashboard venue switcher, data scoped per venue (fake) + RLS per venue (SQL)"
 Tables and areas management,dashboard,must,inferred,yes,"S53 | build: S53 add table + area, assign server, live open-bill status"
 QR code generation + print sheet,dashboard,must,inferred,yes,"S53 | build: qrcode lib, A4 print sheet via window.print"
-Menu manager,dashboard,must,yes,partial,S54; P4 | build: S54: 86 toggle (live to guests) + price edit; no create/modifiers/schedules/photos yet
+Menu manager,dashboard,must,yes,yes,"S54; P4 | build: create/edit/delete items and categories, option groups, photos (link), time windows, suggestions, reorder, sold-out switch; live to guests"
 Orders list,dashboard,must,inferred,yes,"S55 | build: S55 active/all, status actions, paid state, refund-needed banner"
 Payments list (QR/terminal/link),dashboard,must,yes,yes,"S56; P13 unified | build: S56 filters, search, waiter sees own only"
 Transaction detail,dashboard,must,inferred,yes,"S57 | build: S57 with VAT content, refunds history, rating/comment"
 Refunds full/partial with reason,dashboard,must,inferred,yes,"F16 | build: confirm step, cap = captured - refunded, idempotent, owner/manager only, audited"
 Reconciliation report (POS vs PSP vs payouts),dashboard,must,yes,partial,S58; P5 | build: S58 per business day; fees placeholder 2.5%; POS/payout values simulated
 Tips per staff report,dashboard,must,yes,yes,S59 | build: S59; waiters see own
-Tip pooling rules,dashboard,should,no,no,clone addition | build: table exists in schema; UI not built
+Tip pooling rules,dashboard,should,no,yes,"clone addition | build: individual, equal pool, or pool by role share; exact to the fil (money in = money out); guests are told who a tip goes to"
 Reviews and private feedback,dashboard,should,yes,yes,S60 | build: S60 distribution + feed
 Customers / club tiers / segments,dashboard,could,yes,no,S61; P11
 Campaign & rewards wizard,dashboard,could,yes,no,S62; P11
 Staff invite + roles per venue,dashboard,must,inferred,partial,S64 | build: S64 add/role/remove with owner-only guard; real SMS OTP invite in backend; per-venue roles need multi-venue
 POS integration settings,dashboard,must,yes,yes,"S65 | build: S65 not built | 2026-12-03: S65 /dashboard/pos: connect (owner), options + sync (owner/manager), log, audit; partner POSes refused honestly; migration 0005 + 50_pos.sql"
-Venue settings (tips/VAT/service/review URL/branding),dashboard,must,inferred,partial,"S66 | build: S66 tips/service/min/review routing, shared validation; no branding"
-Send receipt from dashboard,dashboard,should,yes,no,P5
+Venue settings (tips/VAT/service/review URL/branding),dashboard,must,inferred,yes,S66 | build: tips/service/min/review routing + currency + venue look (branding)
+Send receipt from dashboard,dashboard,should,yes,partial,"P5 | build: email or SMS, masked in the log, double-click safe; delivery needs an email/SMS provider (queued until then)"
 Reports export (sales/VAT/tips/refunds),dashboard,must,inferred,yes,S67 | build: S67 CSV with BOM for Arabic Excel
 Audit log,dashboard,must,no,yes,"clone requirement | build: S68 + audit entries on refunds, roles, menu, links, tables, settings"
 Rewards partner insights,dashboard,could,yes,no,S70; P7
@@ -134,17 +134,20 @@ Supabase guest adapter (EXPO_PUBLIC_DATA=supabase),backend,must,yes,partial,gues
 Email receipts,backend,should,yes,no,needs Resend/Postmark + your domain
 Payment link reserve on Supabase,payment-links,must,yes,partial,fake works; link-reserve Edge Function not written
 Halabill POS: PIN lock and register per venue,pos,should,no,yes,"/pos; 2026-12-03; own POS (addition, not in reference)"
-Halabill POS: tickets on the shared bill (dine-in / takeaway / quick sale),pos,should,no,yes,"ticket = bill guests pay by QR; e2e POS-2"
-Halabill POS: seats + courses + send to kitchen/bar + fire course,pos,should,no,yes,"core routeLines; e2e + unit"
-Halabill POS: kitchen display (stations / ageing / all-day / bump / recall),pos,should,no,yes,"/pos/kitchen"
-Halabill POS: discounts / comps / voids with manager PIN approval,pos,should,no,yes,"audit log; e2e POS-3"
-Halabill POS: cash / card / guest QR / split payments,pos,should,no,partial,"card reader simulated"
-Halabill POS: shifts / float / paid in-out / blind count / X-Z report,pos,should,no,yes,"/pos/shift; SQL 60_pos_register"
-Halabill POS: printers / cash drawer / offline mode / inventory,pos,could,no,no,"hardware + later work (replica/pos.md)"
-POS: currency per venue (9 currencies; 3-decimal dinars),pos,should,no,yes,"owner setting; open bills lock it; face value kept"
-POS: receipt/kitchen printers + cash drawer (ESC/POS),pos,should,no,partial,"virtual/browser work; USB/serial/Epson ePOS untested on hardware"
-POS: offline mode (outbox replay),pos,should,no,yes,"ring-in/send/cash/new tickets offline; e2e OFF-1"
-POS: stock + recipes + auto sold-out,pos,should,no,yes,"dashboard Stock page; SQL stock functions"
-POS: register on Supabase,pos,should,no,partial,"client + SQL written and tested locally; not run on a live project"
-POS: card reader via payment partner (Stripe Terminal),pos,should,no,partial,"server-driven; not run against Stripe"
-UAE e-invoicing (PINT AE) for business customers,payments,should,no,partial,"XML + demo ASP; needs an Accredited Service Provider"
+Halabill POS: tickets on the shared bill (dine-in / takeaway / quick sale),pos,should,no,yes,ticket = bill guests pay by QR; e2e POS-2
+Halabill POS: seats + courses + send to kitchen/bar + fire course,pos,should,no,yes,core routeLines; e2e + unit
+Halabill POS: kitchen display (stations / ageing / all-day / bump / recall),pos,should,no,yes,/pos/kitchen
+Halabill POS: discounts / comps / voids with manager PIN approval,pos,should,no,yes,audit log; e2e POS-3
+Halabill POS: cash / card / guest QR / split payments,pos,should,no,partial,card reader simulated
+Halabill POS: shifts / float / paid in-out / blind count / X-Z report,pos,should,no,yes,/pos/shift; SQL 60_pos_register
+Halabill POS: printers / cash drawer / offline mode / inventory,pos,could,no,no,hardware + later work (replica/pos.md)
+POS: currency per venue (9 currencies; 3-decimal dinars),pos,should,no,yes,owner setting; open bills lock it; face value kept
+POS: receipt/kitchen printers + cash drawer (ESC/POS),pos,should,no,partial,virtual/browser work; USB/serial/Epson ePOS untested on hardware
+POS: offline mode (outbox replay),pos,should,no,yes,ring-in/send/cash/new tickets offline; e2e OFF-1
+POS: stock + recipes + auto sold-out,pos,should,no,yes,dashboard Stock page; SQL stock functions
+POS: register on Supabase,pos,should,no,partial,client + SQL written and tested locally; not run on a live project
+POS: card reader via payment partner (Stripe Terminal),pos,should,no,partial,server-driven; not run against Stripe
+UAE e-invoicing (PINT AE) for business customers,payments,should,no,partial,XML + demo ASP; needs an Accredited Service Provider
+Business credit notes (UAE e-invoice type 381),payments,should,no,yes,"clone addition | build: credit note follows a real refund, never more than refunded (also enforced by the database); PINT AE XML; not validated by an ASP yet"
+Device pairing by code (staff phone joins the venue),staff-app,should,no,yes,clone addition | build: staff.pairDevice + device_pair (rate-limited)
+Tip report with base (tip rate) per person,dashboard,could,no,yes,clone addition | build: tips_report SQL + dashboard

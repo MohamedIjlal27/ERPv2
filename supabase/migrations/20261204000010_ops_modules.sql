@@ -413,7 +413,7 @@ end $$;
 -- Who gets what for a period. Individual keeps each server's own tables; pooled adds every tip up and splits it exactly
 -- between active staff whose role has a share above 0 (equal: same share each). Money in = money out.
 create or replace function tips_report(p_venue uuid, p_from timestamptz, p_to timestamptz)
-returns table (staff_id uuid, name text, payments bigint, tips_minor bigint, own_tips_minor bigint)
+returns table (staff_id uuid, name text, payments bigint, tips_minor bigint, own_tips_minor bigint, base_minor bigint)
 language plpgsql stable security definer set search_path = public as $$
 declare rules tip_pool_rules; total bigint; ids uuid[]; ws numeric[]; parts bigint[]; me uuid[]; seeall boolean;
 begin
@@ -425,8 +425,8 @@ begin
   if rules.id is null or rules.mode = 'individual' then
     return query
       select a.staff_id, coalesce(max(s.display_name), 'Team pool')::text, (count(distinct a.attempt_id) filter (where a.amount_minor > 0))::bigint,
-             sum(a.amount_minor)::bigint, sum(a.amount_minor)::bigint
-      from tip_allocations a left join staff_members s on s.id = a.staff_id
+             sum(a.amount_minor)::bigint, sum(a.amount_minor)::bigint, coalesce(sum(pa.share_minor) filter (where a.amount_minor > 0), 0)::bigint
+      from tip_allocations a left join staff_members s on s.id = a.staff_id left join payment_attempts pa on pa.id = a.attempt_id
       where a.venue_id = p_venue and a.created_at >= p_from and a.created_at < p_to and (seeall or a.staff_id = any(me))
       group by a.staff_id order by 4 desc;
     return;
@@ -441,16 +441,17 @@ begin
   ) m where coalesce((rules.weights->>m.role)::numeric, 0) > 0;
   if ids is null then
     -- nobody is in the pool: the money stays visible as unallocated
-    return query select null::uuid, 'Team pool'::text, 0::bigint, total, total where total <> 0 and seeall;
+    return query select null::uuid, 'Team pool'::text, 0::bigint, total, total, 0::bigint where total <> 0 and seeall;
     return;
   end if;
   parts := split_exact(total, ws);
   return query
-    select ids[k], s.display_name::text, coalesce(o.n, 0)::bigint, parts[k], coalesce(o.tips, 0)::bigint
+    select ids[k], s.display_name::text, coalesce(o.n, 0)::bigint, parts[k], coalesce(o.tips, 0)::bigint, coalesce(o.base, 0)::bigint
     from generate_subscripts(ids, 1) k
     join staff_members s on s.id = ids[k]
-    left join (select a.staff_id as sid, sum(a.amount_minor) as tips, count(distinct a.attempt_id) filter (where a.amount_minor > 0) as n
-               from tip_allocations a where a.venue_id = p_venue and a.created_at >= p_from and a.created_at < p_to group by a.staff_id) o on o.sid = ids[k]
+    left join (select a.staff_id as sid, sum(a.amount_minor) as tips, count(distinct a.attempt_id) filter (where a.amount_minor > 0) as n,
+                      coalesce(sum(pa.share_minor) filter (where a.amount_minor > 0), 0) as base
+               from tip_allocations a left join payment_attempts pa on pa.id = a.attempt_id where a.venue_id = p_venue and a.created_at >= p_from and a.created_at < p_to group by a.staff_id) o on o.sid = ids[k]
     where seeall or ids[k] = any(me) order by parts[k] desc;
 end $$;
 

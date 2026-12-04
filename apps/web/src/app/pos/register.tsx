@@ -228,7 +228,7 @@ function TicketView({ id }: { id: string }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
         {items.map((i) => (
           <Pressable key={i.id} role="button" disabled={!orderableNow(i) || closed} onPress={() => add(i)}
-            aria-label={`${tx(i.name)}, ${money(i.priceMinor)}${i.available ? (orderableNow(i) ? '' : ', not on the menu at this time') : ', sold out'}`}
+            aria-label={`${tx(i.name)}, ${money(i.priceMinor)}${i.available ? (orderableNow(i) ? '' : ', not now') : ', sold out'}`}
             style={{ flexBasis: wide ? 150 : '45%', flexGrow: 1, maxWidth: wide ? 220 : undefined, minHeight: 88, padding: space[3], borderRadius: radius.lg, backgroundColor: orderableNow(i) ? c.surface : c['surface-2'], borderWidth: 1, borderColor: c.border, justifyContent: 'space-between' }}>
             <Text variant="label" weight="semibold">{tx(i.name)}</Text>
             <Row style={{ justifyContent: 'space-between' }}>

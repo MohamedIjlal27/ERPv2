@@ -212,3 +212,7 @@ New tokens (cool neutrals, emerald, Inter), restyled primitives, marketing hero 
 ## POS completion (2026-12-03)
 
 Currency per venue, printers + drawer, stock, offline mode, register on Supabase (migrations 0007–0008), card reader (terminal-charge), UAE e-invoices (0009, einvoice-issue). 96/96 e2e, 106/106 unit, 155/155 SQL, 10 functions. Fixes: dialogs under the page (portal), offline cash without cached pricing, no receipt numbers on the database side.
+
+## Complete-system round (2026-12-04)
+
+Menu editor + time windows + venue look + upsells + dietary filter + pickup counters; tip pooling, device registry, receipts by email/SMS + print, business credit notes; migration 0010 and `supabase/tests/90_ops_modules.sql`; typed Supabase client for the new functions. 120/120 e2e, 154/154 unit, 265/265 SQL. Parity 86.7%, 66 of 83 must-haves done. Six bugs found and fixed (BUG-014 to BUG-019), including a missing row-security policy and a rate limit that never counted.

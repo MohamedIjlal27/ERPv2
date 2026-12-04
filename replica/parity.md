@@ -1,15 +1,15 @@
 # Parity report (replica-diff)
 
-Date: 2026-12-03. Compared against the reference as mapped in `replica/recon.md` (public pages, store
+Date: 2026-12-04 (updated; first written 2026-12-03). Compared against the reference as mapped in `replica/recon.md` (public pages, store
 listings, help pages, public videos). Parity means "does the same job", not "looks the same": the clone's
 brand, copy and visuals are original on purpose.
 
 ## Verdict: **not shippable** (yet)
 
-- Feature parity **81.1%** (weighted; must 3, should 2, could 1; partial = half). Was 78.0% before the 2026-12-03 update below.
-- Must-haves: **63 done, 20 partial, 0 missing of 83**. Partial must-haves still mean not shippable.
+- Feature parity **86.7%** (weighted; must 3, should 2, could 1; partial = half). Was 81.1% before the 2026-12-04 update below, 78.0% before that.
+- Must-haves: **66 done, 17 partial, 0 missing of 83**. Partial must-haves still mean not shippable.
 - Bugs: no open S1 or S2 (`replica/bugs.md`).
-- Most of the 22 partials are blocked on things only the owner can provide (a PSP account, an SMS/OTP
+- Most of the remaining partials are blocked on things only the owner can provide (a PSP account, an SMS/OTP
   provider, EAS dev builds, a Supabase project, POS partner access), not on code that is missing here.
 - The entrepreneur fixes (no guest fee, no preselected tip, usable points, one-tap cancel with a 48 h refund,
   card-machine option, problem reports, offer schedules, 100% tips copy) are built, so once the gaps close the
@@ -98,6 +98,8 @@ shorter because they carry no customer logos, stats or testimonials (not ours to
 
 ## Top five to build next
 
+(Item 4 below, the menu manager, was built on 2026-12-04; see the update at the end.)
+
 1. Connect a real PSP in test mode (your account) and run F01/F08/F16 against it.
 2. Supabase adapters for dashboard/staff/orders/rewards + `link-reserve`; run the e2e suite with `EXPO_PUBLIC_DATA=supabase` against a staging project.
 3. Real OTP sign-in (staff, diners) with your SMS provider.
@@ -118,3 +120,34 @@ partner's programme; the screen says so instead of pretending to connect. The Su
 is still fake (the SQL and RLS behind it are tested).
 
 **Verdict unchanged: not shippable** while 20 must-haves are partial (mostly PSP, OTP and Supabase adapters).
+
+
+## Update 2026-12-04: the "complete system" round
+
+| Area | Before | Now | Proof |
+|---|---|---|---|
+| Menu manager | 86 switch + price only | create/edit/delete items and categories, option groups, photos (link), time windows, "goes well with" suggestions, reorder | 7 core + 7 demo-backend + 4 e2e (MENU-1…4) + 26 SQL checks |
+| Item and category time windows | missing | shown to guests ("Available from 07:00 today"), enforced at order time in the guest cart, register and staff app, and by a database trigger | core `menu-edit.test.ts`, SQL |
+| Venue look (branding) | missing | accent (AA-checked), tagline, cover, logo; applied to guest pages | MENU-3, SQL contrast checks |
+| Upsell suggestions | missing | up to 3 per dish in the guest cart | core + demo backend |
+| Dietary filter | search only | vegan / vegetarian / without milk, gluten, eggs, nuts, sesame, fish | DIET-1 |
+| Pickup counters | tables only | daily order number, "Ready for pickup" step | PICK-1, SQL |
+| Payment-link sharing | copy + WhatsApp | + SMS + email | LINK-1 |
+| Tip pooling | schema only | individual / equal pool / by role, exact to the fil | 7 core + 2 backend + 7 SQL + TIP-1/2 |
+| Device registry (S69) | missing | Devices page, one-time pairing code, disable/remove, rate-limited pairing | DEV-1/2, SQL |
+| Receipts | guest view + send stub | + dashboard and terminal send by email/SMS (queued, masked), print/save as PDF | RCPT-1, SQL |
+| Business credit notes | missing | type 381 after a real refund, never more than refunded | 4 core + 2 backend + 8 SQL |
+| Supabase | guest + register | + typed client for the new database functions (menu, tips, devices, receipts, look), unit-tested against a stand-in client | 7 adapter tests |
+
+**Layout:** S16 Menu now has a dietary filter (was 75 close, now 85 close); S10 Receipt still has no guest-side PDF.
+
+**Behaviour diff, new rows:** menu at the wrong hour (reference: item shown, order fails late (inferred); clone: item shown with
+"Available from…" and cannot be added). Pickup (reference: inferred cashier-called numbers; clone: number on the guest's
+phone and a ready step). Tips (reference: reviews say staff lose part of tips to the platform; clone: 100% to staff, pool
+rule visible to staff and guests).
+
+**Still blocking "shippable" (17 partial must-haves):** PSP in test mode, real OTP (staff, diners), Supabase adapters for
+dashboard, staff, orders and rewards, real email/SMS/push delivery, native QR scan on a device, and the Supabase menu topic.
+These need your accounts; see `deploy.md`.
+
+**Verdict unchanged: not shippable.** Score if every blocked item were done: 100% of reference rows.
