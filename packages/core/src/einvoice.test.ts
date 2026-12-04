@@ -53,3 +53,45 @@ describe('PINT AE e-invoice', () => {
     expect(pintAeInvoiceXml({ ...base, buyer: { ...base.buyer, legalName: 'A & B <Events>' } })).toContain('A &amp; B &lt;Events&gt;');
   });
 });
+
+import { pintAeCreditNoteXml, validateCreditNote, vatInside, type CreditNoteInput } from './einvoice';
+
+const credit: CreditNoteInput = {
+  number: 'CN-2027-000001', uuid: '0f6b5b52-8b2f-4a8e-9a79-0f0f1d1f0b11', issueDate: '2027-01-09', currency: 'AED', vatRateBp: 500,
+  seller: base.seller, buyer: base.buyer,
+  original: { number: 'INV-2027-000001', issueDate: '2027-01-05', totalMinor: 25190 }, alreadyCreditedMinor: 0,
+  reason: 'Dish sent back', creditMinor: 10500,
+};
+
+describe('PINT AE credit note', () => {
+  it('points at the original invoice, type 381, and splits VAT exactly', () => {
+    const x = pintAeCreditNoteXml(credit);
+    expect(x).toContain('<CreditNote ');
+    expect(tag(x, 'CreditNoteTypeCode')).toEqual(['381']);
+    expect(x).toContain('<cac:InvoiceDocumentReference><cbc:ID>INV-2027-000001</cbc:ID>');
+    expect(vatInside(10500, 500)).toBe(500);
+    expect(tag(x, 'TaxAmount')).toEqual(['5.00', '5.00']);
+    expect(tag(x, 'TaxExclusiveAmount')).toEqual(['100.00']);
+    expect(tag(x, 'PayableAmount')).toEqual(['105.00']);
+    expect(cents(tag(x, 'TaxExclusiveAmount')[0]) + 500).toBe(10500);
+  });
+  it('rounds VAT half-even and always reconciles', () => {
+    for (const g of [1, 7, 105, 1001, 12_345, 99_999]) {
+      const v = vatInside(g, 500);
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(g - v).toBeGreaterThanOrEqual(0);
+    }
+    expect(vatInside(21, 500)).toBe(1); // exactly 1.0
+    expect(vatInside(10, 500)).toBe(0); // 0.476 -> 0
+  });
+  it('refuses more than the invoice, no reason, bad TRNs and zero', () => {
+    expect(validateCreditNote({ ...credit, creditMinor: 25191 })).toEqual(['EXCEEDS_INVOICE']);
+    expect(validateCreditNote({ ...credit, alreadyCreditedMinor: 20000, creditMinor: 6000 })).toEqual(['EXCEEDS_INVOICE']);
+    expect(validateCreditNote({ ...credit, reason: ' ', creditMinor: 0 })).toEqual(['REASON', 'AMOUNT']);
+    expect(validateCreditNote({ ...credit, buyer: { ...credit.buyer, trn: '12' } })).toEqual(['BUYER_TRN']);
+    expect(() => pintAeCreditNoteXml({ ...credit, creditMinor: 0 })).toThrow(/CREDITNOTE_INVALID/);
+  });
+  it('escapes markup in the reason', () => {
+    expect(pintAeCreditNoteXml({ ...credit, reason: 'Wrong <order> & "tip"' })).toContain('Wrong &lt;order&gt; &amp; &quot;tip&quot;');
+  });
+});

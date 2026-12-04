@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { BookOpen, X } from 'lucide-react-native';
-import { nextOpening, orderableNow, PayError } from '@app/core';
+import { DIET_ALLERGENS, DIET_TAGS, matchesDiet, nextOpening, orderableNow, PayError } from '@app/core';
 import { api, type I18nText, type Menu, type MenuItem } from '@app/api';
 import { useI18n } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Pill, Row, Skeleton, StateView, Stack, Text, TextField, radius, space, useTheme } from '@app/ui';
@@ -29,6 +29,8 @@ export default function MenuScreen() {
   const [q, setQ] = useState('');
   const [active, setActive] = useState<string | null>(null);
   const [open, setOpen] = useState<MenuItem | null>(null);
+  const [tags, setTags] = useState<string[]>([]);
+  const [avoid, setAvoid] = useState<string[]>([]);
   const tx = (x: I18nText) => (locale === 'ar' && x.ar ? x.ar : x.en);
 
   const load = () => {
@@ -50,9 +52,9 @@ export default function MenuScreen() {
     const needle = q.trim().toLowerCase();
     return menu.categories
       .filter((cat) => !active || cat.id === active || needle)
-      .map((cat) => ({ ...cat, items: cat.items.filter((i) => !needle || [i.name.en, i.name.ar ?? '', i.description.en, i.description.ar ?? ''].some((s) => s.toLowerCase().includes(needle))) }))
+      .map((cat) => ({ ...cat, items: cat.items.filter((i) => matchesDiet(i, { tags, avoid }) && (!needle || [i.name.en, i.name.ar ?? '', i.description.en, i.description.ar ?? ''].some((s) => s.toLowerCase().includes(needle)))) }))
       .filter((cat) => cat.items.length);
-  }, [menu, q, active]);
+  }, [menu, q, active, tags, avoid]);
 
   if (err) {
     return (
@@ -98,6 +100,28 @@ export default function MenuScreen() {
         })}
         </View>
       </ScrollView>
+      <View role="group" aria-label={t('menu.filter')} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+        {DIET_TAGS.map((tg) => {
+          const on = tags.includes(tg);
+          return (
+            <Pressable key={tg} role="button" aria-pressed={on} onPress={() => setTags((x) => (on ? x.filter((y) => y !== tg) : [...x, tg]))}
+              style={{ minHeight: 44, paddingHorizontal: space[3], borderRadius: radius.pill, justifyContent: 'center', borderWidth: 1, borderColor: on ? c.accent : c['border-input'], backgroundColor: on ? c['accent-soft'] : c.surface }}>
+              <Text variant="label" weight="semibold" tone={on ? 'on-accent-soft' : 'text'}>{tx(TAG[tg]!)}</Text>
+            </Pressable>
+          );
+        })}
+        {DIET_ALLERGENS.map((a) => {
+          const on = avoid.includes(a);
+          return (
+            <Pressable key={a} role="button" aria-pressed={on} onPress={() => setAvoid((x) => (on ? x.filter((y) => y !== a) : [...x, a]))}
+              style={{ minHeight: 44, paddingHorizontal: space[3], borderRadius: radius.pill, justifyContent: 'center', borderWidth: 1, borderColor: on ? c.accent : c['border-input'], backgroundColor: on ? c['accent-soft'] : c.surface }}>
+              <Text variant="label" weight="semibold" tone={on ? 'on-accent-soft' : 'text'}>{t('menu.filter.avoid', { name: tx(ALLERGEN[a]!) })}</Text>
+            </Pressable>
+          );
+        })}
+        {tags.length || avoid.length ? <Button size="sm" variant="ghost" label={t('menu.filter.clear')} onPress={() => { setTags([]); setAvoid([]); }} /> : null}
+      </View>
+      {tags.length || avoid.length ? <Text variant="caption" tone="text-muted">{t('menu.filter.note')}</Text> : null}
       {filtered.length === 0 ? <Text variant="body" tone="text-muted">{t('menu.noResults', { q })}</Text> : null}
       {filtered.map((cat) => (
         <Stack key={cat.id} gap={2}>

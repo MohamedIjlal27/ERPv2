@@ -3,12 +3,11 @@ import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Check, ChefHat, XCircle } from 'lucide-react-native';
 import { api, orders, type GuestOrder, type I18nText } from '@app/api';
+import { orderSteps } from '@app/core';
 import { useI18n, type MessageKey } from '@app/i18n';
 import { AmountText, Banner, Button, Card, Row, Skeleton, StateView, Stack, Text, space, useTheme } from '@app/ui';
 import { GuestShell } from '@/components/GuestShell';
 import { useGuest } from '@/features/guest/GuestContext';
-
-const STEPS = ['placed', 'accepted', 'preparing', 'served'] as const;
 
 /** S19 order status, live. */
 export default function OrderStatus() {
@@ -32,12 +31,23 @@ export default function OrderStatus() {
   if (!o) return <GuestShell title={t('order.title')}><Stack gap={2} aria-busy><Skeleton height={64} /><Skeleton height={120} /></Stack></GuestShell>;
 
   const failed = o.status === 'rejected' || o.status === 'cancelled';
-  const idx = STEPS.indexOf(o.status as (typeof STEPS)[number]);
+  const pickup = o.pickupNumber !== null;
+  const STEPS = orderSteps(pickup);
+  const idx = o.status === 'served' && pickup ? STEPS.length - 1 : STEPS.indexOf(o.status);
   const lines = g.bill?.items.filter((i) => o.billLineIds.includes(i.id)) ?? [];
   const unpaid = lines.some((i) => !i.voided && i.claimedQty < i.qty - 1e-9);
 
   return (
-    <GuestShell title={t('order.title')} subtitle={t('landing.table', { label: o.tableLabel })}>
+    <GuestShell title={t('order.title')} subtitle={pickup ? t('landing.counter', { label: o.tableLabel }) : t('landing.table', { label: o.tableLabel })}>
+      {pickup && !failed ? (
+        <Card>
+          <Stack gap={1} style={{ alignItems: 'center' }}>
+            <Text variant="label" tone="text-muted">{t('order.pickup')}</Text>
+            <Text variant="display" level={2} aria-label={`${t('order.pickup')} ${o.pickupNumber}`}>{`#${o.pickupNumber}`}</Text>
+            {o.status === 'ready' ? <Banner tone="success" title={t('order.status.ready')} /> : <Text variant="caption" tone="text-muted" align="center">{t('order.pickupHint')}</Text>}
+          </Stack>
+        </Card>
+      ) : null}
       {failed ? (
         <Banner tone="danger" title={t(`order.status.${o.status}` as MessageKey)} body={o.refundNeeded ? t('order.refundNeeded') : undefined} />
       ) : (

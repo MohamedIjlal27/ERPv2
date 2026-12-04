@@ -35,6 +35,8 @@ export interface TablePublic {
   id: string;
   label: string;
   serverFirstName: string | null;
+  /** a counter or pool bar: guests get an order number and are told when it is ready */
+  kind?: 'table' | 'counter';
 }
 
 export interface GuestContext {
@@ -315,6 +317,7 @@ export interface TableRow {
   id: string;
   label: string;
   area: string;
+  kind?: 'table' | 'counter';
   qrToken: string;
   staffId: string | null;
   staffName: string | null;
@@ -383,7 +386,7 @@ export interface DashboardApi {
   saveTipRules(r: import('@app/core').TipRules): Promise<void>;
   reviews(range: Range): Promise<ReviewRow[]>;
   listTables(): Promise<TableRow[]>;
-  addTable(label: string, area: string): Promise<void>;
+  addTable(label: string, area: string, kind?: 'table' | 'counter'): Promise<void>;
   assignServer(tableId: string, staffId: string | null): Promise<void>;
   listStaff(): Promise<StaffRow[]>;
   inviteStaff(name: string, phone: string, role: StaffRole): Promise<void>;
@@ -398,6 +401,9 @@ export interface DashboardApi {
   /** UAE e-invoice (PINT AE) for a business customer, sent to the Accredited Service Provider */
   issueBusinessInvoice(paymentId: string, buyer: import('@app/core').EInvoiceParty): Promise<BusinessInvoice>;
   businessInvoices(): Promise<BusinessInvoice[]>;
+  /** credit note (type 381) for money refunded on a business-invoiced payment; never more than was refunded */
+  issueCreditNote(invoiceNumber: string, amountMinor: Minor, reason: string): Promise<CreditNoteRow>;
+  creditNotes(): Promise<CreditNoteRow[]>;
   stock(): Promise<StockView>;
   /** receive (+), waste (-) or count (set the real number); reason required for waste and counts */
   stockAdjust(itemId: string, kind: 'receive' | 'waste' | 'count', qty: number, reason: string): Promise<StockView>;
@@ -536,6 +542,8 @@ export interface GuestOrder {
   lines: OrderLine[];
   billLineIds: string[];
   tableLabel: string;
+  /** counter orders only: the number called out when ready */
+  pickupNumber: number | null;
   createdAt: string;
   refundNeeded: boolean;
 }
@@ -796,6 +804,20 @@ export interface BusinessInvoice {
   totalMinor: Minor;
   currency: string;
   /** what the Accredited Service Provider said */
+  status: 'accepted' | 'submitted' | 'rejected';
+  aspRef: string | null;
+  aspMessage: string | null;
+  xml: string;
+}
+
+export interface CreditNoteRow {
+  number: string;
+  invoiceNumber: string;
+  paymentId: string;
+  issuedAt: string;
+  totalMinor: Minor;
+  currency: string;
+  reason: string;
   status: 'accepted' | 'submitted' | 'rejected';
   aspRef: string | null;
   aspMessage: string | null;

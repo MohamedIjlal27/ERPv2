@@ -57,6 +57,7 @@ export interface OrderDb {
   totalMinor: number;
   lines: { menuItemId?: string; name: { en: string; ar?: string }; qty: number; unitPriceMinor: number; modifiers: { en: string; ar?: string }[]; note: string | null }[];
   billLineIds: string[];
+  pickupNumber?: number | null;
   createdAt: string;
   refundNeeded: boolean;
 }
@@ -104,10 +105,11 @@ export interface FakeDb {
   v: 3;
   venue: VenuePublic;
   charges: ChargeRule[];
-  tables: (SeedTable & { staffId: string | null; area: string })[];
+  tables: (SeedTable & { staffId: string | null; area: string; kind?: 'table' | 'counter' })[];
   staff: SeedStaff[];
   /** how tips are shared (individual keeps each server's own) */
   tipRules?: import('@app/core').TipRules;
+  creditNotes?: import('../types').CreditNoteRow[];
   devices?: import('../types').DeviceRow[];
   receiptLog?: (import('../types').ReceiptDelivery & { attemptId: string })[];
   menu: Menu;

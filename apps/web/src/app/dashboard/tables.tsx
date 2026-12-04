@@ -5,7 +5,7 @@ import QRCode from 'qrcode';
 import { Printer } from 'lucide-react-native';
 import { can, PayError } from '@app/core';
 import { dashboard, type StaffRow, type TableRow } from '@app/api';
-import { AmountText, Banner, Button, Card, ChoiceGrid, Pill, Row, Stack, Text, TextField, space, useTheme } from '@app/ui';
+import { AmountText, Banner, Button, Card, ChoiceGrid, Pill, Row, Segmented, Stack, Text, TextField, space, useTheme } from '@app/ui';
 import { DashShell, LoadState, useL, useLoad, useSession } from '@/features/dashboard/kit';
 
 const origin = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : 'https://example.invalid');
@@ -34,13 +34,14 @@ function TablesScreen() {
   const staff = useLoad<StaffRow[]>(() => (manage ? dashboard.listStaff() : Promise.resolve([])), [manage]);
   const [label, setLabel] = useState('');
   const [area, setArea] = useState('Indoor');
+  const [kind, setKind] = useState<'table' | 'counter'>('table');
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
 
   const add = async () => {
     setErr(null);
     try {
-      await dashboard.addTable(label, area);
+      await dashboard.addTable(label, area, kind);
       setLabel('');
     } catch (e) {
       const code = e instanceof PayError ? e.code : 'UNKNOWN';
@@ -59,7 +60,9 @@ function TablesScreen() {
             <Row gap={3} style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
               <View style={{ minWidth: 160, flexGrow: 1 }}><TextField label={L({ en: 'New table name or number', ar: 'اسم أو رقم الطاولة الجديدة' })} value={label} onChangeText={setLabel} error={err} /></View>
               <View style={{ minWidth: 160, flexGrow: 1 }}><TextField label={L({ en: 'Area', ar: 'المنطقة' })} value={area} onChangeText={setArea} /></View>
-              <Button label={L({ en: 'Add table', ar: 'إضافة طاولة' })} disabled={!label.trim()} onPress={() => void add()} />
+              <Segmented<'table' | 'counter'> label={L({ en: 'Kind', ar: 'النوع' })} value={kind} onChange={setKind} columns={2}
+                options={[{ value: 'table', label: L({ en: 'Table', ar: 'طاولة' }) }, { value: 'counter', label: L({ en: 'Pickup counter', ar: 'كاونتر استلام' }) }]} />
+              <Button label={kind === 'counter' ? L({ en: 'Add counter', ar: 'إضافة كاونتر' }) : L({ en: 'Add table', ar: 'إضافة طاولة' })} disabled={!label.trim()} onPress={() => void add()} />
             </Row>
           </Card>
         ) : null}
@@ -101,6 +104,7 @@ function PrintSheet() {
   return (
     <DashShell title={{ en: 'QR sheet', ar: 'ورقة رموز QR' }} requires="payments.view"
       action={<Button label={L({ en: 'Print', ar: 'طباعة' })} onPress={() => Platform.OS === 'web' && window.print()} />}>
+      <Banner tone="info" title={L({ en: 'Prefer tap over scan? Use an NFC tag', ar: 'تفضّل اللمس على المسح؟ استخدم بطاقة NFC' })} body={L({ en: 'Write the link under each code onto an NTAG213 or NTAG215 sticker as a URL record (any free NFC writer app). A tap then opens the same page as the QR code. Not tested on physical tags yet.', ar: 'اكتب الرابط أسفل كل رمز على ملصق NTAG213 أو NTAG215 كسجل URL (بأي تطبيق مجاني لكتابة NFC). اللمس يفتح الصفحة نفسها كرمز QR. لم يُختبر على بطاقات فعلية بعد.' })} />
       <Banner tone="info" body={L({ en: 'Print on A4. Each code opens that table\'s bill. Laminate or use table stands; replace damaged codes from this page.', ar: 'اطبع على ورق A4. كل رمز يفتح فاتورة الطاولة. استخدم حوامل أو غلافًا واقيًا، واطبع بديلًا للرموز التالفة من هذه الصفحة.' })} />
       <LoadState state={s}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[6] }}>
@@ -108,7 +112,8 @@ function PrintSheet() {
             <View key={t.id} style={{ width: 200, alignItems: 'center', gap: space[2], padding: space[3], borderWidth: 1, borderStyle: 'dashed', borderColor: '#999' }}>
               <Qr token={t.qrToken} size={160} label={`Table ${t.label}`} />
               <Text variant="h3">{`${L({ en: 'Table', ar: 'طاولة' })} ${t.label}`}</Text>
-              <Text variant="caption" tone="text-muted" align="center">{L({ en: 'Scan to see the bill and pay', ar: 'امسح الرمز لعرض الفاتورة والدفع' })}</Text>
+              <Text variant="caption" tone="text-muted" align="center">{L({ en: 'Scan or tap to see the bill and pay', ar: 'امسح أو المس لعرض الفاتورة والدفع' })}</Text>
+              <Text variant="caption" tone="text-muted" align="center" style={{ direction: 'ltr' } as never}>{`${typeof window !== 'undefined' ? window.location.host : ''}/t/${t.qrToken}`}</Text>
             </View>
           ))}
         </View>

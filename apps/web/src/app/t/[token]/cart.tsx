@@ -76,7 +76,7 @@ export default function CartScreen() {
   return (
     <GuestShell
       title={t('cart.title')}
-      subtitle={g.ctx ? t('landing.table', { label: g.ctx.table.label }) : undefined}
+      subtitle={g.ctx ? (g.ctx.table.kind === 'counter' ? t('landing.counter', { label: g.ctx.table.label }) : t('landing.table', { label: g.ctx.table.label })) : undefined}
       footer={
         <Stack gap={2}>
           <Button size="lg" full testID="order-pay-now" label={`${t('cart.payNow')} · ${money(cart.totalMinor)}`} loading={busy === 'now'} disabled={!!busy || !g.online} onPress={() => void place('now')} />

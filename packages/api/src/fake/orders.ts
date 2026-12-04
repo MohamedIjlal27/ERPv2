@@ -1,14 +1,15 @@
-import { can, canMoveOrder, PayError, priceLine, type BillItem } from '@app/core';
+import { can, canMoveOrder, nextPickupNumber, PayError, priceLine, type BillItem } from '@app/core';
 import type { GuestOrder, OrderRow, OrdersApi } from '../types';
 import { fakeDashboard } from './dashboard';
 import { applyItems, audit, consumeStock, findMenuItem, newBill, notify_, read, tx, type FakeDb, type OrderDb } from './store';
 
+const dubaiDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
 const wait = (ms = 150 + Math.random() * 150) => new Promise((r) => setTimeout(r, ms));
 
 function toGuest(db: FakeDb, o: OrderDb): GuestOrder {
   return {
     id: o.id, status: o.status, payMode: o.payMode, totalMinor: o.totalMinor, lines: o.lines, billLineIds: o.billLineIds,
-    tableLabel: db.tables.find((t) => t.id === o.tableId)?.label ?? '', createdAt: o.createdAt, refundNeeded: o.refundNeeded,
+    tableLabel: db.tables.find((t) => t.id === o.tableId)?.label ?? '', pickupNumber: o.pickupNumber ?? null, createdAt: o.createdAt, refundNeeded: o.refundNeeded,
   };
 }
 
@@ -44,10 +45,11 @@ export const fakeOrders: OrdersApi = {
         totalMinor: billItems.reduce((s, b) => s + b.lineTotalMinor, 0),
         lines: priced.map((p) => ({ menuItemId: p.item.id, name: p.item.name, qty: p.line.qty, unitPriceMinor: p.unitMinor, modifiers: p.mods.map((m) => m.name), note: p.line.note?.trim() || null })),
         billLineIds: billItems.map((b) => b.id), createdAt: new Date().toISOString(), refundNeeded: false,
+        pickupNumber: table.kind === 'counter' ? nextPickupNumber(Object.values(db.orders).filter((x) => x.pickupNumber && dubaiDay(x.createdAt) === dubaiDay(new Date().toISOString())).map((x) => x.pickupNumber!)) : null,
       };
       db.orders[orderId] = o;
       db.idem[`order:${idempotencyKey}`] = orderId;
-      notify_(db, { type: 'order', staffId: table.staffId, title: `New order · table ${table.label}`, body: o.lines.map((l) => `${l.qty}× ${l.name.en}`).join(', ') + (payMode === 'now' ? ' · paying now' : '') });
+      notify_(db, { type: 'order', staffId: table.staffId, title: table.kind === 'counter' ? `New order #${o.pickupNumber} · ${table.label}` : `New order · table ${table.label}`, body: o.lines.map((l) => `${l.qty}× ${l.name.en}`).join(', ') + (payMode === 'now' ? ' · paying now' : '') });
       return toGuest(db, o);
     });
   },
@@ -67,7 +69,7 @@ export const fakeOrders: OrdersApi = {
     await wait();
     return read((db) =>
       Object.values(db.orders)
-        .filter((o) => scope === 'all' || ['placed', 'accepted', 'preparing'].includes(o.status))
+        .filter((o) => scope === 'all' || ['placed', 'accepted', 'preparing', 'ready'].includes(o.status))
         .filter((o) => s.role !== 'waiter' || db.tables.find((t) => t.id === o.tableId)?.staffId === s.staffId)
         .map((o): OrderRow => {
           const bill = db.bills[o.billId];

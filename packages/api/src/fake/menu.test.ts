@@ -3,6 +3,7 @@ import { fakeDashboard as d } from './dashboard';
 import { fakeApi } from './index';
 import { fakeOrders } from './orders';
 import { fakeStaff as staffApi } from './staff';
+import { fakePosApp as posApp } from './pos';
 import { resetDb } from './store';
 
 const draft = {
@@ -147,5 +148,63 @@ describe('receipts and devices', () => {
     await d.removeDevice(dev.id);
     expect((await d.devices()).some((x) => x.id === dev.id)).toBe(false);
     expect((await d.audit()).map((a) => a.action)).toEqual(expect.arrayContaining(['device.register', 'device.disable', 'device.remove']));
+  });
+});
+
+describe('credit notes for business invoices', () => {
+  const buyer = { legalName: 'Gulf Events FZ-LLC', trn: '100200300400503', street: 'Khalifa Street 12', city: 'Abu Dhabi', emirate: 'AUH' as const };
+  it('a credit note follows a real refund and can never exceed it', async () => {
+    resetDb();
+    // a real, bill-backed payment through the register (seeded history has no bills to invoice)
+    posApp.setDeviceVenue('venue-demo');
+    await posApp.pinSignIn('2222');
+    const t = await posApp.openTicket({ kind: 'dine_in', tableId: 'table-9', guests: 2 });
+    const fish = (await fakeApi.getMenu('')).categories.flatMap((c) => c.items).find((i) => i.id === 'i-fish')!;
+    const full = await posApp.addLine(t.id, { menuItemId: fish.id, modifierIds: [], qty: 1 });
+    await posApp.payCard(t.id, full.totalMinor, 0, 'k-cn-pay', 'approved');
+    await d.signIn('st-mgr');
+    const p = (await d.listPayments({ range: '30d' })).find((r) => r.status === 'captured' && r.channel === 'pos')!;
+    const inv = await d.issueBusinessInvoice(p.id, buyer);
+    await expect(d.issueCreditNote(inv.number, 100, 'Dish sent back')).rejects.toMatchObject({ code: 'EXCEEDS_REMAINING' }); // nothing refunded yet
+    await d.refund(p.id, 1000, 'Dish sent back', 'k-cn-1');
+    await expect(d.issueCreditNote(inv.number, 1001, 'Dish sent back')).rejects.toMatchObject({ code: 'EXCEEDS_REMAINING' });
+    const cn = await d.issueCreditNote(inv.number, 1000, 'Dish sent back');
+    expect(cn.number).toMatch(/^CN-\d{4}-000001$/);
+    expect(cn.xml).toContain('<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>');
+    expect(cn.xml).toContain(inv.number);
+    await expect(d.issueCreditNote(inv.number, 1, 'Again')).rejects.toMatchObject({ code: 'EXCEEDS_REMAINING' }); // already credited in full
+    await d.refund(p.id, 500, 'Second refund', 'k-cn-2');
+    expect((await d.issueCreditNote(inv.number, 500, 'Second refund')).number).toMatch(/000002$/);
+    expect((await d.creditNotes()).map((c) => c.totalMinor)).toEqual([500, 1000]);
+  });
+  it('cashiers cannot issue credit notes', async () => {
+    resetDb();
+    await d.signIn('st-cash');
+    await expect(d.issueCreditNote('INV-2027-000001', 100, 'x')).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+});
+
+describe('pickup counters', () => {
+  it('counter orders get a daily number and a ready step; table orders stay as they were', async () => {
+    resetDb();
+    await d.signIn('st-mgr');
+    await d.addTable('Pool bar', 'Pool', 'counter');
+    const tables = await d.listTables();
+    const counter = tables.find((t) => t.label === 'Pool bar')!;
+    expect(counter.kind).toBe('counter');
+    const g = await fakeApi.guestSession(counter.qrToken);
+    expect(g.table.kind).toBe('counter');
+    const line = [{ menuItemId: 'i-lemon', modifierIds: [] as string[], qty: 1 }];
+    const o1 = await fakeOrders.placeOrder(counter.id, line, 'now', 'k-p1');
+    const o2 = await fakeOrders.placeOrder(counter.id, line, 'now', 'k-p2');
+    expect([o1.pickupNumber, o2.pickupNumber]).toEqual([1, 2]);
+    const tableOrder = await fakeOrders.placeOrder('table-3', line, 'later', 'k-p3');
+    expect(tableOrder.pickupNumber).toBeNull();
+    await fakeOrders.setOrderStatus(o1.id, 'accepted');
+    await fakeOrders.setOrderStatus(o1.id, 'ready');
+    expect((await fakeOrders.getOrder(o1.id)).status).toBe('ready');
+    await expect(fakeOrders.setOrderStatus(o1.id, 'preparing')).rejects.toMatchObject({ code: 'BILL_NOT_PAYABLE' }); // cannot go backwards
+    await fakeOrders.setOrderStatus(o1.id, 'served');
+    expect((await fakeOrders.listOrders({ scope: 'active' })).some((o) => o.id === o1.id)).toBe(false);
   });
 });

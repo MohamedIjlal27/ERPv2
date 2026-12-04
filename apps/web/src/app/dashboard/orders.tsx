@@ -7,11 +7,11 @@ import { AmountText, Banner, Button, Card, Pill, Row, Segmented, Stack, Text, sp
 import { DashShell, LoadState, fmtDateTime, useL, useLoad, useSession } from '@/features/dashboard/kit';
 
 export const ORDER_LABEL: Record<OrderStatus, { en: string; ar: string }> = {
-  placed: { en: 'New', ar: 'جديد' }, accepted: { en: 'Accepted', ar: 'مقبول' }, preparing: { en: 'Preparing', ar: 'قيد التحضير' },
+  placed: { en: 'New', ar: 'جديد' }, accepted: { en: 'Accepted', ar: 'مقبول' }, preparing: { en: 'Preparing', ar: 'قيد التحضير' }, ready: { en: 'Ready', ar: 'جاهز' },
   served: { en: 'Served', ar: 'تم التقديم' }, rejected: { en: 'Rejected', ar: 'مرفوض' }, cancelled: { en: 'Cancelled', ar: 'ملغى' },
 };
 const ACTION: Partial<Record<OrderStatus, { en: string; ar: string }>> = {
-  accepted: { en: 'Accept', ar: 'قبول' }, preparing: { en: 'Preparing', ar: 'قيد التحضير' }, served: { en: 'Served', ar: 'تم التقديم' }, rejected: { en: 'Reject', ar: 'رفض' },
+  accepted: { en: 'Accept', ar: 'قبول' }, preparing: { en: 'Preparing', ar: 'قيد التحضير' }, ready: { en: 'Ready for pickup', ar: 'جاهز للاستلام' }, served: { en: 'Served', ar: 'تم التقديم' }, rejected: { en: 'Reject', ar: 'رفض' },
 };
 
 /** S55 orders: live queue with status actions. */

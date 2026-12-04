@@ -43,12 +43,14 @@ export function priceLine(item: PricedItem, modifierIds: readonly string[], qty:
   return { ok: true, unitMinor, totalMinor: unitMinor * qty };
 }
 
-export type OrderStatus = 'placed' | 'accepted' | 'preparing' | 'served' | 'rejected' | 'cancelled';
+export type OrderStatus = 'placed' | 'accepted' | 'preparing' | 'ready' | 'served' | 'rejected' | 'cancelled';
 
 export const ORDER_NEXT: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
   placed: ['accepted', 'rejected', 'cancelled'],
-  accepted: ['preparing', 'served', 'rejected'],
-  preparing: ['served'],
+  accepted: ['preparing', 'ready', 'served', 'rejected'],
+  preparing: ['ready', 'served'],
+  /** counter orders: waiting at the pass for the guest to collect */
+  ready: ['served'],
   served: [],
   rejected: [],
   cancelled: [],
@@ -162,4 +164,31 @@ export function contrastRatio(a: string, b: string): number {
 /** A venue accent must carry white button text at WCAG AA (4.5:1). */
 export function validAccent(hex: string): boolean {
   return /^#[0-9a-fA-F]{6}$/.test(hex) && contrastRatio(hex, '#ffffff') >= 4.5;
+}
+
+// ---------------------------------------------------------------- dietary filter
+export interface DietFilter {
+  /** must carry every one of these tags (vegan, vegetarian, ...) */
+  tags: readonly string[];
+  /** must contain none of these allergens */
+  avoid: readonly string[];
+}
+export const DIET_TAGS = ['vegan', 'vegetarian'] as const;
+export const DIET_ALLERGENS = ['gluten', 'milk', 'eggs', 'nuts', 'sesame', 'fish'] as const;
+
+/**
+ * "Vegan" also satisfies "vegetarian". This only reflects what the venue entered: it is a convenience,
+ * never a safety promise, and the menu keeps saying "tell staff about allergies".
+ */
+export function matchesDiet(item: { tags: readonly string[]; allergens: readonly string[] }, f: DietFilter): boolean {
+  const has = (t: string) => item.tags.includes(t) || (t === 'vegetarian' && item.tags.includes('vegan'));
+  return f.tags.every(has) && !f.avoid.some((a) => item.allergens.includes(a));
+}
+
+/** The steps a guest sees: pickup orders end at "ready", table orders at "served". */
+export const orderSteps = (pickup: boolean): readonly OrderStatus[] => (pickup ? ['placed', 'accepted', 'preparing', 'ready'] : ['placed', 'accepted', 'preparing', 'served']);
+
+/** Next pickup number for a counter: 1, 2, 3 ... restarting each business day (venue time). */
+export function nextPickupNumber(todaysNumbers: readonly number[]): number {
+  return todaysNumbers.reduce((m, n) => Math.max(m, n), 0) + 1;
 }

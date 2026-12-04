@@ -44,7 +44,7 @@ export const fakeApi: DataApi = {
       const ctx: GuestContext = {
         sessionId: `sess-${qrToken}`,
         venue: structuredClone(db.venue),
-        table: { id: table.id, label: table.label, serverFirstName: server?.name ?? null },
+        table: { id: table.id, label: table.label, serverFirstName: server?.name ?? null, kind: table.kind ?? 'table' },
       };
       return ctx;
     });

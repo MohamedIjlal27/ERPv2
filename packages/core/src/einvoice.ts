@@ -145,3 +145,109 @@ export function pintAeInvoiceXml(i: EInvoiceInput): string {
 </Invoice>
 `;
 }
+
+// ---------------------------------------------------------------- credit notes (type 381)
+export interface CreditNoteInput {
+  number: string;
+  uuid: string;
+  issueDate: string;
+  currency: string;
+  vatRateBp: number;
+  seller: EInvoiceParty;
+  buyer: EInvoiceParty;
+  /** the invoice being credited */
+  original: { number: string; issueDate: string; totalMinor: Minor };
+  /** what was already credited by earlier credit notes on the same invoice */
+  alreadyCreditedMinor: Minor;
+  reason: string;
+  /** VAT-inclusive amount handed back */
+  creditMinor: Minor;
+}
+
+export type CreditNoteError = 'SELLER_TRN' | 'BUYER_TRN' | 'REASON' | 'AMOUNT' | 'EXCEEDS_INVOICE';
+
+export function validateCreditNote(i: CreditNoteInput): CreditNoteError[] {
+  const e: CreditNoteError[] = [];
+  if (!isTrn(i.seller.trn)) e.push('SELLER_TRN');
+  if (!isTrn(i.buyer.trn)) e.push('BUYER_TRN');
+  if (i.reason.trim().length < 3) e.push('REASON');
+  if (!Number.isInteger(i.creditMinor) || i.creditMinor <= 0) e.push('AMOUNT');
+  else if (i.alreadyCreditedMinor + i.creditMinor > i.original.totalMinor) e.push('EXCEEDS_INVOICE');
+  return e;
+}
+
+/** VAT inside a VAT-inclusive amount, rounded half-even like the rest of the app. */
+export const vatInside = (grossMinor: Minor, rateBp: number): Minor => {
+  const n = grossMinor * rateBp;
+  const d = 10_000 + rateBp;
+  const q = Math.floor(n / d);
+  const r = n - q * d;
+  return r * 2 < d ? q : r * 2 > d ? q + 1 : q % 2 === 0 ? q : q + 1;
+};
+
+/** PINT AE credit note (type 381) that points at the original invoice. Amounts reconcile exactly. */
+export function pintAeCreditNoteXml(i: CreditNoteInput): string {
+  const errors = validateCreditNote(i);
+  if (errors.length) throw new Error(`CREDITNOTE_INVALID:${errors.join(',')}`);
+  const dp = currencyInfo(i.currency).decimals;
+  const amt = (m: Minor) => (m / 10 ** dp).toFixed(dp);
+  const cur = `currencyID="${i.currency}"`;
+  const vat = vatInside(i.creditMinor, i.vatRateBp);
+  const net = i.creditMinor - vat;
+  const pct = (i.vatRateBp / 100).toString();
+  const taxCat = `<cbc:ID>S</cbc:ID><cbc:Percent>${pct}</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>`;
+  const party = (p: EInvoiceParty) => `
+    <cac:Party>
+      <cbc:EndpointID schemeID="0235">${esc(p.trn.slice(0, 10))}</cbc:EndpointID>
+      <cac:PostalAddress>
+        <cbc:StreetName>${esc(p.street)}</cbc:StreetName>
+        <cbc:CityName>${esc(p.city)}</cbc:CityName>
+        <cbc:CountrySubentity>${p.emirate}</cbc:CountrySubentity>
+        <cac:Country><cbc:IdentificationCode>AE</cbc:IdentificationCode></cac:Country>
+      </cac:PostalAddress>
+      <cac:PartyTaxScheme><cbc:CompanyID>${esc(p.trn)}</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>
+      <cac:PartyLegalEntity><cbc:RegistrationName>${esc(p.legalName)}</cbc:RegistrationName></cac:PartyLegalEntity>
+    </cac:Party>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:CustomizationID>urn:peppol:pint:billing-1@ae-1</cbc:CustomizationID>
+  <cbc:ProfileID>urn:peppol:bis:billing</cbc:ProfileID>
+  <cbc:ProfileExecutionID>00000000</cbc:ProfileExecutionID>
+  <cbc:ID>${esc(i.number)}</cbc:ID>
+  <cbc:UUID>${esc(i.uuid)}</cbc:UUID>
+  <cbc:IssueDate>${i.issueDate}</cbc:IssueDate>
+  <cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>
+  <cbc:Note>${esc(i.reason)}</cbc:Note>
+  <cbc:DocumentCurrencyCode>${i.currency}</cbc:DocumentCurrencyCode>
+  <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>${esc(i.original.number)}</cbc:ID><cbc:IssueDate>${i.original.issueDate}</cbc:IssueDate></cac:InvoiceDocumentReference></cac:BillingReference>
+  <cac:AccountingSupplierParty>${party(i.seller)}
+  </cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty>${party(i.buyer)}
+  </cac:AccountingCustomerParty>
+  <cac:TaxTotal>
+    <cbc:TaxAmount ${cur}>${amt(vat)}</cbc:TaxAmount>
+    <cac:TaxSubtotal>
+      <cbc:TaxableAmount ${cur}>${amt(net)}</cbc:TaxableAmount>
+      <cbc:TaxAmount ${cur}>${amt(vat)}</cbc:TaxAmount>
+      <cac:TaxCategory>${taxCat}</cac:TaxCategory>
+    </cac:TaxSubtotal>
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount ${cur}>${amt(net)}</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount ${cur}>${amt(net)}</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount ${cur}>${amt(i.creditMinor)}</cbc:TaxInclusiveAmount>
+    <cbc:PayableAmount ${cur}>${amt(i.creditMinor)}</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+  <cac:CreditNoteLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:CreditedQuantity unitCode="H87">1</cbc:CreditedQuantity>
+    <cbc:LineExtensionAmount ${cur}>${amt(net)}</cbc:LineExtensionAmount>
+    <cac:Item>
+      <cbc:Name>${esc(i.reason)}</cbc:Name>
+      <cac:ClassifiedTaxCategory>${taxCat}</cac:ClassifiedTaxCategory>
+    </cac:Item>
+    <cac:Price><cbc:PriceAmount ${cur}>${amt(net)}</cbc:PriceAmount><cbc:BaseQuantity unitCode="H87">1</cbc:BaseQuantity></cac:Price>
+  </cac:CreditNoteLine>
+</CreditNote>
+`;
+}

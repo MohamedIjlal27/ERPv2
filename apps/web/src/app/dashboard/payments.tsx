@@ -179,7 +179,7 @@ function Detail({ id }: { id: string }) {
               )}
             </Card>
             {p.status !== 'failed' && p.status !== 'pending' ? <ReceiptCard p={p} /> : null}
-            {can(session?.role, 'payments.refund') && p.status !== 'failed' ? <BusinessInvoiceCard paymentId={p.id} /> : null}
+            {can(session?.role, 'payments.refund') && p.status !== 'failed' ? <BusinessInvoiceCard paymentId={p.id} refundedMinor={p.refundedMinor} /> : null}
           </View>
         ) : null}
       </LoadState>
@@ -188,10 +188,13 @@ function Detail({ id }: { id: string }) {
 }
 
 /** UAE e-invoice for a business customer (B2B is in the mandate; guest receipts are not, for now). */
-function BusinessInvoiceCard({ paymentId }: { paymentId: string }) {
+function BusinessInvoiceCard({ paymentId, refundedMinor }: { paymentId: string; refundedMinor: number }) {
   const L = useL();
   const list = useLoad(() => dashboard.businessInvoices(), []);
   const existing = list.data?.find((x) => x.paymentId === paymentId && x.status !== 'rejected') ?? null;
+  const notes = useLoad(() => dashboard.creditNotes(), []);
+  const mine = (notes.data ?? []).filter((n) => n.invoiceNumber === existing?.number);
+  const creditable = Math.max(0, refundedMinor - mine.reduce((x, n) => x + n.totalMinor, 0));
   const [open, setOpen] = useState(false);
   const [buyer, setBuyer] = useState<EInvoiceParty>({ legalName: '', trn: '', street: '', city: '', emirate: 'DXB' });
   const [busy, setBusy] = useState(false);
@@ -217,6 +220,13 @@ function BusinessInvoiceCard({ paymentId }: { paymentId: string }) {
             <View style={{ alignSelf: 'flex-start' }}>
               <Button size="sm" variant="secondary" label={L({ en: 'Download XML (PINT AE)', ar: 'تنزيل XML (PINT AE)' })} onPress={() => downloadText(`${existing.number}.xml`, existing.xml)} />
             </View>
+            {mine.map((n) => (
+              <Row key={n.number} gap={2} style={{ flexWrap: 'wrap' }}>
+                <Text variant="caption" tone="text-muted">{`${n.number} · ${L({ en: 'credit note', ar: 'إشعار دائن' })} · ${n.reason}`}</Text>
+                <Button size="sm" variant="ghost" label={L({ en: 'Download', ar: 'تنزيل' })} accessibilityLabel={`${L({ en: 'Download', ar: 'تنزيل' })} ${n.number}`} onPress={() => downloadText(`${n.number}.xml`, n.xml)} />
+              </Row>
+            ))}
+            <CreditNoteForm invoiceNumber={existing.number} creditableMinor={creditable} onDone={notes.reload} />
           </Stack>
         ) : !open ? (
           <Stack gap={2}>
@@ -294,3 +304,28 @@ function ReceiptCard({ p }: { p: PaymentDetail }) {
 }
 
 const esc = (x: string) => x.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
+
+/** A refund on a business invoice needs a matching credit note (type 381), never for more than was refunded. */
+function CreditNoteForm({ invoiceNumber, creditableMinor, onDone }: { invoiceNumber: string; creditableMinor: number; onDone: () => void }) {
+  const L = useL();
+  const { money } = useI18n();
+  const [reason, setReason] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (creditableMinor <= 0) return <Text variant="caption" tone="text-muted">{L({ en: 'Refund the payment first, then issue a credit note for the refunded amount.', ar: 'استرد المبلغ أولًا ثم أصدر إشعارًا دائنًا بالمبلغ المسترد.' })}</Text>;
+  const issue = async () => {
+    setBusy(true); setMsg(null);
+    try { await dashboard.issueCreditNote(invoiceNumber, creditableMinor, reason); setReason(''); onDone(); }
+    catch { setMsg(L({ en: 'Could not issue the credit note. Check the reason.', ar: 'تعذّر إصدار الإشعار الدائن. تحقق من السبب.' })); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Stack gap={2}>
+      <Divider />
+      <Text variant="label" weight="semibold">{L({ en: `Credit note for the refund (${money(creditableMinor)})`, ar: `إشعار دائن للمبلغ المسترد (${money(creditableMinor)})` })}</Text>
+      {msg ? <Banner tone="danger" body={msg} /> : null}
+      <TextField label={L({ en: 'Reason on the credit note', ar: 'السبب في الإشعار الدائن' })} value={reason} onChangeText={setReason} />
+      <View style={{ alignSelf: 'flex-start' }}><Button size="sm" variant="secondary" label={L({ en: 'Issue credit note', ar: 'إصدار إشعار دائن' })} disabled={reason.trim().length < 3} loading={busy} onPress={() => void issue()} /></View>
+    </Stack>
+  );
+}

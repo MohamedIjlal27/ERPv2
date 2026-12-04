@@ -58,7 +58,7 @@ export default function TableLanding() {
   );
 
   return (
-    <GuestShell title={venueName} subtitle={t('landing.table', { label: g.ctx.table.label })}>
+    <GuestShell title={venueName} subtitle={(g.ctx.table.kind === 'counter' ? t('landing.counter', { label: g.ctx.table.label }) : t('landing.table', { label: g.ctx.table.label }))}>
       {g.phase === 'paused' ? (
         <StateView icon={<Receipt color={c.accent} size={24} />} title={t('landing.paused.title')} body={t('landing.paused.body')} />
       ) : (

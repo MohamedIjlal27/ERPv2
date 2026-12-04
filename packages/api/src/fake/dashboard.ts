@@ -1,4 +1,4 @@
-import { allocateTips, can, isPairingCode, maskReceiptTarget, normalizeReceiptTarget, PAIRING_TTL_MS, type ReceiptChannel, DEFAULT_TIP_RULES, validateTipRules, isCurrency, validAccent, validateMenuItem, validateSchedule, isTrn, mulBp, PayError, pintAeInvoiceXml, portionsLeft, stockStatus, validStockQty, PLACEHOLDER_FEE_BP, refundableMinor, rescaleMinor, setActiveCurrency, validateSettings, type Action, type StaffRole } from '@app/core';
+import { pintAeCreditNoteXml, allocateTips, can, isPairingCode, maskReceiptTarget, normalizeReceiptTarget, PAIRING_TTL_MS, type ReceiptChannel, DEFAULT_TIP_RULES, validateTipRules, isCurrency, validAccent, validateMenuItem, validateSchedule, isTrn, mulBp, PayError, pintAeInvoiceXml, portionsLeft, stockStatus, validStockQty, PLACEHOLDER_FEE_BP, refundableMinor, rescaleMinor, setActiveCurrency, validateSettings, type Action, type StaffRole } from '@app/core';
 import type { DashboardApi, DeviceRow, ReceiptDelivery, PaymentDetail, PaymentRow, PosProviderInfo, PosSettings, Range, ReconDay, StaffSession, StockView } from '../types';
 import { ORG_STAFF, POS_CATALOG, VENUES } from './seed';
 import { audit, getActiveVenue, read, refreshAvailability, seedStock, setActiveVenue, subscribe, tx, type AttemptRow, type FakeDb } from './store';
@@ -212,6 +212,41 @@ export const fakeDashboard: DashboardApi = {
       audit(db, s.name, 'einvoice.issue', 'payment', `${number} for ${input.buyer.legalName} (TRN ${input.buyer.trn})`);
       return structuredClone(inv);
     });
+  },
+
+  async issueCreditNote(invoiceNumber, amountMinor, reason) {
+    const s = guard('payments.refund');
+    await wait();
+    return tx((db) => {
+      const inv = (db.einvoices ?? []).find((x) => x.number === invoiceNumber);
+      if (!inv) throw new PayError('NOT_FOUND');
+      const a = db.attempts[inv.paymentId]!;
+      db.creditNotes ??= [];
+      const done = db.creditNotes.filter((c) => c.invoiceNumber === invoiceNumber).reduce((x, c) => x + c.totalMinor, 0);
+      // a credit note follows a real refund: it can never hand back more than was refunded on this payment
+      if (amountMinor + done > a.refundedMinor) throw new PayError('EXCEEDS_REMAINING', { creditableMinor: Math.max(0, a.refundedMinor - done) });
+      const year = new Date().getUTCFullYear();
+      const seq = db.creditNotes.filter((c) => c.number.startsWith(`CN-${year}-`)).length + 1;
+      const number = `CN-${year}-${String(seq).padStart(6, '0')}`;
+      let xml: string;
+      try {
+        xml = pintAeCreditNoteXml({
+          number, uuid: crypto.randomUUID(), issueDate: new Date().toISOString().slice(0, 10), currency: inv.currency, vatRateBp: db.venue.vatRateBp,
+          seller: { legalName: db.venue.legalName, trn: db.venue.trn, ...db.sellerAddress }, buyer: inv.buyer,
+          original: { number: inv.number, issueDate: inv.issuedAt.slice(0, 10), totalMinor: inv.totalMinor }, alreadyCreditedMinor: done, reason: reason.trim(), creditMinor: amountMinor,
+        });
+      } catch { throw new PayError('INVALID_INPUT', { field: 'credit' }); }
+      const row = { number, invoiceNumber, paymentId: inv.paymentId, issuedAt: new Date().toISOString(), totalMinor: amountMinor, currency: inv.currency, reason: reason.trim(), status: 'accepted' as const, aspRef: `DEMO-ASP-CN-${seq}`, aspMessage: 'Accepted by the demo ASP (not the FTA)', xml };
+      db.creditNotes.unshift(row);
+      audit(db, s.name, 'einvoice.credit_note', 'payment', `${number} credits ${invoiceNumber}`);
+      return structuredClone(row);
+    });
+  },
+
+  async creditNotes() {
+    guard('payments.refund');
+    await wait(60);
+    return read((db) => structuredClone(db.creditNotes ?? []));
   },
 
   async businessInvoices() {
@@ -581,14 +616,14 @@ export const fakeDashboard: DashboardApi = {
       db.tables.map((t) => {
         const bill = db.bills[db.openBillByTable[t.id] ?? ''];
         return {
-          id: t.id, label: t.label, area: t.area, qrToken: t.qrToken, staffId: t.staffId, staffName: db.staff.find((s) => s.id === t.staffId)?.name ?? null,
+          id: t.id, label: t.label, area: t.area, kind: t.kind ?? 'table', qrToken: t.qrToken, staffId: t.staffId, staffName: db.staff.find((s) => s.id === t.staffId)?.name ?? null,
           openBill: bill ? { totalMinor: bill.totalMinor, paidMinor: bill.paidMinor, status: bill.status } : null,
         };
       }),
     );
   },
 
-  async addTable(label, area) {
+  async addTable(label, area, kind = 'table') {
     const s = guard('tables.manage');
     await wait();
     await tx((db) => {
@@ -596,9 +631,10 @@ export const fakeDashboard: DashboardApi = {
       if (!clean || clean.length > 12) throw new PayError('BELOW_MINIMUM', { field: 'label' });
       if (db.tables.some((t) => t.label.toLowerCase() === clean.toLowerCase())) throw new PayError('EXCEEDS_REMAINING', { field: 'label', reason: 'duplicate' });
       const id = `table-x${++db.seq}`;
-      const token = `t${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 6)}`;
-      db.tables.push({ id, label: clean, qrToken: token, serverFirstName: null, staffId: null, area: area.trim() || 'Indoor' });
-      audit(db, s.name, 'table.create', 'table', `Table ${clean} (${area || 'Indoor'})`);
+      // the prefix is how a guest's QR finds its venue in the demo (the real backend looks the token up)
+      const token = `${VENUES.find((v) => v.venue.id === db.venue.id)?.tokenPrefix ?? 'demo-'}${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 6)}`;
+      db.tables.push({ id, label: clean, qrToken: token, serverFirstName: null, staffId: null, area: area.trim() || 'Indoor', kind });
+      audit(db, s.name, 'table.create', 'table', `${kind === 'counter' ? 'Counter' : 'Table'} ${clean} (${area || 'Indoor'})`);
     });
   },
 

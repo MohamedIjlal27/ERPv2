@@ -48,6 +48,8 @@ export default function Links() {
     const text = encodeURIComponent(`${t}: ${url(code)}`);
     void Linking.openURL(`https://wa.me/?text=${text}`);
   };
+  const sms = (code: string, t: string) => { void Linking.openURL(`sms:?&body=${encodeURIComponent(`${t}: ${url(code)}`)}`); };
+  const mail = (code: string, t: string) => { void Linking.openURL(`mailto:?subject=${encodeURIComponent(t)}&body=${encodeURIComponent(`${t}\n${url(code)}`)}`); };
   const copy = (code: string) => { if (Platform.OS === 'web') void navigator.clipboard?.writeText(url(code)); };
 
   return (
@@ -58,7 +60,7 @@ export default function Links() {
             <Text variant="h3">{L({ en: 'New link', ar: 'رابط جديد' })}</Text>
             {created ? (
               <Banner tone="success" title={L({ en: 'Link ready', ar: 'الرابط جاهز' })} body={url(created)}
-                action={<Row gap={2}><Button size="sm" variant="secondary" icon={<Copy size={16} color={c.text} />} label={L({ en: 'Copy', ar: 'نسخ' })} onPress={() => copy(created)} /><Button size="sm" variant="secondary" icon={<MessageCircle size={16} color={c.text} />} label="WhatsApp" onPress={() => share(created, 'Payment')} /></Row>} />
+                action={<Row gap={2}><Button size="sm" variant="secondary" icon={<Copy size={16} color={c.text} />} label={L({ en: 'Copy', ar: 'نسخ' })} onPress={() => copy(created)} /><Button size="sm" variant="secondary" icon={<MessageCircle size={16} color={c.text} />} label="WhatsApp" onPress={() => share(created, 'Payment')} /><Button size="sm" variant="secondary" label="SMS" onPress={() => sms(created, 'Payment')} /><Button size="sm" variant="secondary" label={L({ en: 'Email', ar: 'البريد' })} onPress={() => mail(created, 'Payment')} /></Row>} />
             ) : null}
             {err ? <Banner tone="danger" body={err} /> : null}
             <TextField label={L({ en: 'What is it for?', ar: 'ما الغرض منه؟' })} value={title} onChangeText={setTitle} />
@@ -89,7 +91,7 @@ export default function Links() {
               { key: 'act', label: '', width: 220, render: (r) => r.status === 'active' ? (
                 <Row gap={1}>
                   <Button size="sm" variant="ghost" label={L({ en: 'Copy', ar: 'نسخ' })} onPress={() => copy(r.code)} />
-                  <Button size="sm" variant="ghost" label="WhatsApp" onPress={() => share(r.code, r.title)} />
+                  <Button size="sm" variant="ghost" label="WhatsApp" accessibilityLabel={`WhatsApp ${r.title}`} onPress={() => share(r.code, r.title)} /><Button size="sm" variant="ghost" label="SMS" accessibilityLabel={`SMS ${r.title}`} onPress={() => sms(r.code, r.title)} /><Button size="sm" variant="ghost" label={L({ en: 'Email', ar: 'البريد' })} accessibilityLabel={`${L({ en: 'Email', ar: 'البريد' })} ${r.title}`} onPress={() => mail(r.code, r.title)} />
                   <Button size="sm" variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={() => void dashboard.cancelLink(r.code)} />
                 </Row>
               ) : null },

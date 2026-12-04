@@ -70,3 +70,21 @@ describe('upsells and branding', () => {
     expect(validAccent('red')).toBe(false);
   });
 });
+
+import { matchesDiet } from './menu';
+describe('dietary filter', () => {
+  const hummus = { tags: ['vegan'], allergens: ['sesame'] };
+  const halloumi = { tags: ['vegetarian'], allergens: ['milk'] };
+  const fish = { tags: [], allergens: ['fish', 'milk'] };
+  it('filters by tag, vegan counts as vegetarian', () => {
+    expect(matchesDiet(hummus, { tags: ['vegetarian'], avoid: [] })).toBe(true);
+    expect(matchesDiet(halloumi, { tags: ['vegan'], avoid: [] })).toBe(false);
+    expect(matchesDiet(fish, { tags: ['vegetarian'], avoid: [] })).toBe(false);
+  });
+  it('removes anything with an avoided allergen and combines filters', () => {
+    expect(matchesDiet(halloumi, { tags: [], avoid: ['milk'] })).toBe(false);
+    expect(matchesDiet(hummus, { tags: ['vegan'], avoid: ['milk', 'gluten'] })).toBe(true);
+    expect(matchesDiet(hummus, { tags: ['vegan'], avoid: ['sesame'] })).toBe(false);
+    expect(matchesDiet(fish, { tags: [], avoid: [] })).toBe(true);
+  });
+});

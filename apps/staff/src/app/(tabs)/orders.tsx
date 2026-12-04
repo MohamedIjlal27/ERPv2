@@ -7,11 +7,11 @@ import { AmountText, Banner, Button, Card, Pill, Row, Stack, Text, space } from 
 import { Chip, ErrorBox, Loading, Screen, ago, useL, useLoad, useSession } from '@/features/kit';
 
 const LABEL: Record<OrderStatus, { en: string; ar: string }> = {
-  placed: { en: 'New', ar: 'جديد' }, accepted: { en: 'Accepted', ar: 'مقبول' }, preparing: { en: 'Preparing', ar: 'قيد التحضير' },
+  placed: { en: 'New', ar: 'جديد' }, accepted: { en: 'Accepted', ar: 'مقبول' }, preparing: { en: 'Preparing', ar: 'قيد التحضير' }, ready: { en: 'Ready', ar: 'جاهز' },
   served: { en: 'Served', ar: 'تم التقديم' }, rejected: { en: 'Rejected', ar: 'مرفوض' }, cancelled: { en: 'Cancelled', ar: 'ملغى' },
 };
 const ACTION: Partial<Record<OrderStatus, { en: string; ar: string }>> = {
-  accepted: { en: 'Accept', ar: 'قبول' }, preparing: { en: 'Preparing', ar: 'قيد التحضير' }, served: { en: 'Served', ar: 'تم التقديم' }, rejected: { en: 'Reject', ar: 'رفض' },
+  accepted: { en: 'Accept', ar: 'قبول' }, preparing: { en: 'Preparing', ar: 'قيد التحضير' }, ready: { en: 'Ready for pickup', ar: 'جاهز للاستلام' }, served: { en: 'Served', ar: 'تم التقديم' }, rejected: { en: 'Reject', ar: 'رفض' },
 };
 
 /** S43 order alerts: new orders on my tables, accept / prepare / serve / reject. */

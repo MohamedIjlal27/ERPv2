@@ -60,3 +60,50 @@ test('RCPT-1 cashier sends a receipt by SMS; a bad number is refused', async ({ 
   await expect(page.getByText(/Receipt queued for \+971/)).toBeVisible();
   await expect(page.getByText(/queued \(no email\/SMS provider connected yet\)/)).toBeVisible();
 });
+
+test('PICK-1 a pickup counter gives guests an order number and tells them when it is ready', async ({ page }) => {
+  await login(page, 'Karim · Manager');
+  await page.goto('/dashboard/tables');
+  await page.getByRole('textbox', { name: /New table name/ }).fill('Pool bar');
+  await page.getByRole('tab', { name: 'Pickup counter' }).click();
+  await page.getByRole('button', { name: 'Add counter' }).click();
+  const card = page.getByRole('heading', { name: /Pool bar/ }).first();
+  await expect(card).toBeVisible();
+  const path = await page.getByText(/^\/t\/demo-/).last().innerText();
+
+  await page.goto(path + '/menu');
+  await page.getByRole('button', { name: /Fresh lemon/ }).click();
+  await page.getByTestId('add-to-order').click();
+  await page.getByTestId('view-order').click();
+  await page.getByTestId('order-pay-later').click();
+  await expect(page.getByText('#1', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pickup counter Pool bar')).toBeVisible();
+
+  await page.goto('/dashboard/orders');
+  await page.getByRole('button', { name: 'Accept' }).first().click();
+  await page.getByRole('button', { name: 'Ready for pickup' }).first().click();
+  await page.goto(path + '/order?id=' + (await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('fakedb:v12:venue-demo')) ?? '') ?? '{}').orders ?? {}).pop())));
+  await expect(page.getByText('Ready for pickup').first()).toBeVisible();
+});
+
+test('DIET-1 guests can filter the menu by diet and allergen', async ({ page }) => {
+  await page.goto('/t/demo-12/menu');
+  await expect(page.getByText('Grilled hammour')).toBeVisible();
+  await axe(page, 'S16 menu with filters');
+  await page.getByRole('button', { name: 'Vegan', exact: true }).click();
+  await expect(page.getByText('Hummus')).toBeVisible();
+  await expect(page.getByText('Grilled hammour')).toHaveCount(0);
+  await expect(page.getByText(/Always tell staff about allergies/)).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.getByRole('button', { name: 'Without Milk' }).click();
+  await expect(page.getByText('Grilled halloumi')).toHaveCount(0);
+  await expect(page.getByText('Hummus')).toBeVisible();
+});
+
+test('LINK-1 payment links can be shared by WhatsApp, SMS or email', async ({ page }) => {
+  await login(page, 'Karim · Manager');
+  await page.goto('/dashboard/links');
+  await expect(page.getByRole('button', { name: /^SMS / }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Email / }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /^WhatsApp / }).first()).toBeVisible();
+});
