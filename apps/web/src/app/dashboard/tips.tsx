@@ -80,11 +80,11 @@ function RulesCard({ onSaved }: { onSaved: () => void }) {
             { value: 'pooled_weighted', label: L({ en: 'One pool, shared by role', ar: 'صندوق واحد يُقسَّم حسب الدور' }) },
           ]}
         />
-        {mode === 'pooled_weighted' ? (
+        {mode !== 'individual' ? (
           <Row gap={3} style={{ flexWrap: 'wrap' }}>
             {ROLES.map((r) => (
               <View key={r.role} style={{ width: 130 }}>
-                <TextField ltr inputMode="decimal" label={`${L(r)} (0–10)`} value={weights[r.role]} onChangeText={(v) => setWeights((w) => ({ ...w, [r.role]: v }))} hint={L({ en: '0 = not in the pool', ar: '0 = خارج الصندوق' })} />
+                <TextField ltr inputMode="decimal" label={`${L(r)} (0–10)`} value={weights[r.role]} onChangeText={(v) => setWeights((w) => ({ ...w, [r.role]: v }))} hint={mode === 'pooled_equal' ? L({ en: 'Above 0 = in the pool (equal shares)', ar: 'أكبر من 0 = ضمن الصندوق (حصص متساوية)' }) : L({ en: '0 = not in the pool', ar: '0 = خارج الصندوق' })} />
               </View>
             ))}
           </Row>

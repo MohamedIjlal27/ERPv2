@@ -35,9 +35,16 @@ describe('tip allocation', () => {
   it('splitExact is exact for awkward numbers', () => {
     for (const total of [1, 7, 99, 1001, 123_457]) for (const w of [[1, 1, 1], [1, 0.5, 0.5, 2], [3, 1]]) expect(splitExact(total, w).reduce((s, x) => s + x, 0)).toBe(total);
   });
+  it('an equal pool leaves out roles with a share of 0 (owners and managers by default)', () => {
+    const staff = [...team, { staffId: 'z-owner', role: 'owner' as const }, { staffId: 'y-mgr', role: 'manager' as const }];
+    const r = allocateTips([{ staffId: 'x', amountMinor: 900 }], staff, { ...DEFAULT_TIP_RULES, mode: 'pooled_equal' });
+    expect(r.map((x) => x.staffId).sort()).toEqual(['a-omar', 'b-maya', 'c-aisha']);
+    expect(sum(r)).toBe(900);
+  });
   it('validates rules', () => {
     expect(validateTipRules(DEFAULT_TIP_RULES)).toEqual([]);
     expect(validateTipRules({ mode: 'pooled_weighted', weights: { owner: 0, manager: 0, cashier: 0, waiter: 0 } })).toEqual(['NO_ONE_IN_POOL']);
+    expect(validateTipRules({ mode: 'pooled_equal', weights: { owner: 0, manager: 0, cashier: 0, waiter: 0 } })).toEqual(['NO_ONE_IN_POOL']);
     expect(validateTipRules({ mode: 'individual', weights: { ...DEFAULT_TIP_RULES.weights, waiter: -1 } })).toEqual(['WEIGHT']);
     expect(validateTipRules({ mode: 'weird' as never, weights: DEFAULT_TIP_RULES.weights })).toEqual(['MODE']);
   });

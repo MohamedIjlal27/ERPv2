@@ -1,7 +1,7 @@
 import type { Minor } from './money';
 import type { StaffRole } from './permissions';
 
-/** individual: each server keeps their own tables' tips. pooled_equal: shared equally. pooled_weighted: shared by role weight. */
+/** individual: each server keeps their own tables' tips. pooled_equal: roles with a share above 0 split equally. pooled_weighted: split by role share. */
 export type TipMode = 'individual' | 'pooled_equal' | 'pooled_weighted';
 export const TIP_MODES: readonly TipMode[] = ['individual', 'pooled_equal', 'pooled_weighted'];
 
@@ -19,7 +19,7 @@ export function validateTipRules(r: TipRules): TipRuleError[] {
   if (!TIP_MODES.includes(r.mode)) e.push('MODE');
   const ws = Object.values(r.weights);
   if (ws.some((w) => !Number.isFinite(w) || w < 0 || w > 10)) e.push('WEIGHT');
-  if (r.mode === 'pooled_weighted' && !ws.some((w) => w > 0)) e.push('NO_ONE_IN_POOL');
+  if (r.mode !== 'individual' && !ws.some((w) => w > 0)) e.push('NO_ONE_IN_POOL');
   return e;
 }
 
@@ -50,8 +50,9 @@ export function allocateTips(attributed: readonly TipAllocation[], eligible: rea
     for (const a of attributed) byStaff.set(a.staffId, (byStaff.get(a.staffId) ?? 0) + a.amountMinor);
     return [...byStaff.entries()].map(([staffId, amountMinor]) => ({ staffId, amountMinor }));
   }
+  // a role with a share of 0 is not in the pool; in an equal pool everyone who is in gets the same
   const members = [...eligible].sort((a, b) => a.staffId.localeCompare(b.staffId))
-    .map((m) => ({ ...m, w: rules.mode === 'pooled_equal' ? 1 : rules.weights[m.role] ?? 0 }))
+    .map((m) => ({ ...m, w: (rules.weights[m.role] ?? 0) > 0 ? (rules.mode === 'pooled_equal' ? 1 : rules.weights[m.role]) : 0 }))
     .filter((m) => m.w > 0);
   if (!members.length) return total ? [{ staffId: null, amountMinor: total }] : [];
   const parts = splitExact(total, members.map((m) => m.w));
