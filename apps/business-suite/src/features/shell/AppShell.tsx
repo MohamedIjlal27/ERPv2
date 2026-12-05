@@ -1,0 +1,150 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Link, usePathname, useRouter } from 'expo-router';
+import { BarChart3, BookUser, Building2, CalendarCheck, ClipboardList, FileText, Gauge, Home, KeyRound, LayoutDashboard, Menu, Moon, Package, Settings, ShieldCheck, Sun, Target, TrendingUp, Upload, UserRound, Users, Workflow, Briefcase, CalendarDays, Clock, Network, Receipt, ShieldAlert, Wallet, ShoppingBag, Boxes, Tag, Truck } from 'lucide-react-native';
+import { api, hr, shop } from '@/data';
+import { BRAND } from '@/brand';
+import { useI18n, type Pair } from '@/i18n';
+import { Badge, Button, Dialog, IconButton, Row, Text, useTheme, useWide } from '@/ui';
+import { layout, radius, space } from '@/ui/tokens';
+import { useSession } from '../session';
+
+interface Item { href: string; label: Pair; icon: typeof Home; admin?: boolean; hrRight?: 'recruit' | 'payroll' | 'setup'; shopRight?: 'orders' | 'catalog' | 'inventory' | 'customers' | 'promo' | 'reports' | 'settings'; object?: 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'product' | 'activity' }
+const CRM: Item[] = [
+  { href: '/crm', label: { en: 'Home', ar: 'الرئيسية' }, icon: Home }, { href: '/crm/today', label: { en: 'Today', ar: 'اليوم' }, icon: CalendarCheck },
+  { href: '/crm/leads', label: { en: 'Leads', ar: 'العملاء المحتملون' }, icon: Target, object: 'lead' }, { href: '/crm/accounts', label: { en: 'Accounts', ar: 'الحسابات' }, icon: Building2, object: 'account' },
+  { href: '/crm/contacts', label: { en: 'Contacts', ar: 'جهات الاتصال' }, icon: BookUser, object: 'contact' }, { href: '/crm/opportunities', label: { en: 'Opportunities', ar: 'الفرص' }, icon: TrendingUp, object: 'opportunity' },
+  { href: '/crm/pipeline', label: { en: 'Pipeline', ar: 'مسار المبيعات' }, icon: Workflow, object: 'opportunity' }, { href: '/crm/quotes', label: { en: 'Quotes', ar: 'عروض الأسعار' }, icon: FileText, object: 'quote' },
+  { href: '/crm/activities', label: { en: 'Tasks and calls', ar: 'المهام والمكالمات' }, icon: ClipboardList, object: 'activity' }, { href: '/crm/products', label: { en: 'Products', ar: 'المنتجات' }, icon: Package, object: 'product' },
+  { href: '/crm/forecast', label: { en: 'Forecast', ar: 'التوقعات' }, icon: Gauge, object: 'opportunity' }, { href: '/crm/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: BarChart3 },
+  { href: '/crm/dashboards', label: { en: 'Dashboards', ar: 'لوحات المعلومات' }, icon: LayoutDashboard }, { href: '/crm/import', label: { en: 'Import and export', ar: 'الاستيراد والتصدير' }, icon: Upload },
+];
+const ADMIN: Item[] = [
+  { href: '/admin/setup', label: { en: 'Setup guide', ar: 'دليل الإعداد' }, icon: ClipboardList, admin: true }, { href: '/admin/stages', label: { en: 'Pipeline stages', ar: 'مراحل المسار' }, icon: Workflow, admin: true },
+  { href: '/admin/users', label: { en: 'Users and roles', ar: 'المستخدمون والأدوار' }, icon: Users, admin: true }, { href: '/admin/permissions', label: { en: 'Permission sets', ar: 'مجموعات الصلاحيات' }, icon: KeyRound, admin: true },
+  { href: '/admin/fields', label: { en: 'Custom fields', ar: 'الحقول المخصصة' }, icon: ClipboardList, admin: true }, { href: '/admin/audit', label: { en: 'Audit log', ar: 'سجل التدقيق' }, icon: ShieldCheck, admin: true },
+  { href: '/admin/privacy', label: { en: 'Privacy centre', ar: 'مركز الخصوصية' }, icon: UserRound, admin: true }, { href: '/admin/settings', label: { en: 'Settings', ar: 'الإعدادات' }, icon: Settings, admin: true },
+];
+const HR: Item[] = [
+  { href: '/hr', label: { en: 'My day', ar: 'يومي' }, icon: Home }, { href: '/hr/employees', label: { en: 'People', ar: 'الموظفون' }, icon: Users }, { href: '/hr/org', label: { en: 'Org chart', ar: 'الهيكل التنظيمي' }, icon: Network },
+  { href: '/hr/leave', label: { en: 'Time off', ar: 'الإجازات' }, icon: CalendarDays }, { href: '/hr/attendance', label: { en: 'Attendance', ar: 'الحضور' }, icon: Clock },
+  { href: '/hr/expenses', label: { en: 'Expenses', ar: 'المصروفات' }, icon: Receipt }, { href: '/hr/recruitment', label: { en: 'Recruitment', ar: 'التوظيف' }, icon: Briefcase, hrRight: 'recruit' },
+  { href: '/hr/expiry', label: { en: 'Documents and expiry', ar: 'المستندات والانتهاء' }, icon: ShieldAlert }, { href: '/hr/setup', label: { en: 'HR setup', ar: 'إعداد الموارد' }, icon: Settings, hrRight: 'setup' }, { href: '/hr/payroll', label: { en: 'Pay sheet and WPS', ar: 'كشف الرواتب وWPS' }, icon: Wallet, hrRight: 'payroll' },
+];
+const SHOP: Item[] = [
+  { href: '/shop', label: { en: 'Orders', ar: 'الطلبات' }, icon: ShoppingBag, shopRight: 'orders' }, { href: '/shop/products', label: { en: 'Products', ar: 'المنتجات' }, icon: Tag, shopRight: 'catalog' }, { href: '/shop/inventory', label: { en: 'Inventory', ar: 'المخزون' }, icon: Boxes, shopRight: 'inventory' },
+  { href: '/shop/customers', label: { en: 'Customers', ar: 'العملاء' }, icon: Users, shopRight: 'customers' }, { href: '/shop/promotions', label: { en: 'Promotions', ar: 'العروض' }, icon: Target, shopRight: 'promo' }, { href: '/shop/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: BarChart3, shopRight: 'reports' },
+  { href: '/shop/settings', label: { en: 'Shop settings', ar: 'إعدادات المتجر' }, icon: Truck, shopRight: 'settings' }, { href: '/store', label: { en: 'View storefront', ar: 'عرض المتجر' }, icon: Home },
+];
+const PHONE_SHOP: Item[] = [SHOP[0]!, SHOP[1]!, SHOP[2]!, SHOP[6]!];
+const PHONE: Item[] = [CRM[0]!, CRM[2]!, CRM[6]!, CRM[1]!];
+const PHONE_HR: Item[] = [HR[0]!, HR[3]!, HR[4]!, HR[5]!];
+
+function useItems() {
+  const { session } = useSession(); const path = usePathname(); const module = path.startsWith('/hr') ? 'hr' as const : path.startsWith('/shop') ? 'shop' as const : 'crm' as const;
+  const [rights, setRights] = useState({ recruit: false, payroll: false, setup: false }); const [sr, setSr] = useState({ orders: false, catalog: false, inventory: false, customers: false, promo: false, reports: false, settings: false });
+  useEffect(() => { let alive = true; void hr.me().then((m) => { if (alive) setRights({ recruit: m.canRecruit, payroll: m.canPayroll, setup: m.canEditEmployees }); }).catch(() => undefined); void shop.me().then((m) => { if (alive) setSr({ orders: m.canOrders, catalog: m.canCatalog, inventory: m.canInventory, customers: m.canCustomers, promo: m.canPromo, reports: m.canReports, settings: m.canSettings }); }).catch(() => undefined); return () => { alive = false; }; }, [session?.user.id]);
+  const can = (i: Item) => (!i.object || session?.can[i.object]?.read) && (!i.hrRight || rights[i.hrRight]) && (!i.shopRight || sr[i.shopRight]);
+  const nav = module === 'hr' ? HR : module === 'shop' ? SHOP : CRM; const ph = module === 'hr' ? PHONE_HR : module === 'shop' ? PHONE_SHOP : PHONE;
+  return { module, crm: nav.filter(can), admin: session?.isAdmin ? ADMIN : [], phone: ph.filter(can) };
+}
+function ModuleSwitch({ module }: { module: 'crm' | 'hr' | 'shop' }) {
+  const { L } = useI18n(); const { c } = useTheme();
+  return (
+    <View role="group" aria-label={L({ en: 'Module', ar: 'الوحدة' })} style={{ flexDirection: 'row', backgroundColor: c['surface-2'], borderRadius: radius.md, padding: 2 }}>
+      {([['crm', '/crm', { en: 'CRM', ar: 'العملاء' }], ['hr', '/hr', { en: 'HR', ar: 'الموارد' }], ['shop', '/shop', { en: 'Shop', ar: 'المتجر' }]] as const).map(([m, href, label]) => (
+        <Link key={m} href={href as never} asChild><Pressable role="link" aria-current={module === m ? 'page' : undefined} style={{ flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm + 2, backgroundColor: module === m ? c.surface : 'transparent' }}><Text variant="label" weight={module === m ? '600' : '500'} tone={module === m ? 'text' : 'text-muted'}>{L(label)}</Text></Pressable></Link>
+      ))}
+    </View>
+  );
+}
+
+export function Prefs() {
+  const { locale, setLocale, L } = useI18n(); const { mode, setMode, c } = useTheme();
+  return (
+    <Row gap={1}>
+      <View role="radiogroup" aria-label={L({ en: 'Language', ar: 'اللغة' })} style={{ flexDirection: 'row', backgroundColor: c['surface-2'], borderRadius: radius.md, padding: 2 }}>
+        {(['en', 'ar'] as const).map((l) => (
+          <Pressable key={l} role="radio" aria-checked={locale === l} aria-label={l === 'en' ? 'English' : 'العربية'} onPress={() => setLocale(l)} style={{ minHeight: 36, minWidth: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm + 2, backgroundColor: locale === l ? c.surface : 'transparent', paddingHorizontal: 8 }}>
+            <Text variant="label" weight={locale === l ? '600' : '500'} tone={locale === l ? 'text' : 'text-muted'}>{l === 'en' ? 'EN' : 'عربي'}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <IconButton label={mode === 'dark' ? L({ en: 'Switch to light mode', ar: 'التبديل إلى الوضع الفاتح' }) : L({ en: 'Switch to dark mode', ar: 'التبديل إلى الوضع الداكن' })} onPress={() => setMode(mode === 'dark' ? 'light' : 'dark')} icon={mode === 'dark' ? <Sun size={18} color={c.text} /> : <Moon size={18} color={c.text} />} />
+    </Row>
+  );
+}
+
+function NavList({ items, onNavigate }: { items: Item[]; onNavigate?: () => void }) {
+  const path = usePathname(); const { L } = useI18n(); const { c } = useTheme();
+  return (
+    <View style={{ gap: 2 }}>
+      {items.map((i) => {
+        const on = i.href === '/crm' || i.href === '/hr' || i.href === '/shop' ? path === i.href : path === i.href || path.startsWith(`${i.href}/`); const Icon = i.icon;
+        return (
+          <Link key={i.href} href={i.href as never} asChild>
+            <Pressable role="link" aria-current={on ? 'page' : undefined} onPress={onNavigate} style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 40, paddingHorizontal: space[3], borderRadius: radius.md, backgroundColor: on ? c['accent-soft'] : 'transparent' }}>
+              <Icon size={18} color={on ? c['on-accent-soft'] : c['text-muted']} /><Text variant="label" tone={on ? 'on-accent-soft' : 'text'} weight={on ? '600' : '500'}>{L(i.label)}</Text>
+            </Pressable>
+          </Link>
+        );
+      })}
+    </View>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { session } = useSession(); const { L } = useI18n(); const { c } = useTheme(); const wide = useWide(); const router = useRouter(); const path = usePathname();
+  const { crm, admin, phone, module } = useItems(); const [more, setMore] = useState(false);
+  const signOut = async () => { await api.signOut(); router.replace('/login'); };
+  const user = (
+    <Row gap={2} wrap>
+      <View style={{ gap: 0 }}><Text variant="label" weight="600">{session?.user.name}</Text><Text variant="caption" tone="text-muted">{session?.roleName}{session?.isAdmin ? ` · ${L({ en: 'Admin', ar: 'مسؤول' })}` : ''}</Text></View>
+      <Button size="sm" variant="secondary" label={L({ en: 'Sign out', ar: 'تسجيل الخروج' })} onPress={signOut} />
+    </Row>
+  );
+  const skip = <Pressable role="link" aria-label={L({ en: 'Skip to main content', ar: 'تخطَّ إلى المحتوى الرئيسي' })} onPress={() => { if (typeof document !== 'undefined') document.getElementById('main')?.focus(); }} style={{ position: 'absolute', top: -100, left: 8 }} />;
+  if (wide) {
+    return (
+      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}>
+        {skip}
+        <View role="navigation" aria-label={L({ en: 'Main', ar: 'الرئيسية' })} style={{ width: layout.sidebar, borderEndWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: space[3], gap: space[3] }}>
+          <Row gap={2}><View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" tone="on-accent" weight="600">S</Text></View><Text variant="h3">{L(BRAND.name)}</Text><Badge label={module === 'hr' ? 'HR' : module === 'shop' ? 'Shop' : 'CRM'} tone="accent" /></Row>
+          <ModuleSwitch module={module} />
+          <ScrollView contentContainerStyle={{ gap: space[4] }}>
+            <NavList items={crm} />
+            {admin.length ? <View style={{ gap: space[1] }}><Text variant="caption" tone="text-muted" style={{ paddingHorizontal: space[3] }}>{L({ en: 'ADMINISTRATION', ar: 'الإدارة' })}</Text><NavList items={admin} /></View> : null}
+          </ScrollView>
+        </View>
+        <View style={{ flex: 1 }}>
+          <View style={{ minHeight: layout.header, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space[4], paddingHorizontal: space[5], borderBottomWidth: 1, borderColor: c.border, backgroundColor: c.surface }}><Prefs />{user}</View>
+          <View role="main" nativeID="main" tabIndex={-1} style={{ flex: 1 }}>{children}</View>
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <View style={{ minHeight: layout.header, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space[3], borderBottomWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
+        <Row gap={2}><View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" tone="on-accent" weight="600">S</Text></View><Text variant="h3">{L(BRAND.name)}</Text></Row>
+        <Prefs />
+      </View>
+      <View role="main" nativeID="main" tabIndex={-1} style={{ flex: 1 }}>{children}</View>
+      <View role="navigation" aria-label={L({ en: 'Main', ar: 'الرئيسية' })} style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
+        {phone.map((i) => {
+          const on = i.href === '/crm' || i.href === '/hr' || i.href === '/shop' ? path === i.href : path.startsWith(i.href); const Icon = i.icon;
+          return <Link key={i.href} href={i.href as never} asChild><Pressable role="link" aria-current={on ? 'page' : undefined} aria-label={L(i.label)} style={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 2 }}><Icon size={20} color={on ? c.accent : c['text-muted']} /><Text variant="caption" tone={on ? 'accent' : 'text-muted'} weight={on ? '600' : '500'} numberOfLines={1}>{L(i.label)}</Text></Pressable></Link>;
+        })}
+        <Pressable role="button" aria-label={L({ en: 'More', ar: 'المزيد' })} onPress={() => setMore(true)} style={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 2 }}><Menu size={20} color={c['text-muted']} /><Text variant="caption" tone="text-muted">{L({ en: 'More', ar: 'المزيد' })}</Text></Pressable>
+      </View>
+      {more ? (
+        <Dialog title={L({ en: 'Menu', ar: 'القائمة' })} onClose={() => setMore(false)}>
+          <ModuleSwitch module={module} />
+          <NavList items={crm} onNavigate={() => setMore(false)} />
+          {admin.length ? <NavList items={admin} onNavigate={() => setMore(false)} /> : null}
+          {user}
+        </Dialog>
+      ) : null}
+    </View>
+  );
+}

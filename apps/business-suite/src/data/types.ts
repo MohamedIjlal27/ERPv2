@@ -1,0 +1,101 @@
+import type { Action, Grants, PermissionSet, Role } from '@/core/permissions';
+import type { CustomFieldDef } from '@/core/customFields';
+import type { ImportReport } from '@/core/csv';
+import type { ForecastRow } from '@/core/forecast';
+import type { ReportDef, ReportResult } from '@/core/reports';
+import type { ConvertOptions, DuplicateMatch } from '@/core/leads';
+import type { StageDef } from '@/core/pipeline';
+import type { Reason, Suggestion } from '@/core/scoring';
+import type { AuditEntry } from '@/core/audit';
+import type { Company, Consent, EmailLog, Note, Quote, QuoteLine, StageHistory } from '@/core/records';
+
+export type ObjectName = 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'product' | 'activity';
+export const OBJECTS: ObjectName[] = ['lead', 'account', 'contact', 'opportunity', 'quote', 'product', 'activity'];
+
+/** A row as the signed-in user may see it: hidden fields are absent. Field names are the SQL column names. */
+export type Row = { id: string; owner_id: string | null; version: number; custom: Record<string, unknown>; created_at: string; updated_at: string } & Record<string, unknown>;
+
+export class ApiError extends Error {
+  constructor(readonly code: string, readonly detail?: string) { super(code); this.name = 'ApiError'; }
+}
+
+export interface UserRow { id: string; name: string; email: string; role_id: string | null; is_admin: boolean; active: boolean; set_ids: string[] }
+export interface SessionInfo {
+  user: UserRow; roleName: string; isAdmin: boolean; company: Company;
+  can: Record<ObjectName, Partial<Record<Action, boolean>>>;
+}
+export interface QuoteInput { opportunity_id?: string; contact_id?: string | null; expires_on?: string; discount_bp: number; shipping_fils: number; notes?: string; language?: 'en' | 'ar' | 'both'; lines: { product_id?: string | null; description: string; qty: number; unit_price: number; discount_bp: number }[] }
+export interface Timeline { activities: Row[]; notes: Note[]; emails: EmailLog[]; history: StageHistory[] }
+export interface SavedReport { id: string; name: string; definition: ReportDef; shared: boolean; on_dashboard: boolean; owner_id: string }
+export interface PersonLike { id?: string; first_name: string; last_name: string; email: string; phone: string; mobile: string; company_name?: string }
+
+/** The one interface every screen uses. Two implementations: in-browser fake (demo and tests) and Supabase (calls the SQL functions). */
+export interface DataApi {
+  readonly mode: 'fake' | 'supabase';
+  // session
+  demoUsers(): { id: string; name: string; roleName: string; isAdmin: boolean }[];
+  signIn(userId: string): Promise<SessionInfo>;
+  signOut(): Promise<void>;
+  session(): SessionInfo | null;
+  subscribe(cb: () => void): () => void;
+  /** real sign-in (only the Supabase implementation has it): a code sent by email */
+  auth?: { requestCode(email: string): Promise<void>; verifyCode(email: string, code: string): Promise<SessionInfo>; restore(): Promise<SessionInfo | null> };
+  // reads
+  list(object: ObjectName): Promise<Row[]>;
+  get(object: ObjectName, id: string): Promise<Row>;
+  users(): Promise<{ id: string; name: string; role_id: string | null }[]>;
+  stages(): Promise<StageDef[]>;
+  customFields(object?: ObjectName): Promise<CustomFieldDef[]>;
+  timeline(type: 'lead' | 'account' | 'contact' | 'opportunity' | 'quote', id: string): Promise<Timeline>;
+  quoteLines(quoteId: string): Promise<QuoteLine[]>;
+  // writes (the server re-checks everything)
+  create(object: ObjectName, values: Record<string, unknown>): Promise<string>;
+  update(object: ObjectName, id: string, patch: Record<string, unknown>, version: number): Promise<number>;
+  remove(object: ObjectName, id: string): Promise<void>;
+  convertLead(id: string, opts: ConvertOptions): Promise<{ account_id: string; contact_id: string; opportunity_id: string | null }>;
+  moveStage(oppId: string, stageId: string, version: number, lostReason?: string): Promise<Row>;
+  saveQuote(id: string | null, input: QuoteInput, version?: number): Promise<string>;
+  setQuoteStatus(id: string, to: Quote['status'], version: number): Promise<number>;
+  logActivity(v: { kind: string; subject: string; related_type: string; related_id: string; due_date?: string | null; done?: boolean; description?: string; idempotency_key?: string }): Promise<string>;
+  addNote(type: string, id: string, body: string, key?: string): Promise<string>;
+  duplicates(object: 'lead' | 'contact' | 'account', v: Record<string, unknown>): Promise<DuplicateMatch[]>;
+  // analytics
+  forecast(period: string): Promise<ForecastRow[]>;
+  runReport(def: ReportDef): Promise<ReportResult>;
+  reports(): Promise<SavedReport[]>;
+  saveReport(r: Omit<SavedReport, 'id' | 'owner_id'>): Promise<string>;
+  deleteReport(id: string): Promise<void>;
+  // import / export
+  importValidate(object: 'lead' | 'contact' | 'account', csv: string, mapping?: (string | null)[]): Promise<{ header: string[]; mapping: (string | null)[]; report: ImportReport }>;
+  importCommit(object: 'lead' | 'contact' | 'account', csv: string, mapping: (string | null)[]): Promise<{ created: number; skipped: number }>;
+  exportCsv(object: ObjectName): Promise<string>;
+  // AI (adapter-backed; off unless the company turns it on)
+  scoreLead(id: string): Promise<{ score: number; reasons: Reason[]; confidence: number }>;
+  suggestions(type: 'lead' | 'opportunity', id: string): Promise<Suggestion[]>;
+  // settings and admin (admins only)
+  settings(): Promise<Company['settings']>;
+  saveSettings(s: Company['settings']): Promise<void>;
+  saveCompany(c: { name?: string; trn?: string; default_lang?: 'en' | 'ar' }): Promise<void>;
+  roles(): Promise<Role[]>;
+  saveRole(id: string | null, name: string, parentId: string | null): Promise<string>;
+  deleteRole(id: string): Promise<void>;
+  saveStage(id: string | null, patch: Partial<Omit<StageDef, 'id' | 'position'>>): Promise<string>;
+  deleteStage(id: string): Promise<void>;
+  /** move a pipeline stage up (-1) or down (1) */
+  reorderStage(id: string, dir: -1 | 1): Promise<void>;
+  permissionSets(): Promise<PermissionSet[]>;
+  adminUsers(): Promise<UserRow[]>;
+  saveSetGrants(setId: string, grants: Record<string, Grants>, fields: PermissionSet['fields']): Promise<void>;
+  assignSets(userId: string, setIds: string[]): Promise<void>;
+  setUserRole(userId: string, roleId: string | null): Promise<void>;
+  setUserActive(userId: string, active: boolean): Promise<void>;
+  saveCustomField(def: Omit<CustomFieldDef, 'id'> & { id?: string }): Promise<void>;
+  deleteCustomField(id: string): Promise<void>;
+  audit(filter?: { object?: string; recordId?: string; actorId?: string }): Promise<AuditEntry[]>;
+  // privacy
+  consents(type: 'lead' | 'contact', id: string): Promise<Consent[]>;
+  setConsent(type: 'lead' | 'contact', id: string, purpose: Consent['purpose'], granted: boolean, proof: string): Promise<void>;
+  requestDeletion(type: 'lead' | 'contact', id: string): Promise<void>;
+  exportSubject(type: 'lead' | 'contact', id: string): Promise<unknown>;
+  deletionRequests(): Promise<{ id: string; subject_type: string; subject_id: string; status: string; requested_at: string }[]>;
+}

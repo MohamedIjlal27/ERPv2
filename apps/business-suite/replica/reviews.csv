@@ -1,0 +1,18 @@
+source,url,date,rating,text,kind
+"trustpilot (Salesforce, page 6)",https://www.trustpilot.com/review/salesforce.com?page=6,2026-04-20,1,Salesforce was too complicated and expensive for our small business.,user review
+"trustpilot (Salesforce, summary page)",https://www.trustpilot.com/review/salesforce.com,2026,,"As a small business, the platform is difficult, unweildy and expensive.",user review
+"trustpilot (Salesforce, summary page)",https://www.trustpilot.com/review/salesforce.com,2026,,"Account Manager is just trying to sell stuff and higher cost, without having a clue if that would help the company or not.",user review
+reddit r/salesforce,https://www.reddit.com/r/salesforce/comments/1niuvcv/salesforce_sold_as_small_business_friendly/,2025,,Salesforce is expensive to customize / launch. Salesforce is expensive to maintain.,community post
+reddit r/salesforce,https://www.reddit.com/r/salesforce/comments/1niuvcv/salesforce_sold_as_small_business_friendly/,2025,,We couldn't construct or pull basic segments across users.,community post
+reddit r/salesforce,https://www.reddit.com/r/salesforce/comments/1fc0w8b/salesforce_for_small_medium_businesses/,2024,,It's expensive in comparison to a non customizable CRM where it's a glorified google sheet with some scheduling capabilities.,community post
+G2 (Sales Cloud),https://www.g2.com/products/salesforce-sales-cloud/reviews?qs=pros-and-cons,2026,,Obviously the biggest problem is price.,user review
+G2 (Sales Cloud),https://www.g2.com/products/salesforce-sales-cloud/reviews?qs=pros-and-cons,2026,,The complexity created by having so much customization can be a real challenge.,user review
+Software Advice (Sales Cloud),https://www.softwareadvice.com/product/2764-Salesforce/reviews/,2026,,It is very complicated to use its features without proper training.,user review
+Capterra (Sales Cloud),https://www.capterra.com/p/61368/Salesforce/reviews/,2026,,"Additionally, the pricing can be high for small businesses, and frequent updates sometimes make navigation challenging.",user review
+Capterra (Commerce Cloud),https://www.capterra.com/p/180822/Salesforce-Commerce-Cloud/reviews/,2026,,High cost and implementation complexity requires expertise and time to fully configure and maintain effectively.,user review
+G2 (B2C Commerce) site summary,https://www.g2.com/products/salesforce-b2c-commerce/reviews?qs=pros-and-cons,2026,,"Users find the implementation process too complex, experiencing steep learning curves and costly requirements for effective use.",site summary of reviews
+RFP.wiki (analyst site),https://www.rfp.wiki/retail-ecommerce/salesforce-commerce-cloud/shopware,2026,,Implementation complexity and SI dependency remain the most frequent buyer complaints.,analyst comparison
+Odoo UAE payroll consultancy,https://vectratechnologiesuae.com/odoo-payroll-uae-wps-sif-bank-reconciliation/,2026,,Do not plan on it.,partner blog (answer to: does the free edition include payroll for WPS)
+Odoo pros and cons (UAE partner),https://www.onepiececonsulting.com/blog/blog-1/pros-and-cons-of-odoo-3,2026,,"Can Odoo run UAE payroll and WPS? Yes, on a paid Enterprise plan.",partner blog
+UAE accounting apps roundup,https://hinawierp.com/best-small-business-accounting-app/,2026,,"The total cost can be unpredictable, depending heavily on implementation, customisation, and partner support fees.",partner blog (about Odoo)
+ERP consultancy (US payroll review),https://www.erpgap.com/blog/odoo-us-payroll-features-and-limitations/,2026,,employees need a paid internal user account for self-service payslip access.,"partner blog (US payroll, version 19)"

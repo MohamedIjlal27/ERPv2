@@ -1,0 +1,8 @@
+node_modules/
+.expo/
+dist/
+test-results/
+replica/e2e-results.json
+.env
+.env.local
+dist-live/

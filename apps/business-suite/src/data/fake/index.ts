@@ -1,0 +1,565 @@
+import { addDays, dubaiDate } from '@kit/dates';
+import { diffRecords, type AuditEntry } from '@/core/audit';
+import { autoMap, IMPORT_FIELDS, parseCsv, toCsv, validateImport } from '@/core/csv';
+import { canChangeType, validateCustom, validKey, type CustomFieldDef } from '@/core/customFields';
+import { forecast } from '@/core/forecast';
+import { assignOwner, findAccountDuplicates, findPersonDuplicates, normalizeEmail, planConversion } from '@/core/leads';
+import { expectedRevenue, moveStage as coreMove } from '@/core/pipeline';
+import { can, type Action, canDeleteRecord, canEditRecord, canSeeRecord, fieldAccess, forbiddenWrites, maskRecord, roleSubtree, SECURABLE, withCustomSecurable, type AccessContext, type Principal } from '@/core/permissions';
+import { anonymiseContact, anonymiseLead } from '@/core/privacy';
+import { canMoveQuote, quoteEditable, quoteNumber, quoteTotals, validateQuote } from '@/core/quote';
+import type { Account, Activity, Contact, Lead, Opportunity, Quote, QuoteLine } from '@/core/records';
+import { runReport as coreRun, validateReport, REPORT_FIELDS } from '@/core/reports';
+import { fakeLlm, leadFeatures, opportunitySummary, type LlmAdapter } from '@/core/scoring';
+import { ApiError, OBJECTS, type DataApi, type ObjectName, type Row, type SessionInfo, type UserRow } from '../types';
+import { seed, type Db } from './seed';
+
+const KEY = 'bs:fake:v4';
+let db: Db = load();
+const listeners = new Set<() => void>();
+let llm: LlmAdapter = fakeLlm;
+export const setLlm = (a: LlmAdapter) => { llm = a; };
+
+function load(): Db {
+  try { const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null; if (raw) { const p = JSON.parse(raw) as Db; if (p.v === 4) return p; } } catch { /* corrupt or blocked: start fresh */ }
+  return seed();
+}
+function persist() { try { if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* storage full or blocked */ } }
+function save() { persist(); listeners.forEach((f) => f()); }
+export function resetDb(now = new Date()) { db = seed(now); save(); }
+const clone = <T,>(x: T): T => structuredClone(x);
+const nowIso = () => new Date().toISOString();
+const id = (p: string) => `${p}-${++db.seq}`;
+const this_id = id;
+const wait = () => Promise.resolve();
+
+// ---------------------------------------------------------------- who is calling, and what they may do
+function me(): { user: UserRow; p: Principal; ctx: AccessContext } {
+  const user = db.users.find((u) => u.id === db.session && u.active);
+  if (!user) throw new ApiError('FORBIDDEN', 'signed_out');
+  return { user, p: { id: user.id, roleId: user.role_id, isAdmin: user.is_admin, setIds: user.set_ids, active: user.active }, ctx: ctxNow() };
+}
+const ctxNow = (): AccessContext => ({ roles: db.roles, sets: db.sets, users: db.users.map((u) => ({ id: u.id, roleId: u.role_id })), securable: withCustomSecurable(SECURABLE, db.defs) });
+const admin = () => { const m = me(); if (!m.user.is_admin) throw new ApiError('FORBIDDEN'); return m; };
+
+type AnyRow = Record<string, unknown> & { id: string; owner_id: string | null; version: number; custom: Record<string, unknown>; created_at: string; updated_at: string };
+const coll = (o: ObjectName): AnyRow[] => ({ lead: db.leads, account: db.accounts, contact: db.contacts, opportunity: db.opportunities, quote: db.quotes, product: db.products, activity: db.activities })[o] as unknown as AnyRow[];
+
+/** columns each object accepts from a client (anything else is "unknown", never silently ignored) */
+const WRITABLE: Record<ObjectName, string[]> = {
+  lead: ['first_name', 'last_name', 'company_name', 'title', 'email', 'phone', 'mobile', 'source', 'status', 'rating', 'industry', 'employees', 'annual_revenue', 'country', 'city', 'description', 'do_not_call', 'email_opt_out', 'owner_id', 'custom'],
+  account: ['name', 'parent_id', 'type', 'industry', 'employees', 'annual_revenue', 'website', 'phone', 'billing_city', 'billing_country', 'trn', 'owner_id', 'custom'],
+  contact: ['account_id', 'first_name', 'last_name', 'title', 'email', 'phone', 'mobile', 'reports_to_id', 'do_not_call', 'email_opt_out', 'owner_id', 'custom'],
+  opportunity: ['account_id', 'primary_contact_id', 'name', 'amount', 'close_date', 'type', 'lead_source', 'next_step', 'price_list_id', 'owner_id', 'custom', 'stage_id'],
+  quote: [], product: ['sku', 'name_en', 'name_ar', 'family', 'unit_price', 'cost', 'active', 'owner_id', 'custom'],
+  activity: ['kind', 'subject', 'due_date', 'done_at', 'related_type', 'related_id', 'description', 'owner_id', 'custom'],
+};
+
+function visible(o: ObjectName, row: AnyRow): boolean {
+  const { p, ctx } = me();
+  if (o === 'product') return can(p, ctx, 'product', 'read');
+  return canSeeRecord(p, ctx, o, row.owner_id);
+}
+function mask(o: ObjectName, row: AnyRow): Row {
+  const { p, ctx } = me();
+  const out = maskRecord(row, o, p, ctx) as Record<string, unknown>;
+  if (o === 'quote' && !fieldAccess(p, ctx, 'quote', 'grand_total').read) for (const k of ['subtotal', 'discount_total', 'net', 'vat', 'grand_total']) delete out[k];
+  return clone(out) as Row;
+}
+const canAssign = (userId: string): boolean => {
+  const { p, ctx, user } = me();
+  const target = db.users.find((u) => u.id === userId && u.active);
+  if (!target) return false;
+  if (user.is_admin || userId === p.id) return true;
+  const below = roleSubtree(ctx.roles, p.roleId); if (p.roleId) below.delete(p.roleId);
+  return !!target.role_id && below.has(target.role_id);
+};
+function audit(action: AuditEntry['action'], object: string, recordId: string, beforeIn: object | null, afterIn: object | null, note?: string) {
+  const before = beforeIn as Record<string, unknown> | null; const after = afterIn as Record<string, unknown> | null;
+  const d = action === 'update' ? diffRecords(before, after) : { before: before ?? undefined, after: after ?? undefined };
+  if (action === 'update' && !Object.keys(d.after ?? {}).length && !Object.keys(d.before ?? {}).length) return;
+  db.audit.unshift({ id: id('au'), at: nowIso(), actorId: db.session, action, object, recordId, before: (d.before as Record<string, unknown>) ?? null, after: (d.after as Record<string, unknown>) ?? null, note });
+}
+
+/** an account's parent must be one of ours and may not loop back to it */
+function parentCheck(selfId: string | null, parentId: string | null | undefined) {
+  if (!parentId) return;
+  if (!db.accounts.some((a) => a.id === parentId)) throw new ApiError('INVALID_INPUT', 'parent_id');
+  let up: string | null = parentId; let n = 0;
+  while (up && n++ < 50) { if (selfId && up === selfId) throw new ApiError('ACCOUNT_CYCLE'); up = (db.accounts.find((a) => a.id === up) as { parent_id?: string | null } | undefined)?.parent_id ?? null; }
+}
+
+/** shared by create and update: unknown and protected keys, field-level security, custom field rules */
+function checkValues(o: ObjectName, values: Record<string, unknown>, existingCustom: Record<string, unknown>, creating: boolean) {
+  const { p, ctx } = me();
+  const bad: string[] = [];
+  for (const k of Object.keys(values)) {
+    if (!WRITABLE[o].includes(k)) bad.push(`${['id', 'company_id', 'created_at', 'updated_at', 'version', 'score', 'converted_at', 'probability', 'forecast_category', 'is_closed', 'is_won', 'lost_reason', 'expected_revenue', 'synced_quote_id', 'last_stage_change_at', 'anonymised_at'].includes(k) ? 'protected' : 'unknown'}:${k}`);
+    else if (k === 'stage_id' && !creating) bad.push('protected:stage_id');
+  }
+  if (o === 'lead' && values.status === 'converted') bad.push('protected:status');
+  if (bad.length) throw new ApiError('INVALID_INPUT', bad.join(','));
+  const denied = forbiddenWrites(Object.keys(values).filter((k) => k !== 'custom'), o, p, ctx);
+  if (denied.length) throw new ApiError('FORBIDDEN_FIELD', denied[0]);
+  const custom = (values.custom ?? {}) as Record<string, unknown>;
+  for (const k of Object.keys(custom)) if (!fieldAccess(p, ctx, o, `custom.${k}`).edit) throw new ApiError('FORBIDDEN_FIELD', `custom.${k}`);
+  if ('custom' in values || creating) {
+    const errs = validateCustom(db.defs.filter((d) => d.object === o), { ...existingCustom, ...custom });
+    if (Object.keys(errs).length) throw new ApiError('INVALID_INPUT', Object.entries(errs).map(([k, c]) => `${k}:${c}`).join(','));
+  }
+}
+
+const stageFields = (stageId: string, amount: number) => {
+  const st = db.stages.find((s) => s.id === stageId);
+  if (!st) throw new ApiError('UNKNOWN_STAGE');
+  return { stage_id: st.id, probability: st.probability, forecast_category: st.category, is_closed: st.is_closed, is_won: st.is_won, expected_revenue: expectedRevenue(amount, st.probability) };
+};
+
+function blank(o: ObjectName, owner: string, v: Record<string, unknown>): AnyRow {
+  const at = nowIso();
+  const common = { id: id({ lead: 'ld', account: 'ac', contact: 'ct', opportunity: 'op', quote: 'qt', product: 'pr', activity: 'av' }[o]), company_id: db.company.id, owner_id: owner, created_at: at, updated_at: at, custom: {}, version: 1 };
+  const defaults: Record<ObjectName, Record<string, unknown>> = {
+    lead: { first_name: '', last_name: '', company_name: '', title: '', email: '', phone: '', mobile: '', source: '', status: 'new', rating: null, industry: '', employees: null, annual_revenue: null, country: 'AE', city: '', description: '', score: null, do_not_call: false, email_opt_out: false, converted_at: null, converted_account_id: null, converted_contact_id: null, converted_opportunity_id: null },
+    account: { name: '', parent_id: null, type: '', industry: '', employees: null, annual_revenue: null, website: '', phone: '', billing_city: '', billing_country: 'AE', trn: '', anonymised_at: null },
+    contact: { account_id: null, first_name: '', last_name: '', title: '', email: '', phone: '', mobile: '', reports_to_id: null, do_not_call: false, email_opt_out: false, anonymised_at: null },
+    opportunity: { account_id: '', primary_contact_id: null, name: '', amount: 0, close_date: '', type: '', lead_source: '', next_step: '', last_stage_change_at: at, price_list_id: null, synced_quote_id: null, lost_reason: '' },
+    quote: {}, product: { sku: '', name_en: '', name_ar: '', family: '', unit_price: 0, cost: 0, active: true },
+    activity: { kind: 'task', subject: '', due_date: null, done_at: null, related_type: 'lead', related_id: '', description: '', idempotency_key: null },
+  };
+  return { ...common, ...defaults[o], ...v } as AnyRow;
+}
+
+const find = (o: ObjectName, rid: string): AnyRow => { const r = coll(o).find((x) => x.id === rid && (x as { company_id?: string }).company_id === db.company.id); if (!r) throw new ApiError('NOT_FOUND'); return r; };
+const relatedVisible = (type: string, rid: string): boolean => { const o = type as ObjectName; if (!OBJECTS.includes(o)) return false; const r = coll(o).find((x) => x.id === rid); return !!r && visible(o, r); };
+
+export const fakeApi: DataApi = {
+  mode: 'fake',
+  // ------------------------------------------------------------ session
+  demoUsers: () => db.users.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name, roleName: db.roles.find((r) => r.id === u.role_id)?.name ?? '', isAdmin: u.is_admin })),
+  async signIn(userId) {
+    const u = db.users.find((x) => x.id === userId && x.active);
+    if (!u) throw new ApiError('FORBIDDEN');
+    db.session = u.id; audit('login', 'session', u.id, null, null); save();
+    return fakeApi.session()!;
+  },
+  async signOut() { db.session = null; save(); },
+  session(): SessionInfo | null {
+    const user = db.users.find((u) => u.id === db.session && u.active);
+    if (!user) return null;
+    const { p, ctx } = me();
+    return { user: clone(user), roleName: db.roles.find((r) => r.id === user.role_id)?.name ?? '', isAdmin: user.is_admin, company: clone(db.company),
+      can: Object.fromEntries(OBJECTS.map((o) => [o, Object.fromEntries((['read', 'create', 'edit', 'delete'] as const).map((a) => [a, can(p, ctx, o, a)]))])) as SessionInfo['can'] };
+  },
+  subscribe(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
+
+  // ------------------------------------------------------------ reads
+  async list(o) { await wait(); const { p, ctx } = me(); if (!can(p, ctx, o, 'read')) throw new ApiError('FORBIDDEN'); return coll(o).filter((r) => visible(o, r)).map((r) => mask(o, r)); },
+  async get(o, rid) { await wait(); const r = find(o, rid); if (!visible(o, r)) throw new ApiError('NOT_FOUND'); return mask(o, r); },
+  async users() { me(); return db.users.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name, role_id: u.role_id })); },
+  async stages() { me(); return clone(db.stages).sort((a, b) => a.position - b.position); },
+  async customFields(o) { const { p, ctx } = me(); return clone(db.defs.filter((d) => (!o || d.object === o) && (!d.sensitive || fieldAccess(p, ctx, d.object, `custom.${d.key}`).read))); },
+  async timeline(type, rid) {
+    me(); if (!relatedVisible(type, rid)) throw new ApiError('NOT_FOUND');
+    const { p, ctx } = me();
+    const history = type === 'opportunity' ? db.history.filter((h) => h.opportunity_id === rid).map((h) => (fieldAccess(p, ctx, 'opportunity', 'amount').read ? h : { ...h, amount: undefined as unknown as number })) : [];
+    return clone({
+      activities: db.activities.filter((a) => a.related_type === type && a.related_id === rid && visible('activity', a as unknown as AnyRow)).map((a) => mask('activity', a as unknown as AnyRow)),
+      notes: db.notes.filter((n) => n.related_type === type && n.related_id === rid).sort((a, b) => b.created_at.localeCompare(a.created_at)),
+      emails: db.emails.filter((e) => e.related_type === type && e.related_id === rid).sort((a, b) => b.at.localeCompare(a.at)), history,
+    });
+  },
+  async quoteLines(qid) {
+    const q = find('quote', qid); if (!visible('quote', q)) throw new ApiError('NOT_FOUND');
+    const { p, ctx } = me(); const money = fieldAccess(p, ctx, 'quote', 'grand_total').read;
+    return clone(db.quoteLines.filter((l) => l.quote_id === qid).map((l) => (money ? l : { ...l, unit_price: undefined as unknown as number, line_net: undefined as unknown as number })));
+  },
+
+  // ------------------------------------------------------------ writes
+  async create(o, values) {
+    await wait(); const { p, ctx, user } = me();
+    if (!can(p, ctx, o, 'create')) throw new ApiError('FORBIDDEN');
+    if (o === 'quote') throw new ApiError('INVALID_INPUT', 'use:saveQuote');
+    if (o === 'account') parentCheck(null, values.parent_id as string | null | undefined);
+    checkValues(o, values, {}, true);
+    let owner = (values.owner_id as string | undefined) ?? user.id;
+    if (owner !== user.id && !canAssign(owner)) throw new ApiError('FORBIDDEN_OWNER');
+    if (o === 'lead' && !('owner_id' in values)) {
+      const r = assignOwner(db.rules.map((x) => ({ ...x })), { source: String(values.source ?? ''), industry: String(values.industry ?? ''), country: String(values.country ?? ''), city: String(values.city ?? '') }, db.counters, user.id);
+      owner = r.ownerId ?? user.id; db.counters = r.counters;
+    }
+    const v = { ...values }; delete v.owner_id;
+    if (o === 'account' && !String(v.name ?? '').trim()) throw new ApiError('INVALID_INPUT', 'name');
+    if (o === 'account' && v.trn && !/^\d{15}$/.test(String(v.trn))) throw new ApiError('INVALID_INPUT', 'trn');
+    if (o === 'product') { if (!String(v.sku ?? '').trim() || !String(v.name_en ?? '').trim()) throw new ApiError('INVALID_INPUT', 'sku'); if (db.products.some((x) => x.sku === v.sku)) throw new ApiError('INVALID_INPUT', 'sku:DUPLICATE'); }
+    if (o === 'activity') { if (!String(v.subject ?? '').trim() || !relatedVisible(String(v.related_type), String(v.related_id))) throw new ApiError('NOT_FOUND'); }
+    if (o === 'opportunity') {
+      if (!db.accounts.some((a) => a.id === v.account_id)) throw new ApiError('INVALID_INPUT', 'account_id');
+      if (!v.close_date) throw new ApiError('INVALID_INPUT', 'close_date');
+      if (!String(v.name ?? '').trim()) throw new ApiError('INVALID_INPUT', 'name');
+      const stageId = (v.stage_id as string | undefined) ?? db.stages.filter((s) => !s.is_closed).sort((a, b) => a.position - b.position)[0]!.id;
+      Object.assign(v, stageFields(stageId, Number(v.amount ?? 0)));
+    }
+    const row = blank(o, owner, v);
+    coll(o).push(row);
+    if (o === 'opportunity') db.history.push({ id: id('sh'), company_id: db.company.id, opportunity_id: row.id, from_stage_id: null, to_stage_id: row.stage_id as string, amount: row.amount as number, close_date: row.close_date as string, at: nowIso(), by: user.id });
+    audit('create', o, row.id, null, row); save();
+    return row.id;
+  },
+  async update(o, rid, patch, version) {
+    await wait(); const { p, ctx } = me();
+    const row = find(o, rid);
+    if (o === 'account' && 'parent_id' in patch) parentCheck(rid, patch.parent_id as string | null | undefined);
+    if (!can(p, ctx, o, 'edit') || !canEditRecord(p, ctx, o, row.owner_id) && o !== 'product') throw new ApiError('FORBIDDEN');
+    if (row.version !== version) throw new ApiError('STALE_VERSION');
+    checkValues(o, patch, row.custom, false);
+    if ('owner_id' in patch && patch.owner_id !== row.owner_id && !canAssign(String(patch.owner_id))) throw new ApiError('FORBIDDEN_OWNER');
+    const before = clone(row);
+    const next: Record<string, unknown> = { ...patch };
+    if ('custom' in patch) next.custom = { ...row.custom, ...(patch.custom as Record<string, unknown>) };
+    Object.assign(row, next);
+    if (o === 'opportunity' && 'amount' in patch) row.expected_revenue = expectedRevenue(row.amount as number, row.probability as number);
+    row.version += 1; row.updated_at = nowIso();
+    audit('update', o, rid, before, row); save();
+    return row.version;
+  },
+  async remove(o, rid) {
+    await wait(); const { p, ctx } = me();
+    const row = find(o, rid);
+    if (!canDeleteRecord(p, ctx, o, row.owner_id)) throw new ApiError('FORBIDDEN');
+    const before = clone(row);
+    const drop = (type: string, ids: string[]) => { db.activities = db.activities.filter((a) => !(a.related_type === type && ids.includes(a.related_id))); db.notes = db.notes.filter((n) => !(n.related_type === type && ids.includes(n.related_id))); };
+    if (o === 'account') {
+      const opps = db.opportunities.filter((x) => x.account_id === rid).map((x) => x.id);
+      const qs = db.quotes.filter((q) => opps.includes(q.opportunity_id)).map((q) => q.id);
+      db.quoteLines = db.quoteLines.filter((l) => !qs.includes(l.quote_id)); db.quotes = db.quotes.filter((q) => !qs.includes(q.id));
+      db.history = db.history.filter((h) => !opps.includes(h.opportunity_id)); drop('opportunity', opps); drop('quote', qs);
+      db.opportunities = db.opportunities.filter((x) => x.account_id !== rid); db.contacts.forEach((c) => { if (c.account_id === rid) c.account_id = null; });
+    }
+    if (o === 'opportunity') { const qs = db.quotes.filter((q) => q.opportunity_id === rid).map((q) => q.id); db.quoteLines = db.quoteLines.filter((l) => !qs.includes(l.quote_id)); db.quotes = db.quotes.filter((q) => q.opportunity_id !== rid); db.history = db.history.filter((h) => h.opportunity_id !== rid); drop('quote', qs); }
+    drop(o, [rid]);
+    const arr = coll(o); arr.splice(arr.findIndex((x) => x.id === rid), 1);
+    audit('delete', o, rid, before, null); save();
+  },
+  async convertLead(lid, opts) {
+    await wait(); const { p, ctx, user } = me();
+    const lead = find('lead', lid) as unknown as Lead;
+    if (!can(p, ctx, 'lead', 'edit') || !canEditRecord(p, ctx, 'lead', lead.owner_id)) throw new ApiError('FORBIDDEN');
+    const plan = planConversion(lead, opts, db.accounts, db.contacts);
+    if (!plan.ok) throw new ApiError(plan.error);
+    const owner = opts.ownerId ?? lead.owner_id ?? user.id;
+    if (owner !== user.id && !canAssign(owner)) throw new ApiError('FORBIDDEN_OWNER');
+    if (plan.plan.createAccount && !can(p, ctx, 'account', 'create')) throw new ApiError('FORBIDDEN');
+    if (plan.plan.createContact && !can(p, ctx, 'contact', 'create')) throw new ApiError('FORBIDDEN');
+    if (plan.plan.createOpportunity && !can(p, ctx, 'opportunity', 'create')) throw new ApiError('FORBIDDEN');
+    const at = nowIso();
+    const accId = opts.accountId ?? (() => { const a = blank('account', owner, { ...plan.plan.createAccount }) as unknown as Account; db.accounts.push(a); audit('create', 'account', a.id, null, a ); return a.id; })();
+    const conId = opts.contactId ?? (() => { const c = blank('contact', owner, { ...plan.plan.createContact, account_id: accId }) as unknown as Contact; db.contacts.push(c); audit('create', 'contact', c.id, null, c ); return c.id; })();
+    let oppId: string | null = null;
+    if (plan.plan.createOpportunity) {
+      const first = db.stages.filter((s) => !s.is_closed).sort((a, b) => a.position - b.position)[0]!;
+      const close = addDays(dubaiDate(), 30);
+      const o = blank('opportunity', owner, { account_id: accId, primary_contact_id: conId, name: plan.plan.createOpportunity.name, lead_source: plan.plan.createOpportunity.lead_source, close_date: close, amount: 0, ...stageFields(first.id, 0) }) as unknown as Opportunity;
+      db.opportunities.push(o); oppId = o.id;
+      db.history.push({ id: id('sh'), company_id: db.company.id, opportunity_id: o.id, from_stage_id: null, to_stage_id: first.id, amount: 0, close_date: close, at, by: user.id });
+      audit('create', 'opportunity', o.id, null, o );
+    }
+    db.activities.forEach((a) => { if (a.related_type === 'lead' && a.related_id === lid) { a.related_type = 'contact'; a.related_id = conId; } });
+    db.notes.forEach((n) => { if (n.related_type === 'lead' && n.related_id === lid) { n.related_type = 'contact'; n.related_id = conId; } });
+    db.emails.forEach((e) => { if (e.related_type === 'lead' && e.related_id === lid) { e.related_type = 'contact'; e.related_id = conId; } });
+    lead.status = 'converted'; lead.converted_at = at; lead.converted_account_id = accId; lead.converted_contact_id = conId; lead.converted_opportunity_id = oppId; lead.version += 1; lead.updated_at = at;
+    audit('convert', 'lead', lid, null, { account_id: accId, contact_id: conId, opportunity_id: oppId }); save();
+    return { account_id: accId, contact_id: conId, opportunity_id: oppId };
+  },
+  async moveStage(oid, stageId, version, lostReason) {
+    await wait(); const { p, ctx, user } = me();
+    const opp = find('opportunity', oid) as unknown as Opportunity;
+    if (!can(p, ctx, 'opportunity', 'edit') || !canEditRecord(p, ctx, 'opportunity', opp.owner_id)) throw new ApiError('FORBIDDEN');
+    const r = coreMove(opp, stageId, db.stages, version, lostReason, new Date());
+    if (!r.ok) throw new ApiError(r.error);
+    const before = clone(opp);
+    Object.assign(opp, r.result.patch, { updated_at: nowIso() });
+    db.history.push({ id: id('sh'), company_id: db.company.id, opportunity_id: oid, ...r.result.history, at: nowIso(), by: user.id });
+    audit('move_stage', 'opportunity', oid, { stage_id: before.stage_id }, { stage_id: stageId }); save();
+    return mask('opportunity', opp as unknown as AnyRow);
+  },
+  async saveQuote(qid, input, version) {
+    await wait(); const { p, ctx, user } = me();
+    const errs = validateQuote({ lines: input.lines, discount_bp: input.discount_bp, shipping_fils: input.shipping_fils });
+    if (errs.length) throw new ApiError(errs[0]!, errs.join(','));
+    const t = quoteTotals({ lines: input.lines, discount_bp: input.discount_bp, shipping_fils: input.shipping_fils });
+    let q: Quote;
+    if (!qid) {
+      if (!can(p, ctx, 'quote', 'create')) throw new ApiError('FORBIDDEN');
+      const opp = db.opportunities.find((o) => o.id === input.opportunity_id);
+      if (!opp || !canSeeRecord(p, ctx, 'opportunity', opp.owner_id)) throw new ApiError('NOT_FOUND');
+      const year = String(new Date().getUTCFullYear()); db.quoteSeq[year] = (db.quoteSeq[year] ?? 0) + 1;
+      q = { ...(blank('quote', user.id, {}) as unknown as Quote), opportunity_id: opp.id, account_id: opp.account_id, contact_id: input.contact_id ?? opp.primary_contact_id, number: quoteNumber(+year, db.quoteSeq[year]!), status: 'draft', expires_on: input.expires_on ?? addDays(dubaiDate(), 30), discount_bp: 0, shipping_fils: 0, subtotal: 0, discount_total: 0, net: 0, vat: 0, grand_total: 0, notes: '', language: 'both' };
+      db.quotes.push(q); audit('create', 'quote', q.id, null, q );
+    } else {
+      q = find('quote', qid) as unknown as Quote;
+      if (!can(p, ctx, 'quote', 'edit') || !canEditRecord(p, ctx, 'quote', q.owner_id)) throw new ApiError('FORBIDDEN');
+      if (q.version !== version) throw new ApiError('STALE_VERSION');
+      if (!quoteEditable(q.status)) throw new ApiError('QUOTE_LOCKED');
+    }
+    const before = clone(q);
+    Object.assign(q, { discount_bp: input.discount_bp, shipping_fils: input.shipping_fils, notes: input.notes ?? q.notes, language: input.language ?? q.language, expires_on: input.expires_on ?? q.expires_on, contact_id: input.contact_id === undefined ? q.contact_id : input.contact_id,
+      subtotal: t.subtotal, discount_total: t.discount_total, net: t.net, vat: t.vat, grand_total: t.grand_total, version: q.version + (qid ? 1 : 0), updated_at: nowIso() });
+    db.quoteLines = db.quoteLines.filter((l) => l.quote_id !== q.id);
+    input.lines.forEach((l, i) => db.quoteLines.push({ id: id('ql'), company_id: db.company.id, quote_id: q.id, product_id: l.product_id ?? null, description: l.description, qty: l.qty, unit_price: l.unit_price, discount_bp: l.discount_bp, line_net: t.line_nets[i]! } as QuoteLine));
+    if (qid) audit('update', 'quote', q.id, before, q); save();
+    return q.id;
+  },
+  async setQuoteStatus(qid, to, version) {
+    await wait(); const { p, ctx } = me();
+    const q = find('quote', qid) as unknown as Quote;
+    if (!can(p, ctx, 'quote', 'edit') || !canEditRecord(p, ctx, 'quote', q.owner_id)) throw new ApiError('FORBIDDEN');
+    if (q.version !== version) throw new ApiError('STALE_VERSION');
+    if (!canMoveQuote(q.status, to)) throw new ApiError('BAD_TRANSITION');
+    if (to === 'sent' && !db.quoteLines.some((l) => l.quote_id === qid)) throw new ApiError('NO_LINES');
+    const before = clone(q);
+    q.status = to; q.version += 1; q.updated_at = nowIso();
+    if (to === 'accepted') { const o = db.opportunities.find((x) => x.id === q.opportunity_id); if (o) { o.amount = q.net; o.synced_quote_id = q.id; o.expected_revenue = expectedRevenue(o.amount, o.probability); o.version += 1; } }
+    audit('update', 'quote', qid, before, q); save();
+    return q.version;
+  },
+  async logActivity(v) {
+    await wait(); const { p, ctx, user } = me();
+    if (!can(p, ctx, 'activity', 'create')) throw new ApiError('FORBIDDEN');
+    if (v.idempotency_key) { const e = db.activities.find((a) => a.idempotency_key === v.idempotency_key); if (e) return e.id; }
+    if (!relatedVisible(v.related_type, v.related_id)) throw new ApiError('NOT_FOUND');
+    if (!v.subject.trim()) throw new ApiError('INVALID_INPUT', 'subject');
+    const a = blank('activity', user.id, { kind: v.kind, subject: v.subject.trim(), due_date: v.due_date ?? null, done_at: v.done ? nowIso() : null, related_type: v.related_type, related_id: v.related_id, description: v.description ?? '', idempotency_key: v.idempotency_key ?? null }) as unknown as Activity;
+    db.activities.push(a); audit('create', 'activity', a.id, null, a ); save();
+    return a.id;
+  },
+  async addNote(type, rid, body, key) {
+    await wait(); const { user } = me();
+    if (key) { const e = db.notes.find((n) => n.idempotency_key === key); if (e) return e.id; }
+    if (!relatedVisible(type, rid)) throw new ApiError('NOT_FOUND');
+    if (!body.trim() || body.length > 20000) throw new ApiError('INVALID_INPUT', 'body');
+    const n = { id: id('nt'), company_id: db.company.id, related_type: type as Activity['related_type'], related_id: rid, body: body.trim(), author_id: user.id, created_at: nowIso(), idempotency_key: key ?? null };
+    db.notes.push(n); save();
+    return n.id;
+  },
+  async duplicates(o, v) {
+    me();
+    if (o === 'account') return findAccountDuplicates({ name: String(v.name ?? ''), website: String(v.website ?? '') }, db.accounts.filter((a) => visible('account', a as unknown as AnyRow)));
+    const cand = { id: v.id as string | undefined ?? '', first_name: String(v.first_name ?? ''), last_name: String(v.last_name ?? ''), email: String(v.email ?? ''), phone: String(v.phone ?? ''), mobile: String(v.mobile ?? ''), company_name: String(v.company_name ?? '') };
+    const pool = [...db.leads.filter((l) => l.status !== 'converted' && visible('lead', l as unknown as AnyRow)), ...db.contacts.filter((c) => visible('contact', c as unknown as AnyRow))];
+    return findPersonDuplicates(cand, pool.map((x) => ({ id: x.id, first_name: x.first_name, last_name: x.last_name, email: x.email, phone: x.phone, mobile: x.mobile, company_name: 'company_name' in x ? x.company_name : '' })));
+  },
+
+  // ------------------------------------------------------------ analytics
+  async forecast(period) {
+    await wait(); const { p, ctx, user } = me();
+    if (!can(p, ctx, 'opportunity', 'read')) throw new ApiError('FORBIDDEN');
+    if (!fieldAccess(p, ctx, 'opportunity', 'amount').read) throw new ApiError('FORBIDDEN_FIELD', 'amount');
+    const below = roleSubtree(db.roles, user.role_id); if (user.role_id) below.delete(user.role_id);
+    const all = user.is_admin || can(p, ctx, 'opportunity', 'view_all');
+    const users = db.users.filter((u) => u.active && (all || u.id === user.id || (u.role_id !== null && below.has(u.role_id)))).map((u) => ({ id: u.id, roleId: u.role_id }));
+    try { return clone(forecast(db.opportunities, users, db.roles, db.quotas, period)); } catch { throw new ApiError('INVALID_PERIOD'); }
+  },
+  async runReport(def) {
+    await wait(); const { p, ctx } = me();
+    const errs = validateReport(def, (o, f) => fieldAccess(p, ctx, o, f).read);
+    if (errs.length) throw new ApiError(errs[0]!.error, errs[0]!.field);
+    const o = def.object as ObjectName;
+    if (!can(p, ctx, o, 'read')) throw new ApiError('FORBIDDEN');
+    return coreRun(def, coll(o).filter((r) => visible(o, r)).map((r) => mask(o, r)));
+  },
+  async reports() { const { user } = me(); return clone(db.reports.filter((r) => r.owner_id === user.id || r.shared || user.is_admin)); },
+  async saveReport(r) {
+    const { p, ctx, user } = me();
+    const errs = validateReport(r.definition, (o, f) => fieldAccess(p, ctx, o, f).read);
+    if (errs.length) throw new ApiError(errs[0]!.error, errs[0]!.field);
+    const rid = id('rp'); db.reports.push({ ...r, id: rid, owner_id: user.id }); save();
+    return rid;
+  },
+  async deleteReport(rid) { const { user } = me(); const r = db.reports.find((x) => x.id === rid); if (!r || (r.owner_id !== user.id && !user.is_admin)) throw new ApiError('NOT_FOUND'); db.reports = db.reports.filter((x) => x.id !== rid); save(); },
+
+  // ------------------------------------------------------------ import / export
+  async importValidate(o, csv, mapping) {
+    me();
+    const rows = parseCsv(csv);
+    if (rows.length < 2) throw new ApiError('EMPTY_FILE');
+    const header = rows[0]!; const map = mapping ?? autoMap(header, IMPORT_FIELDS[o]!);
+    const existing = new Set([...db.leads.map((l) => l.email), ...db.contacts.map((c) => c.email)].filter(Boolean).map(normalizeEmail));
+    return { header, mapping: map, report: validateImport(o, header, rows.slice(1), map, existing) };
+  },
+  async importCommit(o, csv, mapping) {
+    const { p, ctx } = me();
+    if (!can(p, ctx, o, 'create')) throw new ApiError('FORBIDDEN');
+    const { report } = await fakeApi.importValidate(o, csv, mapping);
+    let created = 0;
+    for (const r of report.valid) { try { await fakeApi.create(o, r.values); created++; } catch { /* counted as skipped */ } }
+    audit('import', o, 'import', null, { created, skipped: report.total - created }); save();
+    return { created, skipped: report.total - created };
+  },
+  async exportCsv(o) {
+    const rows = await fakeApi.list(o);
+    const keys = rows.length ? Object.keys(rows[0]!).filter((k) => k !== 'custom' && k !== 'company_id') : [];
+    const customKeys = [...new Set(rows.flatMap((r) => Object.keys(r.custom ?? {})))];
+    audit('export', o, 'export', null, { rows: rows.length }); save();
+    return toCsv([[...keys, ...customKeys.map((k) => `custom.${k}`)], ...rows.map((r) => [...keys.map((k) => r[k]), ...customKeys.map((k) => r.custom?.[k])])]);
+  },
+
+  // ------------------------------------------------------------ AI (adapter; off unless the company turns it on)
+  async scoreLead(lid) {
+    const { p, ctx } = me();
+    if (!db.company.settings.ai_enabled) throw new ApiError('AI_DISABLED');
+    const lead = find('lead', lid) as unknown as Lead;
+    if (!visible('lead', lead as unknown as AnyRow)) throw new ApiError('NOT_FOUND');
+    if (!fieldAccess(p, ctx, 'lead', 'score').read) throw new ApiError('FORBIDDEN_FIELD', 'score');
+    const acts = db.activities.filter((a) => a.related_type === 'lead' && a.related_id === lid);
+    const r = await llm.scoreLead(leadFeatures(lead, acts, new Date()));
+    lead.score = r.score; lead.updated_at = nowIso(); db.aiCalls.push({ at: nowIso(), kind: 'score_lead', ok: true }); save();
+    return r;
+  },
+  async suggestions(type, rid) {
+    me();
+    if (!db.company.settings.ai_enabled) throw new ApiError('AI_DISABLED');
+    if (type === 'lead') {
+      const lead = find('lead', rid) as unknown as Lead; if (!visible('lead', lead as unknown as AnyRow)) throw new ApiError('NOT_FOUND');
+      const f = leadFeatures(lead, db.activities.filter((a) => a.related_type === 'lead' && a.related_id === rid), new Date());
+      db.aiCalls.push({ at: nowIso(), kind: 'next_action', ok: true }); save();
+      return llm.nextActions({ type: 'lead', status_or_stage: lead.status, is_closed: lead.status === 'converted', days_in_stage: f.age_days, days_since_last_activity: f.days_since_last_activity, close_date_passed: false, has_contact: true, open_quote_age_days: null, has_quote: false, amount_band: null });
+    }
+    const opp = find('opportunity', rid) as unknown as Opportunity; if (!visible('opportunity', opp as unknown as AnyRow)) throw new ApiError('NOT_FOUND');
+    const s = opportunitySummary(opp, db.activities.filter((a) => (a.related_type === 'opportunity' && a.related_id === rid)), !!opp.primary_contact_id, db.quotes.filter((q) => q.opportunity_id === rid), new Date());
+    db.aiCalls.push({ at: nowIso(), kind: 'next_action', ok: true }); save();
+    return llm.nextActions(s);
+  },
+
+  // ------------------------------------------------------------ settings and admin
+  async settings() { me(); return clone(db.company.settings); },
+  async saveSettings(s) { const m = admin(); const before = clone(db.company.settings); db.company.settings = { ...s }; audit('update', 'company', db.company.id, before, db.company.settings); void m; save(); },
+  async saveCompany(c) {
+    admin(); if (c.trn !== undefined && c.trn !== '' && !/^\d{15}$/.test(c.trn)) throw new ApiError('INVALID_INPUT', 'values'); const before = { name: db.company.name, trn: db.company.trn, default_lang: db.company.default_lang };
+    if (c.name?.trim()) db.company.name = c.name.trim(); if (c.trn !== undefined) db.company.trn = c.trn; if (c.default_lang) db.company.default_lang = c.default_lang; audit('update', 'company', db.company.id, before, { name: db.company.name, trn: db.company.trn, default_lang: db.company.default_lang }); save();
+  },
+  async roles() { me(); return clone(db.roles); },
+  async saveRole(id, name, parentId) {
+    admin(); const nm = name.trim(); if (!nm) throw new ApiError('INVALID_INPUT', 'name'); if (db.roles.some((r) => r.name.toLowerCase() === nm.toLowerCase() && r.id !== id)) throw new ApiError('DUPLICATE_NAME');
+    if (parentId && !db.roles.some((r) => r.id === parentId)) throw new ApiError('INVALID_INPUT', 'parent_id');
+    if (id) { const r = db.roles.find((x) => x.id === id); if (!r) throw new ApiError('NOT_FOUND'); if (parentId && (parentId === id || roleSubtree(db.roles, id).has(parentId))) throw new ApiError('ROLE_CYCLE'); r.name = nm; r.parentId = parentId; audit('permission_change', 'app_role', id, null, { name: nm, parent_id: parentId }, 'role changed'); save(); return id; }
+    const r = { id: this_id('r'), name: nm, parentId }; db.roles.push(r); audit('permission_change', 'app_role', r.id, null, { name: nm, parent_id: parentId }, 'role created'); save(); return r.id;
+  },
+  async deleteRole(id) {
+    admin(); if (!db.roles.some((r) => r.id === id)) throw new ApiError('NOT_FOUND'); if (db.users.some((u) => u.role_id === id)) throw new ApiError('ROLE_IN_USE'); if (db.roles.some((r) => r.parentId === id)) throw new ApiError('ROLE_HAS_CHILDREN');
+    db.roles = db.roles.filter((r) => r.id !== id); audit('permission_change', 'app_role', id, null, null, 'role deleted'); save();
+  },
+  async saveStage(id, patch) {
+    admin(); const need = () => { if (!db.stages.some((s) => s.is_won) || !db.stages.some((s) => s.is_closed && !s.is_won) || !db.stages.some((s) => !s.is_closed)) throw new ApiError('STAGE_REQUIRED'); };
+    const next = { ...(id ? db.stages.find((s) => s.id === id) : { name: { en: '', ar: '' }, probability: 10, category: 'pipeline', is_closed: false, is_won: false }), ...patch } as typeof db.stages[number];
+    if (!next.name.en.trim() || !next.name.ar.trim()) throw new ApiError('INVALID_INPUT', 'name'); if (!(next.probability >= 0 && next.probability <= 100) || !['pipeline', 'best_case', 'commit', 'closed', 'omitted'].includes(next.category) || (next.is_won && !next.is_closed)) throw new ApiError('INVALID_INPUT', 'values');
+    const before = clone(db.stages);
+    if (id) { const s = db.stages.find((x) => x.id === id); if (!s) throw new ApiError('NOT_FOUND'); Object.assign(s, next); } else { next.id = this_id('st'); next.position = Math.max(0, ...db.stages.map((x) => x.position)) + 1; db.stages.push(next); }
+    try { need(); } catch (e) { db.stages = before; throw e; } save(); return next.id;
+  },
+  async deleteStage(id) {
+    admin(); if (!db.stages.some((s) => s.id === id)) throw new ApiError('NOT_FOUND'); if (db.opportunities.some((o) => o.stage_id === id)) throw new ApiError('STAGE_IN_USE');
+    const rest = db.stages.filter((s) => s.id !== id); if (!rest.some((s) => s.is_won) || !rest.some((s) => s.is_closed && !s.is_won) || !rest.some((s) => !s.is_closed)) throw new ApiError('STAGE_REQUIRED'); db.stages = rest; save();
+  },
+  async reorderStage(id, dir) {
+    admin(); const list = [...db.stages].sort((a, b) => a.position - b.position); const i = list.findIndex((s) => s.id === id); if (i < 0) throw new ApiError('NOT_FOUND'); const j = i + dir; if (j < 0 || j >= list.length) return;
+    const a = list[i]!; const b = list[j]!; [a.position, b.position] = [b.position, a.position]; save();
+  },
+  async permissionSets() { admin(); return clone(db.sets); },
+  async adminUsers() { admin(); return clone(db.users); },
+  async saveSetGrants(setId, grants, fields) {
+    admin(); const s = db.sets.find((x) => x.id === setId); if (!s) throw new ApiError('NOT_FOUND');
+    const before = clone(s); s.grants = grants; s.fields = fields; audit('permission_change', 'permission_set', setId, { grants: before.grants, fields: before.fields }, { grants, fields }); save();
+  },
+  async assignSets(userId, setIds) {
+    admin(); const u = db.users.find((x) => x.id === userId); if (!u) throw new ApiError('NOT_FOUND');
+    if (setIds.some((s) => !db.sets.some((x) => x.id === s))) throw new ApiError('NOT_FOUND');
+    const before = [...u.set_ids]; u.set_ids = [...new Set(setIds)]; audit('permission_change', 'user_profile', userId, { set_ids: before }, { set_ids: u.set_ids }); save();
+  },
+  async setUserRole(userId, roleId) {
+    admin(); const u = db.users.find((x) => x.id === userId); if (!u) throw new ApiError('NOT_FOUND');
+    if (roleId && !db.roles.some((r) => r.id === roleId)) throw new ApiError('NOT_FOUND');
+    const before = u.role_id; u.role_id = roleId; audit('permission_change', 'user_profile', userId, { role_id: before }, { role_id: roleId }); save();
+  },
+  async setUserActive(userId, active) {
+    const m = admin(); const u = db.users.find((x) => x.id === userId); if (!u) throw new ApiError('NOT_FOUND');
+    if (u.id === m.user.id && !active) throw new ApiError('INVALID_INPUT', 'self');
+    u.active = active; audit('permission_change', 'user_profile', userId, { active: !active }, { active }); save();
+  },
+  async saveCustomField(def) {
+    admin();
+    if (!validKey(def.key)) throw new ApiError('INVALID_INPUT', 'key');
+    if (def.type === 'picklist' && !(def.options?.length)) throw new ApiError('INVALID_INPUT', 'options');
+    const existing = def.id ? db.defs.find((d) => d.id === def.id) : db.defs.find((d) => d.object === def.object && d.key === def.key);
+    const used = (o: ObjectName, key: string) => coll(o).some((r) => key in (r.custom ?? {}));
+    if (existing && !def.id && existing.key === def.key) throw new ApiError('INVALID_INPUT', 'key:DUPLICATE');
+    if (existing) {
+      if (!canChangeType(existing.type, def.type, used(existing.object as ObjectName, existing.key))) throw new ApiError('FIELD_IN_USE', existing.key);
+      const before = clone(existing); Object.assign(existing, { ...def, id: existing.id }); audit('update', 'custom_field_def', existing.id, before, existing);
+    } else { const d = { ...def, id: id('cf') } as CustomFieldDef; db.defs.push(d); audit('create', 'custom_field_def', d.id, null, d); }
+    save();
+  },
+  async deleteCustomField(fid) {
+    admin(); const d = db.defs.find((x) => x.id === fid); if (!d) throw new ApiError('NOT_FOUND');
+    if (coll(d.object as ObjectName).some((r) => d.key in (r.custom ?? {}))) throw new ApiError('FIELD_IN_USE', d.key);
+    db.defs = db.defs.filter((x) => x.id !== fid); audit('delete', 'custom_field_def', fid, d, null); save();
+  },
+  async audit(f) {
+    admin();
+    return clone(db.audit.filter((a) => (!f?.object || a.object === f.object) && (!f?.recordId || a.recordId === f.recordId) && (!f?.actorId || a.actorId === f.actorId)).slice(0, 500));
+  },
+
+  // ------------------------------------------------------------ privacy
+  async consents(type, rid) { me(); if (!relatedVisible(type, rid)) throw new ApiError('NOT_FOUND'); return clone(db.consents.filter((c) => c.subject_type === type && c.subject_id === rid).sort((a, b) => b.at.localeCompare(a.at))); },
+  async setConsent(type, rid, purpose, granted, proof) {
+    me(); if (!relatedVisible(type, rid)) throw new ApiError('NOT_FOUND');
+    if (granted && !proof.trim()) throw new ApiError('PROOF_REQUIRED');
+    db.consents.forEach((c) => { if (c.subject_type === type && c.subject_id === rid && c.purpose === purpose && !c.withdrawn_at) c.withdrawn_at = nowIso(); });
+    db.consents.push({ id: id('cn'), company_id: db.company.id, subject_type: type, subject_id: rid, purpose, granted, proof: proof.trim(), at: nowIso(), withdrawn_at: granted ? null : nowIso() }); save();
+  },
+  async requestDeletion(type, rid) {
+    admin();
+    const at = nowIso();
+    const req = { id: id('dr'), subject_type: type, subject_id: rid, status: 'requested', requested_at: at };
+    if (type === 'contact') { const c = db.contacts.find((x) => x.id === rid); if (!c) throw new ApiError('NOT_FOUND'); Object.assign(c, anonymiseContact(c, at), { version: c.version + 1 }); }
+    else { const l = db.leads.find((x) => x.id === rid); if (!l) throw new ApiError('NOT_FOUND'); Object.assign(l, anonymiseLead(l, at), { version: l.version + 1 }); }
+    db.notes.forEach((n) => { if (n.related_type === type && n.related_id === rid) n.body = '[removed on request]'; });
+    db.emails.forEach((e) => { if (e.related_type === type && e.related_id === rid) { e.from_addr = ''; e.to_addr = ''; e.subject = '[removed]'; e.body = ''; } });
+    db.activities.forEach((a) => { if (a.related_type === type && a.related_id === rid) a.description = ''; });
+    db.consents.forEach((c) => { if (c.subject_type === type && c.subject_id === rid && !c.withdrawn_at) c.withdrawn_at = at; });
+    const pii = ['first_name', 'last_name', 'title', 'email', 'phone', 'mobile', 'description', 'reports_to_id'];
+    db.audit.forEach((a) => { if (a.object === type && a.recordId === rid) { for (const k of pii) { if (a.before) delete a.before[k]; if (a.after) delete a.after[k]; } } });
+    req.status = 'done'; db.deletions.unshift(req);
+    audit('privacy', type, rid, null, null, 'erasure completed'); save();
+  },
+  async exportSubject(type, rid) {
+    admin();
+    const subject = type === 'contact' ? db.contacts.find((c) => c.id === rid) : db.leads.find((l) => l.id === rid);
+    if (!subject) throw new ApiError('NOT_FOUND');
+    audit('export', type, rid, null, null, 'subject access export'); save();
+    return clone({ exported_at: nowIso(), subject, activities: db.activities.filter((a) => a.related_type === type && a.related_id === rid), notes: db.notes.filter((n) => n.related_type === type && n.related_id === rid), emails: db.emails.filter((e) => e.related_type === type && e.related_id === rid), consents: db.consents.filter((c) => c.subject_type === type && c.subject_id === rid) });
+  },
+  async deletionRequests() { admin(); return clone(db.deletions); },
+};
+
+/** Report fields a user may pick, for the report builder UI. */
+export const reportFieldsFor = (object: string) => Object.keys(REPORT_FIELDS[object] ?? {});
+
+/** What the HR module needs from the shared foundation: who is signed in, what they may do, and the shared audit log. */
+export function hrHost() {
+  const { user, p, ctx } = me();
+  return {
+    userId: user.id, isAdmin: user.is_admin, users: db.users.map((u) => ({ id: u.id, name: u.name })), companyName: db.company.name,
+    can: (object: string, action: Action) => can(p, ctx, object, action),
+    holders: (object: string, action: Action) => db.users.filter((u) => u.active && can({ id: u.id, roleId: u.role_id, isAdmin: u.is_admin, setIds: u.set_ids, active: true }, ctx, object, action)).map((u) => u.id),
+    /** writes the audit entry without telling screens to reload (a read must not trigger another read) */
+    audit: (action: AuditEntry['action'], object: string, recordId: string, note?: string) => { audit(action, object, recordId, null, null, note); persist(); },
+    onChange: (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; },
+  };
+}
+
+export const notifyChange = () => listeners.forEach((f) => f());
+
+/** What the shop needs from the CRM side: is the optional contact link switched on, and which contacts may this person see. */
+export function crmHost() {
+  return { linkEnabled: () => db.company.settings.commerce_crm_link === true, contacts: () => fakeApi.list('contact'), contactName: (id: string) => { const c = db.contacts.find((x) => x.id === id); return c ? [c.first_name, c.last_name].filter(Boolean).join(' ') : ''; } };
+}

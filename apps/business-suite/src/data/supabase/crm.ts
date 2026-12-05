@@ -1,0 +1,176 @@
+import type { AuditEntry } from '@/core/audit';
+import { autoMap, IMPORT_FIELDS, parseCsv, toCsv, validateImport } from '@/core/csv';
+import type { CustomFieldDef } from '@/core/customFields';
+import { findAccountDuplicates, findPersonDuplicates, normalizeEmail } from '@/core/leads';
+import type { Grants, PermissionSet, Role } from '@/core/permissions';
+import type { StageDef } from '@/core/pipeline';
+import type { Consent, EmailLog, Note, QuoteLine, StageHistory } from '@/core/records';
+import { leadFeatures, opportunitySummary, type LlmAdapter, fakeLlm } from '@/core/scoring';
+import type { ForecastRow } from '@/core/forecast';
+import type { ReportResult } from '@/core/reports';
+import { ApiError, type DataApi, type ObjectName, type Row, type SavedReport, type UserRow } from '../types';
+import { SbCtx } from './ctx';
+
+const VIEW: Record<ObjectName, string> = { lead: 'lead_v', account: 'account_v', contact: 'contact_v', opportunity: 'opportunity_v', quote: 'quote_v', product: 'product_v', activity: 'activity_v' };
+type R = Record<string, unknown>;
+
+/** The Supabase implementation of the one data interface the screens use. Every rule is enforced by the database; this only calls it and reshapes the answers. */
+export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fakeLlm): DataApi {
+  const sb = ctx.sb;
+  const list = async (o: ObjectName): Promise<Row[]> => { ctx.need(o, 'read'); return ctx.q<Row[]>(sb.from(VIEW[o]).select('*')); };
+  const get = async (o: ObjectName, id: string): Promise<Row> => { ctx.me(); const r = await ctx.q<Row | null>(sb.from(VIEW[o]).select('*').eq('id', id).maybeSingle()); if (!r) throw new ApiError('NOT_FOUND'); return r; };
+  const aiOn = () => ctx.me().company.settings.ai_enabled === true;
+
+  const api: DataApi = {
+    mode: 'supabase',
+    demoUsers: () => [],
+    async signIn() { throw new ApiError('NOT_SUPPORTED', 'use the email code sign-in'); },
+    async signOut() { await sb.auth.signOut(); ctx.session = null; ctx.employeeId = null; ctx.grants = {}; ctx.fieldGrants = []; ctx.changed(); },
+    session: () => ctx.session,
+    subscribe: (cb) => ctx.subscribe(cb),
+    auth: {
+      async requestCode(email) { const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false } }); if (error) throw new ApiError('BAD_CODE', error.message); },
+      async verifyCode(email, code) {
+        const { data, error } = await sb.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' }); if (error || !data.user) throw new ApiError('BAD_CODE', error?.message);
+        const s = await ctx.refresh(); if (!s) { await sb.auth.signOut(); throw new ApiError('NO_PROFILE'); } return s;
+      },
+      async restore() { const { data } = await sb.auth.getSession(); return data.session ? ctx.refresh() : null; },
+    },
+
+    list, get,
+    async users() { ctx.me(); return ctx.q(sb.from('user_profile').select('id,name,role_id').eq('active', true).order('name')); },
+    async stages() { ctx.me(); const rows = await ctx.q<R[]>(sb.from('stage_def').select('*').order('position')); return rows.map((s) => ({ id: s.id as string, name: { en: s.name_en as string, ar: s.name_ar as string }, position: s.position as number, probability: s.probability as number, category: s.category as StageDef['category'], is_closed: s.is_closed as boolean, is_won: s.is_won as boolean })); },
+    async customFields(object) {
+      ctx.me(); const rows = await ctx.q<R[]>(object ? sb.from('custom_field_def').select('*').eq('object', object) : sb.from('custom_field_def').select('*'));
+      return rows.filter((d) => !d.sensitive || ctx.canSeeField(d.object as string, `custom.${d.key}`)).map((d) => ({ id: d.id as string, object: d.object as string, key: d.key as string, label: { en: d.label_en as string, ar: d.label_ar as string }, type: d.type as CustomFieldDef['type'], required: d.required as boolean, options: (d.options as string[] | null) ?? undefined, sensitive: d.sensitive as boolean }));
+    },
+    async timeline(type, id) {
+      ctx.me();
+      const [activities, notes, emails, history] = await Promise.all([
+        ctx.q<Row[]>(sb.from('activity_v').select('*').eq('related_type', type).eq('related_id', id).order('created_at', { ascending: false })),
+        ctx.q<Note[]>(sb.from('note_v').select('*').eq('related_type', type).eq('related_id', id).order('created_at', { ascending: false })).catch(() => [] as Note[]),
+        ctx.q<EmailLog[]>(sb.from('email_log_v').select('*').eq('related_type', type).eq('related_id', id).order('at', { ascending: false })).catch(() => [] as EmailLog[]),
+        type === 'opportunity' ? ctx.q<R[]>(sb.from('opportunity_stage_history_v').select('*').eq('opportunity_id', id).order('at')).catch(() => [] as R[]) : Promise.resolve([] as R[]),
+      ]);
+      return { activities, notes, emails, history: history.map((h) => ({ ...h, by: (h.by_user as string | null) ?? null })) as unknown as StageHistory[] };
+    },
+    async quoteLines(quoteId) { ctx.me(); return ctx.q<QuoteLine[]>(sb.from('quote_line_v').select('*').eq('quote_id', quoteId)); },
+
+    async create(o, values) { return ctx.write(() => ctx.rpc<string>('record_create', { p_object: o, p_values: values })); },
+    async update(o, id, patch, version) { return ctx.write(() => ctx.rpc<number>('record_update', { p_object: o, p_id: id, p_patch: patch, p_version: version })); },
+    async remove(o, id) { await ctx.write(() => ctx.rpc('record_delete', { p_object: o, p_id: id })); },
+    async convertLead(id, o) {
+      return ctx.write(() => ctx.rpc<{ account_id: string; contact_id: string; opportunity_id: string | null }>('lead_convert', { p_lead: id, p_opts: { create_opportunity: o.createOpportunity, opportunity_name: o.opportunityName ?? '', owner_id: o.ownerId, account_id: o.accountId ?? null, contact_id: o.contactId ?? null } }));
+    },
+    async moveStage(oppId, stageId, version, lostReason) { await ctx.write(() => ctx.rpc('move_stage', { p_opp: oppId, p_stage: stageId, p_version: version, p_lost_reason: lostReason ?? null })); return get('opportunity', oppId); },
+    async saveQuote(id, input, version) {
+      const { lines, ...header } = input;
+      return ctx.write(() => ctx.rpc<string>('quote_save', { p_id: id, p_header: header, p_lines: lines.map((l) => ({ product_id: l.product_id ?? null, description: l.description, qty: l.qty, unit_price: l.unit_price, discount_bp: l.discount_bp })), p_version: version ?? 0 }));
+    },
+    async setQuoteStatus(id, to, version) { return ctx.write(() => ctx.rpc<number>('quote_set_status', { p_id: id, p_to: to, p_version: version })); },
+    async logActivity(v) { return ctx.write(() => ctx.rpc<string>('activity_log', { p_values: v })); },
+    async addNote(type, id, body, key) { return ctx.write(() => ctx.rpc<string>('note_add', { p_related_type: type, p_related_id: id, p_body: body, p_key: key ?? null })); },
+    async duplicates(o, v) {
+      ctx.me();
+      if (o === 'account') return findAccountDuplicates({ name: String(v.name ?? ''), website: String(v.website ?? '') }, (await list('account')) as never);
+      const cand = { id: (v.id as string | undefined) ?? '', first_name: String(v.first_name ?? ''), last_name: String(v.last_name ?? ''), email: String(v.email ?? ''), phone: String(v.phone ?? ''), mobile: String(v.mobile ?? ''), company_name: String(v.company_name ?? '') };
+      const [leads, contacts] = await Promise.all([list('lead').catch(() => [] as Row[]), list('contact').catch(() => [] as Row[])]);
+      const pool = [...leads.filter((l) => l.status !== 'converted'), ...contacts];
+      return findPersonDuplicates(cand, pool.map((x) => ({ id: x.id, first_name: String(x.first_name ?? ''), last_name: String(x.last_name ?? ''), email: String(x.email ?? ''), phone: String(x.phone ?? ''), mobile: String(x.mobile ?? ''), company_name: String(x.company_name ?? '') })));
+    },
+
+    async forecast(period) {
+      const rows = await ctx.rpc<R[]>('forecast', { p_period: period }); const users = await ctx.q<{ id: string; role_id: string | null }[]>(sb.from('user_profile').select('id,role_id'));
+      return rows.map((r) => { const team = { closed: Number(r.team_closed), commit: Number(r.team_commit), best_case: Number(r.team_best_case), pipeline: Number(r.team_pipeline), count: 0 };
+        return { user_id: r.user_id as string, role_id: users.find((u) => u.id === r.user_id)?.role_id ?? null, own: { closed: Number(r.own_closed), commit: Number(r.own_commit), best_case: Number(r.own_best_case), pipeline: Number(r.own_pipeline), count: 0 }, team, quota: Number(r.quota), team_quota: Number(r.team_quota),
+          attainment_bp: r.attainment_bp === null ? null : Number(r.attainment_bp), projected: team.closed + team.commit, best: team.closed + team.commit + team.best_case } satisfies ForecastRow; });
+    },
+    async runReport(def) {
+      const res = await ctx.rpc<{ rows?: R[]; groups?: { key: string; count: number; value: number }[] }>('run_report', { p_def: def }); const rows = res.rows ?? [];
+      return { columns: def.columns, rows, groups: (res.groups ?? []).map((g) => ({ key: String(g.key), count: Number(g.count), value: Number(g.value) })), total: res.groups ? res.groups.reduce((s, g) => s + Number(g.count), 0) : rows.length, truncated: false } satisfies ReportResult;
+    },
+    async reports() {
+      ctx.me(); const rows = await ctx.q<R[]>(sb.from('report').select('*').order('name'));
+      return rows.map((r) => { const { on_dashboard, ...definition } = r.definition as R; return { id: r.id as string, name: r.name as string, definition: definition as never, shared: r.shared as boolean, on_dashboard: on_dashboard === true, owner_id: r.owner_id as string } satisfies SavedReport; });
+    },
+    async saveReport(r) { const s = ctx.me(); const row = await ctx.write(() => ctx.q<R[]>(sb.from('report').insert({ company_id: s.company.id, owner_id: s.user.id, name: r.name, definition: { ...r.definition, on_dashboard: r.on_dashboard }, shared: r.shared }))); return row[0]!.id as string; },
+    async deleteReport(id) { await ctx.write(() => ctx.q(sb.from('report').delete().eq('id', id))); },
+
+    async importValidate(o, csv, mapping) {
+      ctx.me(); const rows = parseCsv(csv); if (rows.length < 2) throw new ApiError('EMPTY_FILE');
+      const header = rows[0]!; const map = mapping ?? autoMap(header, IMPORT_FIELDS[o]!);
+      const [leads, contacts] = await Promise.all([list('lead').catch(() => [] as Row[]), list('contact').catch(() => [] as Row[])]);
+      const existing = new Set([...leads, ...contacts].map((x) => String(x.email ?? '')).filter(Boolean).map(normalizeEmail));
+      return { header, mapping: map, report: validateImport(o, header, rows.slice(1), map, existing) };
+    },
+    async importCommit(o, csv, mapping) {
+      ctx.need(o, 'create'); const { report } = await api.importValidate(o, csv, mapping);
+      const res = await ctx.write(() => ctx.rpc<{ created: number; skipped: number }>('import_rows', { p_object: o, p_rows: report.valid.map((v) => v.values) }));
+      return { created: res.created, skipped: report.total - res.created };
+    },
+    async exportCsv(o) {
+      const rows = await list(o); const keys = rows.length ? Object.keys(rows[0]!).filter((k) => k !== 'custom' && k !== 'company_id') : []; const customKeys = [...new Set(rows.flatMap((r) => Object.keys(r.custom ?? {})))];
+      await ctx.rpc('export_log', { p_object: o, p_count: rows.length });
+      return toCsv([[...keys, ...customKeys.map((k) => `custom.${k}`)], ...rows.map((r) => [...keys.map((k) => r[k]), ...customKeys.map((k) => r.custom?.[k])])]);
+    },
+
+    async scoreLead(id) {
+      if (!aiOn()) throw new ApiError('AI_DISABLED'); const lead = await get('lead', id); const acts = await ctx.q<{ created_at: string; done_at: string | null }[]>(sb.from('activity_v').select('created_at,done_at').eq('related_type', 'lead').eq('related_id', id));
+      const llm = getLlm(); const r = await llm.scoreLead(leadFeatures(lead as never, acts, new Date()));
+      await ctx.write(() => ctx.rpc('lead_score_save', { p_lead: id, p_score: r.score, p_reasons: r.reasons, p_confidence: r.confidence, p_provider: llm.id })); return r;
+    },
+    async suggestions(type, id) {
+      if (!aiOn()) throw new ApiError('AI_DISABLED'); const llm = getLlm();
+      if (type === 'lead') {
+        const lead = await get('lead', id); const acts = await ctx.q<{ created_at: string; done_at: string | null }[]>(sb.from('activity_v').select('created_at,done_at').eq('related_type', 'lead').eq('related_id', id)); const f = leadFeatures(lead as never, acts, new Date());
+        await ctx.rpc('ai_log', { p_kind: 'next_action', p_type: 'lead', p_id: id, p_provider: llm.id });
+        return llm.nextActions({ type: 'lead', status_or_stage: String(lead.status), is_closed: lead.status === 'converted', days_in_stage: f.age_days, days_since_last_activity: f.days_since_last_activity, close_date_passed: false, has_contact: true, open_quote_age_days: null, has_quote: false, amount_band: null } as never);
+      }
+      const opp = await get('opportunity', id); const acts = await ctx.q<{ created_at: string; done_at: string | null }[]>(sb.from('activity_v').select('created_at,done_at').eq('related_type', 'opportunity').eq('related_id', id));
+      const quotes = await ctx.q<never[]>(sb.from('quote_v').select('*').eq('opportunity_id', id)).catch(() => [] as never[]);
+      await ctx.rpc('ai_log', { p_kind: 'next_action', p_type: 'opportunity', p_id: id, p_provider: llm.id });
+      return llm.nextActions(opportunitySummary(opp as never, acts as never, !!opp.primary_contact_id, quotes, new Date()));
+    },
+
+    async settings() { ctx.me(); await ctx.refresh(); return ctx.session!.company.settings; },
+    async saveSettings(s) { const m = ctx.me(); if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); await ctx.write(() => ctx.q(sb.from('company').update({ settings: s }).eq('id', m.company.id))); await ctx.refresh(); },
+    async saveCompany(c) { await ctx.write(() => ctx.rpc('company_profile_save', { p: c })); await ctx.refresh(); },
+    async saveRole(id, name, parentId) { return ctx.write(() => ctx.rpc<string>('role_save', { p_id: id, p_name: name, p_parent: parentId })); },
+    async deleteRole(id) { await ctx.write(() => ctx.rpc('role_delete', { p_id: id })); },
+    async saveStage(id, patch) { const { name, ...rest } = patch; return ctx.write(() => ctx.rpc<string>('stage_save', { p_id: id, p: { ...rest, ...(name ? { name_en: name.en, name_ar: name.ar } : {}) } })); },
+    async deleteStage(id) { await ctx.write(() => ctx.rpc('stage_delete', { p_id: id })); },
+    async reorderStage(id, dir) { await ctx.write(() => ctx.rpc('stage_move', { p_id: id, p_dir: dir })); },
+    async roles() { ctx.me(); const rows = await ctx.q<R[]>(sb.from('app_role').select('*').order('name')); return rows.map((r) => ({ id: r.id as string, name: r.name as string, parentId: (r.parent_id as string | null) ?? null }) satisfies Role); },
+    async permissionSets() {
+      if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); const [sets, fields] = await Promise.all([ctx.q<R[]>(sb.from('permission_set').select('*').order('name')), ctx.q<R[]>(sb.from('field_permission').select('*'))]);
+      return sets.map((s) => ({ id: s.id as string, name: s.name as string, grants: s.grants as Record<string, Grants>, fields: Object.fromEntries(fields.filter((f) => f.set_id === s.id).map((f) => [`${f.object}.${f.field}`, { read: f.can_read as boolean, edit: f.can_edit as boolean }])) }) satisfies PermissionSet);
+    },
+    async adminUsers() {
+      if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); const [users, asg] = await Promise.all([ctx.q<R[]>(sb.from('user_profile').select('*').order('name')), ctx.q<R[]>(sb.from('permission_set_assignment').select('*'))]);
+      return users.map((u) => ({ id: u.id as string, name: u.name as string, email: u.email as string, role_id: (u.role_id as string | null) ?? null, is_admin: u.is_admin as boolean, active: u.active as boolean, set_ids: asg.filter((a) => a.user_id === u.id).map((a) => a.set_id as string) }) satisfies UserRow);
+    },
+    async saveSetGrants(setId, grants, fields) { await ctx.write(() => ctx.rpc('admin_set_grants', { p_set: setId, p_grants: grants, p_fields: fields })); await ctx.refresh(); },
+    async assignSets(userId, setIds) { await ctx.write(() => ctx.rpc('admin_assign_sets', { p_user: userId, p_sets: setIds })); },
+    async setUserRole(userId, roleId) { await ctx.write(() => ctx.rpc('admin_set_user', { p_user: userId, p_role: roleId, p_set_role: true, p_active: false, p_set_active: false })); },
+    async setUserActive(userId, active) { await ctx.write(() => ctx.rpc('admin_set_user', { p_user: userId, p_role: null, p_set_role: false, p_active: active, p_set_active: true })); },
+    async saveCustomField(def) {
+      const m = ctx.me(); if (!ctx.isAdmin) throw new ApiError('FORBIDDEN');
+      const row = { object: def.object, key: def.key, label_en: def.label.en, label_ar: def.label.ar, type: def.type, required: def.required, options: def.options ?? null, sensitive: def.sensitive };
+      await ctx.write(() => ctx.q(def.id ? sb.from('custom_field_def').update(row).eq('id', def.id) : sb.from('custom_field_def').insert({ ...row, company_id: m.company.id })));
+    },
+    async deleteCustomField(id) { if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); await ctx.write(() => ctx.q(sb.from('custom_field_def').delete().eq('id', id))); },
+    async audit(filter) {
+      if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); let q = sb.from('audit_log').select('*');
+      if (filter?.object) q = q.eq('object', filter.object); if (filter?.recordId) q = q.eq('record_id', filter.recordId); if (filter?.actorId) q = q.eq('actor_id', filter.actorId);
+      const rows = await ctx.q<R[]>(q.order('at', { ascending: false }).limit(500));
+      return rows.map((a) => ({ id: String(a.id), at: a.at as string, actorId: (a.actor_id as string | null) ?? null, action: a.action as AuditEntry['action'], object: a.object as string, recordId: (a.record_id as string | null) ?? '', before: a.before as AuditEntry['before'], after: a.after as AuditEntry['after'], note: (a.note as string | null) ?? undefined }) satisfies AuditEntry);
+    },
+
+    async consents(type, id) { ctx.me(); return ctx.q<Consent[]>(sb.from('consent').select('*').eq('subject_type', type).eq('subject_id', id).order('at', { ascending: false })); },
+    async setConsent(type, id, purpose, granted, proof) { await ctx.write(() => ctx.rpc('consent_set', { p_subject_type: type, p_subject_id: id, p_purpose: purpose, p_granted: granted, p_proof: proof })); },
+    async requestDeletion(type, id) { await ctx.write(() => ctx.rpc('request_deletion', { p_subject_type: type, p_subject_id: id })); },
+    async exportSubject(type, id) { return ctx.rpc('export_subject', { p_subject_type: type, p_subject_id: id }); },
+    async deletionRequests() { if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); return ctx.q(sb.from('deletion_request').select('*').order('requested_at', { ascending: false })); },
+  };
+  return api;
+}

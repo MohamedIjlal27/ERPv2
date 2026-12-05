@@ -1,0 +1,108 @@
+import { useState } from 'react';
+import { View } from 'react-native';
+import { hijriLabel, type ExpiryDoc, type SifProblem } from '@/core/hr';
+import { filsToInput, parseAmount } from '@/core/money';
+import { hr, type Application, type PayLine, type PaySheet } from '@/data';
+import { useI18n, type Pair } from '@/i18n';
+import { Amount, Badge, Banner, Button, Card, Checkbox, DataTable, DeniedState, Dialog, EmptyState, Row as HRow, Select, Stack, Text, TextField, useWide } from '@/ui';
+import { download, Page, useErrorText, useLoad } from '../common';
+import { DOC_LABEL, Ltr, useStaff } from './Hr1';
+
+// ---------------------------------------------------------------- recruitment
+export function Recruitment() {
+  const { L } = useI18n(); const errText = useErrorText(); const staff = useStaff(); const wide = useWide();
+  const stages = useLoad(() => hr.stages(), []); const openings = useLoad(() => hr.openings(), []); const cands = useLoad(() => hr.candidates(), []); const apps = useLoad(() => hr.applications(), []);
+  const [opening, setOpening] = useState(''); const [err, setErr] = useState<string | null>(null); const [adding, setAdding] = useState(false); const [reject, setReject] = useState<Application | null>(null); const [why, setWhy] = useState(''); const [hire, setHire] = useState<Application | null>(null); const [date, setDate] = useState(new Date().toISOString().slice(0, 10)); const [stageTab, setStageTab] = useState('');
+  if (stages.error === 'FORBIDDEN') return <Page title={L({ en: 'Recruitment', ar: 'التوظيف' })}><DeniedState /></Page>;
+  const st = stages.data ?? []; const cand = (id: string) => (cands.data ?? []).find((c) => c.id === id); const op = (id: string) => (openings.data ?? []).find((o) => o.id === id);
+  const shown = (apps.data ?? []).filter((a) => !opening || a.opening_id === opening);
+  const reload = () => { apps.reload(); cands.reload(); staff.reload(); };
+  const move = async (a: Application, stageId: string) => { setErr(null); const s = st.find((x) => x.id === stageId); if (!s || s.id === a.stage_id) return; if (s.kind === 'rejected') { setReject(a); setWhy(''); return; } if (s.kind === 'hired') { setHire(a); return; } try { await hr.moveApplication(a.id, stageId, a.version); reload(); } catch (e) { setErr(errText(e)); } };
+  const col = (s: (typeof st)[number]) => {
+    const items = shown.filter((a) => a.stage_id === s.id);
+    return <View key={s.id} role="group" aria-label={L({ en: s.name_en, ar: s.name_ar })} style={{ flexBasis: wide ? 220 : '100%', flexGrow: 1, gap: 8, backgroundColor: 'rgba(120,130,150,0.10)', borderRadius: 12, padding: 10, minHeight: 80 }}>
+      <HRow justify="space-between"><Text weight="600">{L({ en: s.name_en, ar: s.name_ar })}</Text><Badge label={String(items.length)} /></HRow>
+      {items.length ? items.map((a) => <Card key={a.id} style={{ gap: 6 }}><Text weight="600">{cand(a.candidate_id)?.name ?? '…'}</Text><Text variant="caption" tone="text-muted">{L({ en: op(a.opening_id)?.title_en ?? '', ar: op(a.opening_id)?.title_ar ?? '' })}</Text>
+        {a.hired_employee_id ? <Badge tone="success" label={L({ en: 'Hired', ar: 'تم التعيين' })} /> : <Select hideLabel label={`${L({ en: 'Move', ar: 'انقل' })} ${cand(a.candidate_id)?.name ?? ''} ${L({ en: 'to', ar: 'إلى' })}`} value={a.stage_id} onChange={(v) => void move(a, v)} options={st.map((x) => ({ value: x.id, label: L({ en: x.name_en, ar: x.name_ar }) }))} />}
+        {s.kind === 'open' && s.position >= 5 ? <Button size="sm" variant="secondary" label={L({ en: 'Hire', ar: 'تعيين' })} accessibilityLabel={`${L({ en: 'Hire', ar: 'تعيين' })} ${cand(a.candidate_id)?.name ?? ''}`} onPress={() => setHire(a)} /> : null}
+        {a.rejected_reason ? <Text variant="caption" tone="text-muted">{a.rejected_reason}</Text> : null}</Card>) : <Text variant="caption" tone="text-muted">{L({ en: 'No one here', ar: 'لا أحد هنا' })}</Text>}</View>;
+  };
+  const active = stageTab || st[0]?.id || '';
+  return (
+    <Page title={L({ en: 'Recruitment', ar: 'التوظيف' })} actions={<Button label={L({ en: 'Add a candidate', ar: 'إضافة مرشح' })} onPress={() => setAdding(true)} testID="add-candidate" />}>
+      {err ? <Banner tone="danger" body={err} /> : null}
+      <Card><HRow gap={3} wrap><View style={{ flexBasis: 260 }}><Select label={L({ en: 'Job opening', ar: 'الوظيفة' })} value={opening} onChange={setOpening} placeholder={L({ en: 'All openings', ar: 'كل الوظائف' })} options={(openings.data ?? []).map((o) => ({ value: o.id, label: L({ en: o.title_en, ar: o.title_ar }) }))} /></View>
+        <Text tone="text-muted">{(openings.data ?? []).filter((o) => o.status === 'open').length} {L({ en: 'open jobs', ar: 'وظائف مفتوحة' })} · {shown.length} {L({ en: 'applications', ar: 'طلبات' })}</Text></HRow></Card>
+      <Text tone="text-muted">{L({ en: 'Use "Move" on a card to change its stage. Moving to Rejected asks for a reason. Hiring creates the employee record, on probation.', ar: 'استخدم «انقل» على البطاقة لتغيير مرحلتها. النقل إلى «مرفوض» يطلب السبب. التعيين ينشئ سجل الموظف تحت التجربة.' })}</Text>
+      {wide ? <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>{st.map(col)}</View> : <Stack gap={3}><Select label={L({ en: 'Stage', ar: 'المرحلة' })} value={active} onChange={setStageTab} options={st.map((s) => ({ value: s.id, label: `${L({ en: s.name_en, ar: s.name_ar })} (${shown.filter((a) => a.stage_id === s.id).length})` }))} />{st.filter((s) => s.id === active).map(col)}</Stack>}
+      {adding ? <CandidateDialog onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} /> : null}
+      {reject ? <Dialog title={L({ en: 'Why is this application rejected?', ar: 'لماذا رُفض هذا الطلب؟' })} size="sm" onClose={() => setReject(null)} footer={<><Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={() => setReject(null)} /><Button label={L({ en: 'Reject', ar: 'رفض' })} disabled={!why.trim()} onPress={async () => { const a = reject; setReject(null); try { await hr.moveApplication(a.id, st.find((x) => x.kind === 'rejected')!.id, a.version, why); reload(); } catch (e) { setErr(errText(e)); } }} testID="reject-app" /></>}><TextField label={L({ en: 'Reason', ar: 'السبب' })} value={why} onChangeText={setWhy} required /></Dialog> : null}
+      {hire ? <Dialog title={`${L({ en: 'Hire', ar: 'تعيين' })} ${cand(hire.candidate_id)?.name ?? ''}`} size="sm" onClose={() => setHire(null)} footer={<><Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={() => setHire(null)} /><Button label={L({ en: 'Hire and create the employee', ar: 'تعيين وإنشاء الموظف' })} onPress={async () => { const a = hire; setHire(null); try { await hr.hire(a.id, date); reload(); } catch (e) { setErr(errText(e)); } }} testID="hire-go" /></>}>
+        <TextField label={L({ en: 'Start date', ar: 'تاريخ البدء' })} value={date} onChangeText={setDate} ltr hint="YYYY-MM-DD" /><Text variant="caption" tone="text-muted">{L({ en: 'The person is added on probation (6 months). Set the contract and salary on their record.', ar: 'تتم إضافة الشخص تحت التجربة (6 أشهر). حدّد العقد والراتب في سجله.' })}</Text></Dialog> : null}
+    </Page>
+  );
+}
+function CandidateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { L } = useI18n(); const errText = useErrorText(); const openings = useLoad(() => hr.openings(), []); const [v, setV] = useState({ name: '', email: '', phone: '', source: '', opening: '', consent: false }); const [err, setErr] = useState<string | null>(null);
+  const go = async () => { setErr(null); try { const id = await hr.addCandidate({ name: v.name, email: v.email, phone: v.phone, source: v.source, consent: v.consent }); const o = v.opening || openings.data?.find((x) => x.status === 'open')?.id; if (o) await hr.apply(o, id); onDone(); } catch (e) { setErr(errText(e)); } };
+  return <Dialog title={L({ en: 'Add a candidate', ar: 'إضافة مرشح' })} onClose={onClose} footer={<><Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={onClose} /><Button label={L({ en: 'Add', ar: 'إضافة' })} onPress={go} disabled={!v.name.trim()} testID="candidate-save" /></>}>
+    {err ? <Banner tone="danger" body={err} /> : null}<TextField label={L({ en: 'Full name', ar: 'الاسم الكامل' })} value={v.name} onChangeText={(x) => setV({ ...v, name: x })} required /><TextField label={L({ en: 'Email', ar: 'البريد' })} value={v.email} onChangeText={(x) => setV({ ...v, email: x })} ltr /><TextField label={L({ en: 'Phone', ar: 'الهاتف' })} value={v.phone} onChangeText={(x) => setV({ ...v, phone: x })} ltr /><TextField label={L({ en: 'Source', ar: 'المصدر' })} value={v.source} onChangeText={(x) => setV({ ...v, source: x })} />
+    <Select label={L({ en: 'Job opening', ar: 'الوظيفة' })} value={v.opening || openings.data?.find((x) => x.status === 'open')?.id || ''} onChange={(x) => setV({ ...v, opening: x })} options={(openings.data ?? []).filter((o) => o.status === 'open').map((o) => ({ value: o.id, label: L({ en: o.title_en, ar: o.title_ar }) }))} />
+    <Checkbox label={L({ en: 'The candidate agreed that we keep their details for this recruitment', ar: 'وافق المرشح على أن نحتفظ ببياناته لهذا التوظيف' })} checked={v.consent} onChange={(x) => setV({ ...v, consent: x })} /></Dialog>;
+}
+
+// ---------------------------------------------------------------- documents and expiry
+export function Expiry() {
+  const { L, dateTime, locale } = useI18n(); const errText = useErrorText(); const staff = useStaff(); const rows = useLoad(() => hr.expiryOverview(), []); const notes = useLoad(() => hr.notifications(), []); const [msg, setMsg] = useState<string | null>(null); const [err, setErr] = useState<string | null>(null);
+  const sweep = async () => { setErr(null); try { const n = await hr.expirySweep(); setMsg(`${n} ${L({ en: 'new reminder(s) sent.', ar: 'تذكير جديد تم إرساله.' })}`); notes.reload(); } catch (e) { setErr(errText(e)); } };
+  return (
+    <Page title={L({ en: 'Documents and expiry', ar: 'المستندات والانتهاء' })} actions={staff.me?.canEditEmployees ? <Button label={L({ en: 'Send reminders now', ar: 'إرسال التذكيرات الآن' })} onPress={sweep} testID="sweep" /> : undefined}>
+      <Banner tone="info" body={L({ en: 'Residence visa, Emirates ID, passport and labour card dates. Reminders go to HR and to the person at 90, 60, 30 and 7 days, and once after expiry. Each level is sent only once.', ar: 'تواريخ الإقامة والهوية الإماراتية وجواز السفر وبطاقة العمل. تصل التذكيرات للموارد البشرية وللشخص قبل 90 و60 و30 و7 أيام ومرة بعد الانتهاء. يُرسل كل مستوى مرة واحدة فقط.' })} />
+      {err ? <Banner tone="danger" body={err} /> : null}{msg ? <Banner tone="success" body={msg} /> : null}
+      <DataTable caption={L({ en: 'Expiring in the next 90 days or already expired', ar: 'تنتهي خلال 90 يومًا أو منتهية' })} rows={rows.data ?? []} rowKey={(r) => r.employee_id + r.doc} loading={rows.loading} empty={<Text tone="text-muted">{L({ en: 'Nothing expires in the next 90 days.', ar: 'لا شيء ينتهي خلال 90 يومًا.' })}</Text>} columns={[
+        { key: 'n', label: L({ en: 'Person', ar: 'الشخص' }), primary: true, render: (r) => <Text weight="600">{r.name}</Text> }, { key: 'd', label: L({ en: 'Document', ar: 'المستند' }), render: (r) => <Text>{L(DOC_LABEL[r.doc as ExpiryDoc])}</Text> },
+        { key: 'e', label: L({ en: 'Expires', ar: 'ينتهي' }), render: (r) => <View><Ltr>{r.expires_on}</Ltr><Text variant="caption" tone="text-muted">{hijriLabel(r.expires_on, locale)}</Text></View> }, { key: 'l', label: L({ en: 'Left', ar: 'المتبقي' }), render: (r) => <Badge tone={r.days_left < 0 ? 'danger' : r.days_left <= 30 ? 'warning' : 'info'} label={r.days_left < 0 ? L({ en: 'Expired', ar: 'منتهي' }) : `${r.days_left} ${L({ en: 'days', ar: 'يوم' })}`} /> }]} />
+      <Card style={{ gap: 6 }}><Text variant="h3" level={2}>{L({ en: 'Your reminders', ar: 'تذكيراتك' })}</Text>{(notes.data ?? []).filter((n) => n.kind === 'hr_expiry').slice(0, 10).map((n) => <HRow key={n.id} gap={2} wrap><Text weight="600">{String(n.payload.name)}</Text><Text>{L(DOC_LABEL[n.payload.document as ExpiryDoc])}</Text><Text tone="text-muted">{dateTime(n.at)}</Text></HRow>)}{!(notes.data ?? []).some((n) => n.kind === 'hr_expiry') ? <Text tone="text-muted">{L({ en: 'None yet.', ar: 'لا شيء بعد.' })}</Text> : null}</Card>
+    </Page>
+  );
+}
+
+// ---------------------------------------------------------------- pay sheet and WPS
+interface LineForm { employee_id: string; name: string; basic: string; allow: string; ded: string; unpaid: string; routing: string }
+const SHEET_STATUS: Record<PaySheet['status'], Pair> = { draft: { en: 'Draft', ar: 'مسودة' }, final: { en: 'Final', ar: 'نهائي' } };
+export function Payroll() {
+  const { L, locale } = useI18n(); const errText = useErrorText(); const staff = useStaff(); const sheets = useLoad(() => hr.paySheets(), []); const [sel, setSel] = useState<string | null>(null); const [err, setErr] = useState<string | null>(null);
+  const [month, setMonth] = useState(`${new Date().toISOString().slice(0, 7)}-01`); const [lines, setLines] = useState<LineForm[] | null>(null); const [status, setStatus] = useState<PaySheet['status'] | null>(null); const [problems, setProblems] = useState<SifProblem[] | null>(null); const [ok, setOk] = useState<string | null>(null);
+  if (sheets.error === 'FORBIDDEN') return <Page title={L({ en: 'Pay sheet and WPS', ar: 'كشف الرواتب وWPS' })}><DeniedState /></Page>;
+  const toForm = (l: PayLine): LineForm => ({ employee_id: l.employee_id, name: l.name, basic: filsToInput(l.basic_fils), allow: l.allowances_fils ? filsToInput(l.allowances_fils) : '', ded: l.deductions_fils ? filsToInput(l.deductions_fils) : '', unpaid: String(l.unpaid_days || ''), routing: l.bank_routing });
+  const open = async (id: string) => { setErr(null); setProblems(null); setOk(null); try { const r = await hr.paySheet(id); setSel(id); setMonth(r.sheet.month); setStatus(r.sheet.status); setLines(r.lines.map(toForm)); } catch (e) { setErr(errText(e)); } };
+  const fresh = () => { setSel(null); setStatus(null); setProblems(null); setOk(null); setLines([]); };
+  const parse = (l: LineForm) => ({ employee_id: l.employee_id, basic_fils: parseAmount(l.basic), allowances_fils: l.allow ? parseAmount(l.allow) : 0, deductions_fils: l.ded ? parseAmount(l.ded) : 0, unpaid_days: Number(l.unpaid || 0), bank_routing: l.routing });
+  const invalid = (lines ?? []).some((l) => { const p = parse(l); return p.basic_fils === null || p.allowances_fils === null || p.deductions_fils === null || Number.isNaN(p.unpaid_days); });
+  const save = async () => { if (!lines) return; setErr(null); try { const id = await hr.savePaySheet(month, lines.map((l) => { const p = parse(l); return { ...p, basic_fils: p.basic_fils!, allowances_fils: p.allowances_fils!, deductions_fils: p.deductions_fils! }; })); sheets.reload(); await open(id); setOk(L({ en: 'Saved.', ar: 'تم الحفظ.' })); } catch (e) { setErr(errText(e)); } };
+  const fillSalaries = async () => { if (!lines) return; const out: LineForm[] = []; let n = 0; for (const l of lines) { try { const s = (await hr.readPrivate(l.employee_id, ['salary'])).salary; if (s) n++; out.push(s ? { ...l, basic: filsToInput(parseAmount(s) ?? 0) } : l); } catch { out.push(l); } } setLines(out); setOk(null); setErr(n ? null : L({ en: 'No salary was filled: there is no salary record, or you may not read it.', ar: 'لم تتم تعبئة أي راتب: لا يوجد سجل راتب أو لا يحق لك قراءته.' })); if (n) setOk(`${n} ${L({ en: 'basic pay value(s) filled from the salary records (each read is logged).', ar: 'قيمة راتب أساسي تمت تعبئتها من سجلات الرواتب (كل قراءة مسجّلة).' })}`); };
+  const exportFile = async () => { if (!sel) return; setErr(null); setProblems(null); try { const r = await hr.wpsFile(sel); if ('problems' in r) setProblems(r.problems); else { download(`WPS-${month.slice(0, 7)}.SIF`, r.file, 'text/plain;charset=utf-8'); setOk(`${r.count} ${L({ en: 'lines exported.', ar: 'سطرًا تم تصديره.' })}`); } } catch (e) { setErr(errText(e)); } };
+  const FIELD: Record<string, Pair> = { labour_card: { en: 'labour card number', ar: 'رقم بطاقة العمل' }, iban: { en: 'IBAN', ar: 'الآيبان' }, bank_routing: { en: 'bank routing code', ar: 'رمز توجيه البنك' }, employer_routing: { en: 'employer bank routing code', ar: 'رمز توجيه بنك الشركة' }, establishment_id: { en: 'establishment ID', ar: 'رقم المنشأة' }, net: { en: 'net pay', ar: 'صافي الراتب' } };
+  const editable = status !== 'final';
+  return (
+    <Page title={L({ en: 'Pay sheet and WPS', ar: 'كشف الرواتب وWPS' })} actions={staff.me?.canPayroll ? <Button label={L({ en: 'New pay sheet', ar: 'كشف رواتب جديد' })} onPress={fresh} testID="new-sheet" /> : undefined}>
+      <Banner tone="warning" title={L({ en: 'Not a payroll run', ar: 'ليس تشغيل رواتب' })} body={L({ en: 'This is a monthly sheet that you fill in by hand, used only to make the salary file for your bank (WPS). It does not calculate salaries, tax, overtime or end-of-service pay. The file layout is a draft: check it against your bank and MOHRE before uploading it.', ar: 'هذا كشف شهري تملؤه يدويًا ويُستخدم فقط لإنشاء ملف الرواتب لبنكك (WPS). لا يحسب الرواتب أو الضرائب أو العمل الإضافي أو مكافأة نهاية الخدمة. تنسيق الملف مسودة: تحقق منه مع بنكك ووزارة الموارد البشرية قبل رفعه.' })} />
+      {err ? <Banner tone="danger" body={err} /> : null}{ok ? <Banner tone="success" body={ok} /> : null}
+      <DataTable caption={L({ en: 'Pay sheets', ar: 'كشوف الرواتب' })} rows={sheets.data ?? []} rowKey={(s) => s.id} loading={sheets.loading} onRowPress={(s) => void open(s.id)} rowLabel={(s) => `${L({ en: 'Open', ar: 'فتح' })} ${s.month}`} empty={<EmptyState title={L({ en: 'No pay sheets yet', ar: 'لا كشوف رواتب بعد' })} />} columns={[{ key: 'm', label: L({ en: 'Month', ar: 'الشهر' }), primary: true, render: (s) => <Ltr weight="600">{s.month.slice(0, 7)}</Ltr> }, { key: 's', label: L({ en: 'Status', ar: 'الحالة' }), render: (s) => <Badge tone={s.status === 'final' ? 'success' : 'warning'} label={L(SHEET_STATUS[s.status])} /> }]} />
+      {lines ? <Card style={{ gap: 10 }}>
+        <HRow justify="space-between" wrap><Text variant="h3" level={2}>{L({ en: 'Sheet for', ar: 'كشف شهر' })} <Ltr>{month.slice(0, 7)}</Ltr></Text>{status ? <Badge tone={status === 'final' ? 'success' : 'warning'} label={L(SHEET_STATUS[status])} /> : null}</HRow>
+        {!sel ? <TextField label={L({ en: 'Month (first day)', ar: 'الشهر (اليوم الأول)' })} value={month} onChangeText={setMonth} ltr hint="YYYY-MM-01" /> : null}
+        {lines.map((l, i) => <View key={l.employee_id} role="group" aria-label={l.name} style={{ gap: 6, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(120,130,150,0.25)' }}><Text weight="600">{l.name}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{([['basic', { en: 'Basic', ar: 'الأساسي' }, 130], ['allow', { en: 'Allowances', ar: 'البدلات' }, 130], ['ded', { en: 'Deductions', ar: 'الاستقطاعات' }, 130], ['unpaid', { en: 'Unpaid days', ar: 'أيام بدون راتب' }, 110], ['routing', { en: 'Bank routing code', ar: 'رمز توجيه البنك' }, 160]] as const).map(([k, label, w]) =>
+            <View key={k} style={{ flexBasis: w, flexGrow: 1 }}><TextField label={`${L(label)} · ${l.name}`} value={l[k]} onChangeText={(v) => setLines(lines.map((x, n) => (n === i ? { ...x, [k]: v } : x)))} ltr inputMode={k === 'routing' ? 'numeric' : 'decimal'} readOnly={!editable} /></View>)}</View>
+          {editable ? <HRow><Button size="sm" variant="ghost" label={L({ en: 'Remove', ar: 'حذف' })} accessibilityLabel={`${L({ en: 'Remove', ar: 'حذف' })} ${l.name}`} onPress={() => setLines(lines.filter((_, n) => n !== i))} /></HRow> : null}</View>)}
+        {editable ? <Select label={L({ en: 'Add a person', ar: 'إضافة شخص' })} value="" onChange={(id) => { const e = staff.list.find((x) => x.id === id); if (e && !lines.some((x) => x.employee_id === id)) setLines([...lines, { employee_id: id, name: locale === 'ar' && e.name_ar ? e.name_ar : e.name_en, basic: '', allow: '', ded: '', unpaid: '', routing: '' }]); }} placeholder={L({ en: 'Choose…', ar: 'اختر…' })} options={staff.list.map((e) => ({ value: e.id, label: e.name_en }))} /> : null}
+        <HRow gap={2} wrap>{editable ? <><Button variant="secondary" label={L({ en: 'Fill basic pay from salary records', ar: 'تعبئة الراتب الأساسي من سجلات الرواتب' })} onPress={() => void fillSalaries()} disabled={!lines.length} /><Button label={L({ en: 'Save sheet', ar: 'حفظ الكشف' })} onPress={save} disabled={invalid || !lines.length} testID="save-sheet" /></> : null}
+          {sel && status === 'draft' ? <Button variant="secondary" label={L({ en: 'Finalise (locks it)', ar: 'اعتماد (يقفله)' })} onPress={async () => { try { await hr.finalizePaySheet(sel); sheets.reload(); await open(sel); } catch (e) { setErr(errText(e)); } }} testID="finalise" /> : null}
+          {sel && status === 'final' ? <Button label={L({ en: 'Download WPS file (draft format)', ar: 'تنزيل ملف WPS (تنسيق مسودة)' })} onPress={exportFile} testID="wps" /> : null}</HRow>
+        {problems ? <Banner tone="danger" title={L({ en: 'The file cannot be made yet', ar: 'لا يمكن إنشاء الملف بعد' })} body={problems.map((p) => `${p.line ? `${lines[p.line - 1]?.name ?? p.line}: ` : ''}${L(FIELD[p.field] ?? { en: p.field, ar: p.field })}`).join(' · ')} /> : null}
+        {lines.length ? <HRow justify="space-between"><Text>{L({ en: 'Net total', ar: 'صافي الإجمالي' })}</Text><Amount fils={lines.reduce((s, l) => { const p = parse(l); return s + (p.basic_fils ?? 0) + (p.allowances_fils ?? 0) - (p.deductions_fils ?? 0); }, 0)} /></HRow> : null}
+      </Card> : null}
+    </Page>
+  );
+}

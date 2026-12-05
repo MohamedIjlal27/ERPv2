@@ -1,0 +1,7 @@
+{
+  "workingName": "Suite",
+  "proposedName": "Hawsh (not cleared, not applied)",
+  "avoid": ["salesforce", "sales cloud", "commerce cloud", "lightning", "einstein", "apex", "appexchange", "trailhead", "odoo", "successfactors", "sap ", "astro"],
+  "domains": ["salesforce.com", "force.com", "odoo.com", "successfactors.com", "sap.com"],
+  "colors": { "originalBrandBlues": ["#00A1E0", "#0176D3", "#032D60"], "ownPrimaryLight": "#0F766E", "ownPrimaryDark": "#5EEAD4" }
+}

@@ -13,7 +13,15 @@
     "tokens": "node replica/design/build-tokens.mjs && cp replica/design/tokens.ts packages/ui/src/tokens.ts",
     "web": "npm run web -w web -- --port 8081",
     "export:web": "npm run export -w web",
-    "serve": "npm run export:web && node e2e/serve.mjs"
+    "serve": "npm run export:web && node e2e/serve.mjs",
+    "suite:dev": "npm run web -w business-suite",
+    "suite:test": "npm run test -w business-suite",
+    "suite:e2e": "npm run export -w business-suite && npm run e2e -w business-suite",
+    "suite:typecheck": "npm run typecheck -w business-suite",
+    "suite:db": "bash apps/business-suite/supabase/tests/run.sh",
+    "suite:preflight": "bash apps/business-suite/deploy/preflight.sh",
+    "suite:integration": "bash apps/business-suite/supabase/tests/integration.sh",
+    "suite:e2e:live": "npm run e2e:live -w business-suite"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

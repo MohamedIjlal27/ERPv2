@@ -1,0 +1,34 @@
+{
+  "note": "Draft. Name is the working name 'Suite'. No reference vendor names, no ranking or price claims, no emoji. Fill in after the name is cleared.",
+  "appStore": {
+    "name": "Suite: sales, shop, staff",
+    "subtitle": "For UAE small businesses",
+    "promotionalText": "Leads, quotes, an online shop and staff records in one app, in Arabic and English, with AED and 5% VAT.",
+    "keywords": "crm,uae,aed,vat,arabic,hr,leave,shop,quotes,wps",
+    "description": "Suite helps a small business in the UAE run sales, a simple online shop and staff records in one place.\n\nSales: keep leads, accounts and contacts, move deals across a board, send quotes with 5% VAT and see a simple forecast.\n\nShop: list products with sizes and colours, track stock, deliver by emirate and take payment on a secure payment page. We never see card numbers.\n\nStaff: keep employee records and the org chart, ask for leave, check in and out, claim expenses and get reminders before visas and Emirates IDs expire. Salary, ID and visa numbers are stored encrypted and every look is recorded.\n\nBuilt for the UAE: dirhams, 5% VAT, Arabic with right-to-left layout and a salary-file export for your bank. Payroll, tax and end-of-service amounts need your accountant and a lawyer; the app marks its estimates clearly.\n\nOne price for the whole company, everyone included.\n\nThis is a preview version with demo data.",
+    "privacyPolicyUrl": "TO FILL (the owner publishes it; it must list every processor)",
+    "supportUrl": "TO FILL",
+    "ageRating": "4+ (no user-generated public content)",
+    "reviewNotes": "Open the app, choose a demo person on the sign-in screen (invented data, no password). Try the Sales, HR and Shop modules from the module switch. Payments use a demo page that moves no money."
+  },
+  "googlePlay": {
+    "title": "Suite: sales, shop, staff",
+    "shortDescription": "Sales, shop and staff records for UAE small businesses, in Arabic and English.",
+    "fullDescription": "See the App Store description: leads and quotes with 5% VAT, an online shop with delivery by emirate, and staff records with leave, attendance, expenses and visa reminders, in Arabic and English with AED. Sensitive staff data is stored encrypted and every view is recorded. One price for the whole company. Preview version with demo data.",
+    "dataSafety": "TO FILL by the owner after the real services are chosen: name, email, phone, address (customers and staff), employee ID and bank details (staff, encrypted), purchase history. Data is encrypted in transit; deletion on request is built in."
+  },
+  "screenshotsNeeded": [
+    "Sales board",
+    "Quote with VAT",
+    "Staff leave request",
+    "Shop product page",
+    "Order with tracking",
+    "Arabic right-to-left screen"
+  ],
+  "forbidden": [
+    "names of reference vendors",
+    "price or ranking claims",
+    "emoji",
+    "testimonials"
+  ]
+}

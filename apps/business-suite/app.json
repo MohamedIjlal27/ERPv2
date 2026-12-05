@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "Business Suite (working name)",
+    "slug": "business-suite",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": { "supportsTablet": true, "bundleIdentifier": "ae.example.businesssuite" },
+    "android": { "package": "ae.example.businesssuite" },
+    "web": { "output": "single", "bundler": "metro" },
+    "plugins": ["expo-router", "expo-font", "expo-status-bar"],
+    "scheme": "bsuite",
+    "experiments": { "typedRoutes": false }
+  }
+}

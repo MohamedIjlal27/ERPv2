@@ -1,0 +1,148 @@
+# Test plan: foundation and CRM
+
+Scope: foundation (companies, roles, permission sets, field security, audit, custom fields, consent and deletion) and CRM. HR and Commerce have no tests yet because they are not built.
+We test our own app only. Nothing was run against any vendor system.
+
+## Layers and results (5 Dec 2026)
+
+| Layer | Command | Result |
+| --- | --- | --- |
+| Core rules (pure TypeScript) | `npm run suite:test` | 83 tests pass (core 48, data layer 35) |
+| Shared packages | root `npx vitest run` | `@kit/crypto` and `@kit/dates` 12 tests pass |
+| Database (RLS, roles, field security, audit, deletion) | `npm run suite:db` | 189 checks pass, own Postgres on port 54341 |
+| Types | `npm run suite:typecheck` | strict, clean |
+| End to end + axe | `npm run suite:e2e` | 62 cases (31 specs x 2 widths), 61 pass, 1 skipped by design (drag on phone) |
+| Existing apps | root `npx vitest run` | 166 pass (154 existing + 12 new packages); no existing file changed except root `package.json` scripts and lockfile |
+
+## Flows
+
+| ID | Flow | Cases | Automated |
+| --- | --- | --- | --- |
+| F01 | Create lead, duplicate warning | H1 create, E1 same email warns, E2 required fields | e2e F01, unit `findPersonDuplicates` |
+| F03 | Convert lead | H1 creates account, contact, opportunity; E1 existing account reused | e2e F03, unit `planConversion`, SQL `lead_convert` |
+| F05 | Pipeline | H1 drag, H2 keyboard "Move to", N1 lost needs reason, E1 stale version, E2 phone stage tabs | e2e F05, F05b, unit `moveStage`, SQL `move_stage` |
+| F06 | Quote | H1 totals with 5% VAT, E1 half-even rounding, N1 locked after sent | e2e F06, unit `quoteTotals`, SQL `quote_totals` |
+| F07 | Read-only role | N1 cannot create, N2 amounts hidden, N3 forecast denied | e2e F07, SQL field-security checks |
+| F08 | CSV import | H1 dry run then import, N1 bad email, E1 duplicate in file, E2 formula cell defence | e2e F08, unit csv |
+| F09 | Permission sets | H1 matrix visible and saves, SQL: grants take effect immediately | e2e F09, SQL |
+| F10 | Custom field | H1 create then appears on form, N1 invalid key, N2 sensitive hidden without grant | e2e F10, unit, SQL |
+| F11 | Privacy | H1 find person, erase; SQL: audit PII scrubbed, deal numbers kept | e2e F11 (opens the Erase control), SQL, data-layer erase test |
+| F12 | Arabic | H1 `dir=rtl`, axe clean on RTL page | e2e F12 |
+| F13 | Tenant isolation | N1 second company sees nothing, N2 cannot write across companies | SQL only |
+| Every page | Opens at 390 and 1440, no console error, no 5xx, axe wcag2a/2aa/21a/21aa | 20 pages x 2 widths | e2e smoke |
+
+Each spec fails on a console error or any 5xx response.
+
+## Not covered (be honest)
+
+- No manual screen-reader pass (only axe, which finds roughly a third of issues).
+- No test on a real phone or Expo native build; the 390 px web layout is what was tested.
+- Sign-in is a demo picker. Real Supabase auth, the Supabase client adapter, and Realtime are not written, so no end-to-end test hits Postgres from the UI. The SQL and the fake data layer are tested separately against the same rules.
+- Two-tab concurrent edits are covered by unit and SQL tests of the version check, not by a browser test.
+- Slow network, offline and session expiry are untested.
+- Load and security testing (penetration test) not done.
+
+---
+
+# HR module (round 2, 5 Dec 2026)
+
+## Layers and results
+
+| Layer | Result |
+| --- | --- |
+| Core HR rules (leave days, ledger, overlap, manager chain, visibility, expiry levels, gratuity stub, WPS file) | 27 unit tests |
+| HR data layer (visibility, sensitive reads, leave, attendance, recruitment, expenses, reminders, pay sheet, privacy) | 22 tests |
+| Database (migration 003) | 122 new checks, 311 in total, all pass |
+| End to end + axe, HR | 42 cases at 390 and 1440 (22 page checks, 20 flow checks), all pass; 1 skipped by design (module switch lives in the menu on a phone) |
+| Whole suite | 83 + 49 = 132 unit, 311 database, 104 end-to-end (102 pass, 2 skipped) |
+
+## HR flows
+
+| ID | Flow | Cases | Where |
+| --- | --- | --- | --- |
+| H01 | Check in and out | H1 in then out, N1 second check-in, N2 check-out without check-in | e2e, data layer, SQL |
+| H02 | Leave | H1 request then manager approves and balance drops, E1 weekend only, E2 over balance, E3 overlap, E4 half day, N1 own approval, N2 peer cannot see it, N3 reject needs reason, E5 cancel reverses | e2e, core, data layer, SQL |
+| H03 | Sensitive data | N1 colleague, manager and peer cannot read, H1 HR reads and it is logged, N2 plaintext refused, N3 audit never holds values | e2e, data layer, SQL |
+| H04 | Visibility | rep sees self, manager sees reports, HR sees all, other company sees none | e2e, core, data layer, SQL |
+| H05 | Expenses | H1 submit, approve, reimburse, N1 own approval, N2 locked after submit, N3 empty claim, E1 server totals | e2e, data layer, SQL |
+| H06 | Recruitment | N1 consent required, N2 duplicate application, N3 reject needs reason, N4 hiring only through Hire, H1 hire creates the employee on probation | e2e, data layer, SQL |
+| H07 | Pay sheet and WPS file | H1 sheet to file, N1 draft cannot export, N2 file lists problems instead of a bad file, N3 locked after final, E1 month snaps to the 1st, amounts never in the audit log | e2e, core, data layer, SQL |
+| H08 | Expiry reminders | H1 sent to HR and the person, E1 once per level, E2 next level later, N1 colleagues not told | e2e, core, data layer, SQL |
+| H09 | Arabic | RTL and axe on time off | e2e |
+| H10 | PDPL | subject export (self or admin), leaver anonymisation only after retention, scrubs audit | data layer, SQL |
+| H11 | Tenant isolation | other company cannot see, edit, decide or export | SQL |
+
+## Not covered
+
+- Real device, native Expo build, real auth, scheduled jobs (the reminder sweep is run by hand), email delivery, file upload and storage, payslips.
+- The WPS file layout is checked against our own reading of public bank guidance only; no bank or MOHRE validation.
+- Gratuity numbers were checked against the rule as written in the stub, not by a lawyer.
+- No screen-reader pass.
+
+---
+
+# Commerce module (round 3, 5 Dec 2026)
+
+## Layers and results
+
+| Layer | Result |
+| --- | --- |
+| Core rules (pricing, VAT, promotions, shipping zones, order flow, search with Arabic spelling, payment adapter and signed webhooks) | 18 unit tests |
+| Commerce data layer (public storefront, checkout, reservation, payment, staff handling, refunds, customers, CRM link, reports) | 20 tests (one uses a fake clock for the reservation timeout) |
+| Database (migration 004) | 139 new checks, 450 in total, all pass |
+| End to end + axe, Commerce | 44 cases at 390 and 1440 (20 page checks, 24 flow checks): 43 pass, 1 skipped by design |
+| Whole suite | 170 unit, 450 database, 148 end-to-end (145 pass, 3 skipped by design) |
+
+## Flows
+
+| ID | Flow | Cases | Where |
+| --- | --- | --- | --- |
+| S01 | Browse, search (English and Arabic spellings), filters, sort | H1 each filter, E1 no results, E2 clear filters | e2e, core |
+| S02 | Buy: cart, code, checkout, hosted payment, confirmation, staff pack, ship, deliver | H1 full path, N1 no card fields on our pages | e2e, data layer, SQL |
+| S03 | Failed payment, sold-out item | N1 order stays unpaid and stock reserved, N2 cannot add sold-out | e2e, data layer, SQL |
+| S04 | Cart totals and checkout validation | E1 emirate changes delivery and days, N1 bad code, N2 empty name and email | e2e, core |
+| S05 | Stock: receive, correct | N1 correction needs a reason, N2 cannot go below reserved, N3 staff cannot see cost | e2e, SQL |
+| S06 | Create product and code | H1 product then stock then code then buy | e2e |
+| S07 | Refund | N1 staff cannot refund, N2 needs a reason, H1 restock | e2e, data layer, SQL |
+| S08 | Optional CRM link | N1 off by default, H1 admin switches on, person chooses the contact, contact shows orders, N2 no rights | e2e, data layer, SQL |
+| S09 | Customer erasure | N1 refused with an open order, H1 anonymised, totals kept | e2e, data layer, SQL |
+| S10 | Reports | H1 manager, N1 staff refused | e2e, SQL |
+| S11 | Arabic RTL storefront and cart with axe | e2e |
+| (SQL, data layer) | Idempotent checkout, last unit goes to one buyer, wrong-amount and duplicate webhooks, late payment becomes refund due, stale reservations released, tenant isolation | | SQL, data layer |
+
+## Not covered
+
+- Real payment provider, real webhooks over the network (the signature and replay checks are unit tested), email, file upload, server-rendered pages for search engines.
+- Two shoppers buying the last unit at the same moment is covered by row locking in SQL but not by a concurrent load test.
+- No performance test with a large catalogue (search runs in the app on the downloaded catalogue).
+- VAT treatment, zero-rating and invoice wording have not been reviewed by an accountant.
+- No screen-reader pass.
+
+
+---
+
+# Supabase adapter (round 5, 5 Dec 2026)
+
+| Layer | Result |
+| --- | --- |
+| Unit (business-suite) | 179 pass (170 + 9 for the edge function code) |
+| Database | 484 checks (the 5 SQL files, including migration 005) |
+| Adapter against a real database | 35 pass: CRM and administration 13, HR and the encrypted-field function 11, shop and payments 11 |
+| Live-mode browser tests (network mocked) | 3 pass |
+| Demo end to end with axe | 150 cases, 147 pass, 3 skipped by design (unchanged) |
+| Existing apps | 166 pass |
+
+Covered: sign-in by emailed code (wrong code, unknown person, restore, sign-out), every CRM, HR and shop operation the screens use, visibility and field masking by role, cross-company isolation, optimistic versions, idempotency, encrypted fields (ciphertext in the table, authorised reads logged, tokens bound to person and field), the bank file built from decrypted values, payment signatures and replay, and stock reservations.
+
+Not covered: a real Supabase project, real email delivery, PostgREST, Deno, concurrency under load, a phone.
+
+# Feature-gap round (5 Dec 2026)
+
+| Layer | Result |
+| --- | --- |
+| Unit (business-suite) | 189 pass (179 + 10 for roles, stages, company, account loops, HR editors, carry-forward, promo limit, partial refunds, category report) |
+| Database | 539 checks (the 6 SQL files, including migration 006) |
+| Adapter against a real database | 40 pass (35 + 5 new) |
+| Demo end to end with axe | 154 pass, 3 skipped by design (4 new specs at 390 and 1440 px) |
+
+Not covered: a real Supabase project, a live payment-provider refund, a phone, the Arabic wording by a native reviewer.
