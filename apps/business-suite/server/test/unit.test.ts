@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { sign, verify } from '../src/jwt.ts';
+import { renderExpiryReminder, renderLowStock, renderOrderEmail } from '../src/emails.ts';
 import { toSql } from '../src/query.ts';
 
 describe('tokens', () => {
@@ -58,5 +59,27 @@ describe('report digests', () => {
     expect(g.subject).toBe('Your report: Pipeline'); expect(g.body).toContain('Qualify: 1 record(s), AED 1,234.56'); expect(g.body).toContain('… and 2 more group(s)'); expect(g.body).toContain('https://app.example.com/crm/reports'); expect(g.body).toContain('Unsubscribe');
     const r = renderDigest('Leads', { object: 'lead', columns: ['last_name', 'annual_revenue'] }, { rows: [{ last_name: 'Ali\nInjected: x', annual_revenue: 500_000 }, ...Array.from({ length: 20 }, () => ({ last_name: 'N', annual_revenue: null }))] }, {}, '');
     expect(r.body).toContain('Ali Injected: x | AED 5,000.00'); expect(r.body).toContain('… and 6 more row(s)'); expect(renderDigest('E', { object: 'lead', columns: ['x'] }, { rows: [] }, {}, '').body).toContain('No records match');
+  });
+});
+
+describe('expiry reminder email', () => {
+  it('names the person, document and date in both languages, and never a number', () => {
+    const m = renderExpiryReminder({ name: 'Maya Joseph', document: 'visa', expires_on: '2027-01-20', days_left: 19, emirates_id: '784-1999-1234567-1' }, 'https://suite.example');
+    expect(m.body).toContain('Maya Joseph'); expect(m.body).toContain('2027-01-20'); expect(m.body).toContain('19'); expect(m.body).toContain('تنتهي'); expect(m.body).not.toContain('784'); expect(m.body).toContain('https://suite.example/hr/expiry');
+    expect(renderExpiryReminder({ name: 'A', document: 'passport', expires_on: '2026-01-01', days_left: -3 }).body).toContain('expired');
+  });
+});
+
+describe('low stock email', () => {
+  it('lists sku, name and quantity, and caps the list', () => {
+    const m = renderLowStock({ items: [{ sku: 'GEAR-1', name: 'Gear', left: 2 }] }, 'https://s.example'); expect(m.body).toContain('GEAR-1'); expect(m.body).toContain('Gear: 2'); expect(m.subject).toContain('1 item'); expect(m.body).toContain('/shop/inventory');
+    expect(renderLowStock({ items: Array.from({ length: 80 }, (_, i) => ({ sku: `S${i}`, name: 'x', left: 0 })) }).body.split('\n- ').length - 1).toBe(50);
+  });
+});
+
+describe('cash on delivery email', () => {
+  it('says the order is confirmed and what to pay in cash, with no payment wording', () => {
+    const m = renderOrderEmail('order_confirmed', { store: 'Gulf Coffee', customer: 'Rana', number: 'SO-2027-000001', total_fils: 12600, refunded_fils: 0, lines: [{ qty: 1, name: 'Beans' }], carrier: '', tracking: '', note: '' } as never)!;
+    expect(m.subject).toContain('SO-2027-000001'); expect(m.body).toContain('in cash'); expect(m.body).not.toContain('received your payment');
   });
 });

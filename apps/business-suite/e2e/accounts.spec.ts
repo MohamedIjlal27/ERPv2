@@ -16,3 +16,10 @@ test('a shopper signs in with a code, saves an address, sees the account tabs an
   await expect(page.getByText(/Villa 4, Marina/)).toBeVisible(); await axe(page, 'customer addresses'); await page.getByRole('tab', { name: 'Privacy' }).click(); await axe(page, 'customer privacy');
   await page.getByTestId('customer-signout').click(); await expect(page.getByTestId('customer-send')).toBeVisible(); done();
 });
+
+test('a signed-in shopper\'s cart follows them: the saved cart returns after the browser cart is lost', async ({ page }) => {
+  const done = guard(page); await page.goto('/store/account'); await page.evaluate(() => { try { localStorage.clear(); } catch { /* */ } }); await page.reload();
+  await page.getByLabel('Email').fill('cart@shopper.example'); await page.getByTestId('customer-send').click(); await page.getByLabel('Code from the email').fill('123456'); await page.getByTestId('customer-verify').click(); await expect(page.getByText('cart@shopper.example').first()).toBeVisible();
+  await page.goto('/store/p/sp-hb'); await page.getByTestId('add-to-cart').click(); await page.goto('/store/cart'); await expect(page.getByText('House blend').first()).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem('bs:cart:v1')); await page.goto('/store/cart'); await expect(page.getByText('House blend').first()).toBeVisible(); done();
+});

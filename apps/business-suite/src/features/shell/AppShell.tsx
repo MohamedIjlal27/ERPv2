@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Link, usePathname, useRouter } from 'expo-router';
-import { BarChart3, BookUser, Building2, CalendarCheck, ClipboardList, FileText, Gauge, Home, KeyRound, LayoutDashboard, Menu, Moon, Package, Settings, ShieldCheck, Sun, Target, TrendingUp, Upload, UserRound, Users, Workflow, Briefcase, CalendarDays, Clock, Network, Receipt, ShieldAlert, Wallet, ShoppingBag, Boxes, Tag, Truck, LifeBuoy } from 'lucide-react-native';
+import { BarChart3, BookUser, Building2, CalendarCheck, ClipboardList, FileText, Gauge, Home, KeyRound, LayoutDashboard, Menu, Moon, Package, Settings, ShieldCheck, Sun, Target, TrendingUp, Upload, UserRound, Users, Workflow, Briefcase, CalendarDays, Clock, Network, Receipt, ShieldAlert, Wallet, ShoppingBag, Boxes, Tag, Truck, LifeBuoy, Search as SearchIcon } from 'lucide-react-native';
 import { api, hr, shop } from '@/data';
 import { BRAND } from '@/brand';
 import { useI18n, type Pair } from '@/i18n';
@@ -20,7 +20,7 @@ const CRM: Item[] = [
   { href: '/crm/dashboards', label: { en: 'Dashboards', ar: 'لوحات المعلومات' }, icon: LayoutDashboard }, { href: '/crm/import', label: { en: 'Import and export', ar: 'الاستيراد والتصدير' }, icon: Upload },
 ];
 const ADMIN: Item[] = [
-  { href: '/admin/setup', label: { en: 'Setup guide', ar: 'دليل الإعداد' }, icon: ClipboardList, admin: true }, { href: '/admin/automation', label: { en: 'Automation', ar: 'الأتمتة' }, icon: Workflow, admin: true }, { href: '/admin/email', label: { en: 'Email outbox', ar: 'البريد الصادر' }, icon: FileText, admin: true }, { href: '/admin/stages', label: { en: 'Pipeline stages', ar: 'مراحل المسار' }, icon: Workflow, admin: true },
+  { href: '/admin/setup', label: { en: 'Setup guide', ar: 'دليل الإعداد' }, icon: ClipboardList, admin: true }, { href: '/admin/assignment', label: { en: 'Lead assignment', ar: 'إسناد العملاء المحتملين' }, icon: Users, admin: true }, { href: '/admin/automation', label: { en: 'Automation', ar: 'الأتمتة' }, icon: Workflow, admin: true }, { href: '/admin/email', label: { en: 'Email outbox', ar: 'البريد الصادر' }, icon: FileText, admin: true }, { href: '/admin/stages', label: { en: 'Pipeline stages', ar: 'مراحل المسار' }, icon: Workflow, admin: true },
   { href: '/admin/users', label: { en: 'Users and roles', ar: 'المستخدمون والأدوار' }, icon: Users, admin: true }, { href: '/admin/permissions', label: { en: 'Permission sets', ar: 'مجموعات الصلاحيات' }, icon: KeyRound, admin: true },
   { href: '/admin/fields', label: { en: 'Custom fields', ar: 'الحقول المخصصة' }, icon: ClipboardList, admin: true }, { href: '/admin/audit', label: { en: 'Audit log', ar: 'سجل التدقيق' }, icon: ShieldCheck, admin: true },
   { href: '/admin/privacy', label: { en: 'Privacy centre', ar: 'مركز الخصوصية' }, icon: UserRound, admin: true }, { href: '/admin/settings', label: { en: 'Settings', ar: 'الإعدادات' }, icon: Settings, admin: true },
@@ -29,7 +29,7 @@ const HR: Item[] = [
   { href: '/hr', label: { en: 'My day', ar: 'يومي' }, icon: Home }, { href: '/hr/employees', label: { en: 'People', ar: 'الموظفون' }, icon: Users }, { href: '/hr/org', label: { en: 'Org chart', ar: 'الهيكل التنظيمي' }, icon: Network },
   { href: '/hr/leave', label: { en: 'Time off', ar: 'الإجازات' }, icon: CalendarDays }, { href: '/hr/attendance', label: { en: 'Attendance', ar: 'الحضور' }, icon: Clock },
   { href: '/hr/expenses', label: { en: 'Expenses', ar: 'المصروفات' }, icon: Receipt }, { href: '/hr/recruitment', label: { en: 'Recruitment', ar: 'التوظيف' }, icon: Briefcase, hrRight: 'recruit' },
-  { href: '/hr/expiry', label: { en: 'Documents and expiry', ar: 'المستندات والانتهاء' }, icon: ShieldAlert }, { href: '/hr/reports', label: { en: 'People reports', ar: 'تقارير الموظفين' }, icon: BarChart3 }, { href: '/hr/setup', label: { en: 'HR setup', ar: 'إعداد الموارد' }, icon: Settings, hrRight: 'setup' }, { href: '/hr/payslips', label: { en: 'Payslips', ar: 'كشوف الرواتب' }, icon: FileText }, { href: '/hr/payroll', label: { en: 'Pay sheet and WPS', ar: 'كشف الرواتب وWPS' }, icon: Wallet, hrRight: 'payroll' },
+  { href: '/hr/expiry', label: { en: 'Documents and expiry', ar: 'المستندات والانتهاء' }, icon: ShieldAlert }, { href: '/hr/reports', label: { en: 'People reports', ar: 'تقارير الموظفين' }, icon: BarChart3 }, { href: '/hr/setup', label: { en: 'HR setup', ar: 'إعداد الموارد' }, icon: Settings, hrRight: 'setup' }, { href: '/hr/kiosk', label: { en: 'Attendance kiosk', ar: 'شاشة الحضور' }, icon: Clock, hrRight: 'setup' }, { href: '/hr/payslips', label: { en: 'Payslips', ar: 'كشوف الرواتب' }, icon: FileText }, { href: '/hr/payroll', label: { en: 'Pay sheet and WPS', ar: 'كشف الرواتب وWPS' }, icon: Wallet, hrRight: 'payroll' },
 ];
 const SHOP: Item[] = [
   { href: '/shop', label: { en: 'Orders', ar: 'الطلبات' }, icon: ShoppingBag, shopRight: 'orders' }, { href: '/shop/products', label: { en: 'Products', ar: 'المنتجات' }, icon: Tag, shopRight: 'catalog' }, { href: '/shop/inventory', label: { en: 'Inventory', ar: 'المخزون' }, icon: Boxes, shopRight: 'inventory' },
@@ -67,6 +67,7 @@ export function Prefs() {
   const { locale, setLocale, L } = useI18n(); const { mode, setMode, c } = useTheme();
   return (
     <Row gap={1}>
+      <Link href={'/search' as never} asChild><Pressable role="link" aria-label={L({ en: 'Search', ar: 'بحث' })} style={{ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' }}><SearchIcon size={18} color={c.text} /></Pressable></Link>
       <View role="radiogroup" aria-label={L({ en: 'Language', ar: 'اللغة' })} style={{ flexDirection: 'row', backgroundColor: c['surface-2'], borderRadius: radius.md, padding: 2 }}>
         {(['en', 'ar'] as const).map((l) => (
           <Pressable key={l} role="radio" aria-checked={locale === l} aria-label={l === 'en' ? 'English' : 'العربية'} onPress={() => setLocale(l)} style={{ minHeight: 36, minWidth: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm + 2, backgroundColor: locale === l ? c.surface : 'transparent', paddingHorizontal: 8 }}>

@@ -52,4 +52,14 @@ describe.skipIf(!port)('Supabase adapter (setup editors, partial refunds, promo 
     await k.shop.refundPartial(ord.id, ord.total_fils - 1000, [], 'rest'); expect((await k.shop.orders()).find((x) => x.id === ord.id)!.payment_status).toBe('refunded');
     const prod = (await k.shop.products()).find((p) => p.name_en === 'Gap tea')!; await k.svc.from('shop_product').update({ status: 'draft' }).eq('id', prod.id); // keep the shared storefront test unaffected
   });
+
+  it('lead assignment rules: admin only, validated, ordered, and used for new leads', async () => {
+    await k.as('karim@demo.ae'); expect(await k.code(k.api.assignmentRules())).toBe('FORBIDDEN'); await k.as('noura@demo.ae');
+    const users = await k.api.users(); const maya = users.find((u) => u.name === 'Maya')!.id; const omar = users.find((u) => u.name === 'Omar')!.id;
+    expect(await k.code(k.api.saveAssignmentRule(null, { field: 'source', equals: '', owner_ids: [maya] }))).toBe('INVALID_INPUT'); expect(await k.code(k.api.saveAssignmentRule(null, { field: 'source', equals: 'x', owner_ids: ['00000000-0000-0000-0000-0000000000aa'] }))).toBe('INVALID_INPUT');
+    const web = await k.api.saveAssignmentRule(null, { field: 'source', equals: 'web', owner_ids: [maya, omar] }); const all = await k.api.saveAssignmentRule(null, { field: '*', owner_ids: [maya] });
+    expect((await k.api.assignmentRules()).map((r) => r.field)).toEqual(['source', '*']); await k.api.moveAssignmentRule(all, -1); expect((await k.api.assignmentRules()).map((r) => r.field)).toEqual(['*', 'source']); await k.api.moveAssignmentRule(all, 1);
+    const a = await k.api.create('lead', { last_name: 'Rr1', company_name: 'Rr LLC', source: 'web' }); const b = await k.api.create('lead', { last_name: 'Rr2', company_name: 'Rr2 LLC', source: 'web' });
+    expect([(await k.api.get('lead', a)).owner_id, (await k.api.get('lead', b)).owner_id]).toEqual([maya, omar]); await k.api.deleteAssignmentRule(web); await k.api.deleteAssignmentRule(all); expect(await k.api.assignmentRules()).toEqual([]);
+  });
 });

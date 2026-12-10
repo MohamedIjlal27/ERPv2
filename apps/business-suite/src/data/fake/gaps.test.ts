@@ -151,3 +151,16 @@ describe('payslips (demo)', () => {
     await as('u-omar'); expect(await code(hr.payslip(mine.id))).toBe('NOT_FOUND'); await as('u-karim'); expect(await code(hr.payslip(mine.id))).toBe('NOT_FOUND');
   });
 });
+
+describe('lead assignment rules (demo)', () => {
+  beforeEach(() => { resetDb(NOW); });
+  it('only an admin edits; rules are ordered, validated and used for new leads (round robin)', async () => {
+    await as('u-karim'); expect(await code(api.assignmentRules())).toBe('FORBIDDEN'); await as('u-noura');
+    expect(await code(api.saveAssignmentRule(null, { field: 'source', equals: '', owner_ids: ['u-maya'] }))).toBe('INVALID_INPUT'); expect(await code(api.saveAssignmentRule(null, { field: 'source', equals: 'web', owner_ids: ['nobody'] }))).toBe('INVALID_INPUT'); expect(await code(api.saveAssignmentRule(null, { field: 'colour' as never, equals: 'x', owner_ids: ['u-maya'] }))).toBe('INVALID_INPUT');
+    const web = await api.saveAssignmentRule(null, { field: 'source', equals: 'web', owner_ids: ['u-maya', 'u-omar'] }); const any = await api.saveAssignmentRule(null, { field: '*', owner_ids: ['u-karim'] });
+    expect((await api.assignmentRules()).map((r) => r.field)).toEqual(['source', '*']); await api.moveAssignmentRule(any, -1); expect((await api.assignmentRules()).map((r) => r.field)).toEqual(['*', 'source']); await api.moveAssignmentRule(any, 1);
+    const a = await api.create('lead', { last_name: 'A', company_name: 'A LLC', source: 'web' }); const b = await api.create('lead', { last_name: 'B', company_name: 'B LLC', source: 'web' }); const c = await api.create('lead', { last_name: 'C', company_name: 'C LLC', source: 'referral' });
+    expect([(await api.get('lead', a)).owner_id, (await api.get('lead', b)).owner_id, (await api.get('lead', c)).owner_id]).toEqual(['u-maya', 'u-omar', 'u-karim']);
+    await api.deleteAssignmentRule(web); expect((await api.assignmentRules()).length).toBe(1); expect(await code(api.deleteAssignmentRule(web))).toBe('NOT_FOUND');
+  });
+});

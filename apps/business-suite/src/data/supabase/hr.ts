@@ -1,5 +1,6 @@
 import { daysBetween, EXPIRY_DOCS, expiryThreshold, gratuityStub, type Employee, type LeaveRequest, type LeaveType, type LedgerEntry } from '@/core/hr';
 import type { Application, AttendanceRow, Candidate, Department, ExpenseCategory, ExpenseClaim, ExpenseLine, Holiday, HrApi, HrDocument, HrNotification, Opening, PayLine, PaySheet, Payslip, Position, PrivateDates, Stage } from '../hrTypes';
+import { currentPosition } from '@/core/geo';
 import { ApiError } from '../types';
 import type { SbCtx } from './ctx';
 
@@ -24,7 +25,7 @@ export function makeSupabaseHr(ctx: SbCtx): HrApi {
     async deletePosition(id) { await ctx.write(() => ctx.rpc('position_delete', { p_id: id })); },
     async setHoliday(day, name_en, name_ar) { await ctx.write(() => ctx.rpc('holiday_set', { p_day: day, p_name_en: name_en, p_name_ar: name_ar })); },
     async deleteHoliday(day) { await ctx.write(() => ctx.rpc('holiday_delete', { p_day: day })); },
-    async hrSettings() { ctx.me(); const r = await ctx.q<R | null>(sb.from('hr_setting_v').select('*').maybeSingle()); if (!r) throw new ApiError('FORBIDDEN'); return { establishment_id: r.establishment_id as string, bank_routing: r.bank_routing as string, retention_months: Number(r.retention_months), weekend_days: r.weekend_days as number[] }; },
+    async hrSettings() { ctx.me(); const r = await ctx.q<R | null>(sb.from('hr_setting_v').select('*').maybeSingle()); if (!r) throw new ApiError('FORBIDDEN'); return { establishment_id: r.establishment_id as string, bank_routing: r.bank_routing as string, retention_months: Number(r.retention_months), weekend_days: r.weekend_days as number[], geo_logging: r.geo_logging === true }; },
     async saveHrSettings(patch) { await ctx.write(() => ctx.rpc('hr_settings_save', { p: patch })); },
     async positions() { ctx.me(); return rows<Position>('job_position_v'); },
 
@@ -61,7 +62,11 @@ export function makeSupabaseHr(ctx: SbCtx): HrApi {
     async adjustLeave(employeeId, typeId, days, note) { await ctx.write(() => ctx.rpc('leave_adjust', { p_emp: employeeId, p_type: typeId, p_days: days, p_note: note })); },
 
     async attendance() { ctx.me(); return rows<AttendanceRow>('attendance_v', (q) => q.order('check_in', { ascending: false }).limit(500)); },
-    async checkIn(source = 'web') { return ctx.write(() => ctx.rpc<string>('attendance_check_in', { p_source: source, p_note: '' })); },
+    async checkIn(source = 'web') {
+      const geo = (await ctx.q<{ geo_logging?: boolean } | null>(sb.from('hr_setting_v').select('geo_logging').maybeSingle()).catch(() => null))?.geo_logging === true ? await currentPosition() : null;
+      return ctx.write(() => ctx.rpc<string>('attendance_check_in', { p_source: source, p_note: '', p_lat: geo?.lat ?? null, p_lng: geo?.lng ?? null }));
+    },
+    async kiosk(number) { return ctx.write(() => ctx.rpc<{ name_en: string; name_ar: string; action: 'in' | 'out' }>('attendance_kiosk', { p_number: number })); },
     async checkOut() { return ctx.write(() => ctx.rpc<string>('attendance_check_out', {})); },
     async autoclose(hours = 16) { return ctx.write(() => ctx.rpc<number>('attendance_autoclose', { p_hours: hours })); },
 

@@ -2,9 +2,9 @@ import type { Employee, ExpiryDoc, GratuityEstimate, LeaveRequest, LeaveType, Le
 
 export interface Department { id: string; name_en: string; name_ar: string; parent_id: string | null; headcount_target: number | null }
 export interface Position { id: string; department_id: string | null; title_en: string; title_ar: string; headcount_target: number | null }
-export interface HrSettings { establishment_id: string; bank_routing: string; retention_months: number; weekend_days: number[] }
+export interface HrSettings { establishment_id: string; bank_routing: string; retention_months: number; weekend_days: number[]; geo_logging: boolean }
 export interface Holiday { day: string; name_en: string; name_ar: string }
-export interface AttendanceRow { id: string; employee_id: string; check_in: string; check_out: string | null; source: 'web' | 'mobile' | 'kiosk' | 'manual'; note: string }
+export interface AttendanceRow { id: string; employee_id: string; check_in: string; check_out: string | null; source: 'web' | 'mobile' | 'kiosk' | 'manual'; note: string; lat?: number | null; lng?: number | null }
 export interface Stage { id: string; name_en: string; name_ar: string; position: number; kind: 'open' | 'hired' | 'rejected' }
 export interface Opening { id: string; title_en: string; title_ar: string; department_id: string | null; headcount: number; status: 'draft' | 'open' | 'closed'; description: string }
 export interface Candidate { id: string; name: string; email: string; phone: string; source: string; consent_at: string; anonymised_at: string | null }
@@ -18,7 +18,7 @@ export interface PaySheet { id: string; month: string; status: 'draft' | 'final'
 export interface PayLineInput { employee_id: string; basic_fils: number; allowances_fils?: number; deductions_fils?: number; unpaid_days?: number; bank_routing?: string }
 export interface PayLine extends PayLineInput { name: string; allowances_fils: number; deductions_fils: number; unpaid_days: number; bank_routing: string }
 export interface Payslip { line_id: string; month: string; status: 'draft' | 'final'; company: string; employee: { name_en: string; name_ar: string; number: string; hire_date: string | null; department: string | null; position: string | null }; basic_fils: number; allowances_fils: number; deductions_fils: number; unpaid_days: number; net_fils: number }
-export interface PrivateValues { emirates_id?: string; passport?: string; visa?: string; iban?: string; salary?: string; labour_card?: string }
+export interface PrivateValues { emirates_id?: string; passport?: string; visa?: string; iban?: string; salary?: string; labour_card?: string; /** monthly allowances in AED (housing, transport…) */ allowances?: string }
 export interface PrivateDates { emirates_id_expiry: string | null; passport_expiry: string | null; visa_expiry: string | null; labour_card_expiry: string | null }
 export interface HrMe { employeeId: string | null; isHr: boolean; canEditEmployees: boolean; canPrivate: boolean; canRecruit: boolean; canPayroll: boolean }
 export interface LeaveInput { employee_id?: string; leave_type_id: string; start_date: string; end_date?: string; half?: 'am' | 'pm' | null; reason?: string }
@@ -69,6 +69,8 @@ export interface HrApi {
   attendance(): Promise<AttendanceRow[]>;
   checkIn(source?: AttendanceRow['source']): Promise<string>;
   checkOut(): Promise<string>;
+  /** the kiosk page: a person with the employee edit right checks someone in, or out when already in, by employee number */
+  kiosk(number: string): Promise<{ name_en: string; name_ar: string; action: 'in' | 'out' }>;
   autoclose(hours?: number): Promise<number>;
   // recruitment
   stages(): Promise<Stage[]>;

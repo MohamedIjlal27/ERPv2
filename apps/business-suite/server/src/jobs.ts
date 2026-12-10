@@ -35,6 +35,7 @@ export function standardJobs(db: Db, cat: Catalog, mailer?: Pick<Mailer, 'send'>
     { name: 'report-digests', everyMs: 3600_000, run: async () => { const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Dubai' }).format(new Date())); return h >= 6 && h < 10 ? sendDueDigests(db, cat, site) : 'outside the sending hours (06:00 to 10:00 Dubai)'; } },
     { name: 'stock-sweep', everyMs: 5 * 60_000, run: async () => `${await runRpc(db, cat, { role: 'service_role' }, 'release_stale_reservations', {})} orders released` },
     { name: 'expiry-reminders', everyMs: 6 * 3600_000, run: () => perCompany('expiry_sweep', {}) },
+    { name: 'low-stock', everyMs: 3 * 3600_000, run: () => perCompany('shop_low_stock_notify', {}) },
     { name: 'attendance-autoclose', everyMs: 3600_000, run: () => perCompany('attendance_autoclose', {}) },
     { name: 'purge-expired-auth', everyMs: 3600_000, run: async () => db.owner(async (q) => { const a = await q("delete from server.login_code where expires_at < now() - interval '1 day'"); const b = await q("delete from server.session where expires_at < now() - interval '30 days'"); return `${a.rowCount} codes, ${b.rowCount} sessions`; }) },
   ];

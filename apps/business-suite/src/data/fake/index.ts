@@ -139,16 +139,21 @@ const FILES_KEY = 'bs:fake:files:v1'; const DEMO_FILE_MAX = 700_000;
 const loadFiles = (): FileRec[] => { try { return JSON.parse(globalThis.localStorage?.getItem(FILES_KEY) ?? '[]') as FileRec[]; } catch { return []; } };
 const saveFiles = (f: FileRec[]) => { try { globalThis.localStorage?.setItem(FILES_KEY, JSON.stringify(f)); } catch { throw new ApiError('STORAGE_FULL'); } };
 const toB64 = (b: ArrayBuffer) => { let s = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+/** HR and shop modules register who may read and add files on their records (the demo's equivalent of the database rules) */
+/** the first photo attached to a product, as a data URL (the demo keeps files in the browser) */
+export const productPhoto = (productId: string): string | null => { const f = loadFiles().filter((x) => x.parent_type === 'shop_product' && x.parent_id === productId && /^image\/(png|jpeg|webp)$/.test(x.mime)).sort((a, b) => a.created_at.localeCompare(b.created_at))[0]; return f ? `data:${f.mime};base64,${f.data}` : null; };
+export const fileGuards: Partial<Record<AttachParent, (id: string, write: boolean) => boolean>> = {};
+const outside = (type: AttachParent, rid: string, write: boolean) => !(OBJECTS as readonly string[]).includes(type) && !fileGuards[type]?.(rid, write);
 const fakeFiles: FilesApi = {
-  async list(type, rid) { await wait(); me(); if ((OBJECTS as readonly string[]).includes(type) && !relatedVisible(type, rid)) return []; return loadFiles().filter((f) => f.parent_type === type && f.parent_id === rid).map(({ data: _d, parent_type: _t, parent_id: _p, ...row }) => row).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
+  async list(type, rid) { await wait(); me(); if (outside(type, rid, false)) return []; if ((OBJECTS as readonly string[]).includes(type) && !relatedVisible(type, rid)) return []; return loadFiles().filter((f) => f.parent_type === type && f.parent_id === rid).map(({ data: _d, parent_type: _t, parent_id: _p, ...row }) => row).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
   async add(type, rid, f) {
-    await wait(); const { user, p, ctx } = me(); if ((OBJECTS as readonly string[]).includes(type)) { if (!relatedVisible(type, rid)) throw new ApiError('NOT_FOUND'); if (!user.is_admin && !can(p, ctx, type as ObjectName, 'edit')) throw new ApiError('FORBIDDEN'); }
+    await wait(); const { user, p, ctx } = me(); if (outside(type, rid, false)) throw new ApiError('NOT_FOUND'); if (outside(type, rid, true)) throw new ApiError('FORBIDDEN'); if ((OBJECTS as readonly string[]).includes(type)) { if (!relatedVisible(type, rid)) throw new ApiError('NOT_FOUND'); if (!user.is_admin && !can(p, ctx, type as ObjectName, 'edit')) throw new ApiError('FORBIDDEN'); }
     if (!ATTACH_TYPES.includes(f.type)) throw new ApiError('FILE_TYPE_NOT_ALLOWED'); if (f.data.byteLength < 1) throw new ApiError('INVALID_INPUT', 'file'); if (f.data.byteLength > DEMO_FILE_MAX) throw new ApiError('TOO_LARGE', 'the demo keeps files in the browser: up to 700 KB');
     const all = loadFiles(); if (all.filter((x) => x.parent_type === type && x.parent_id === rid).length >= 50) throw new ApiError('TOO_MANY_FILES');
     const rec: FileRec = { id: id('fl'), parent_type: type, parent_id: rid, name: f.name.replace(/[\\/]/g, '_').slice(0, 200) || 'file', mime: f.type, size_bytes: f.data.byteLength, uploaded_by: user.id, created_at: nowIso(), data: toB64(f.data) }; saveFiles([...all, rec]); save(); return rec.id;
   },
-  async download(fid) { await wait(); me(); const f = loadFiles().find((x) => x.id === fid); if (!f || ((OBJECTS as readonly string[]).includes(f.parent_type) && !relatedVisible(f.parent_type, f.parent_id))) throw new ApiError('NOT_FOUND'); const bin = atob(f.data); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { name: f.name, blob: new Blob([u], { type: f.mime }) }; },
-  async remove(fid) { await wait(); const { user } = me(); const all = loadFiles(); const f = all.find((x) => x.id === fid); if (!f || ((OBJECTS as readonly string[]).includes(f.parent_type) && !relatedVisible(f.parent_type, f.parent_id))) throw new ApiError('NOT_FOUND'); if (!user.is_admin && f.uploaded_by !== user.id) throw new ApiError('FORBIDDEN'); saveFiles(all.filter((x) => x.id !== fid)); save(); },
+  async download(fid) { await wait(); me(); const f = loadFiles().find((x) => x.id === fid); if (!f || outside(f.parent_type, f.parent_id, false) || ((OBJECTS as readonly string[]).includes(f.parent_type) && !relatedVisible(f.parent_type, f.parent_id))) throw new ApiError('NOT_FOUND'); const bin = atob(f.data); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { name: f.name, blob: new Blob([u], { type: f.mime }) }; },
+  async remove(fid) { await wait(); const { user } = me(); const all = loadFiles(); const f = all.find((x) => x.id === fid); if (!f || outside(f.parent_type, f.parent_id, false) || ((OBJECTS as readonly string[]).includes(f.parent_type) && !relatedVisible(f.parent_type, f.parent_id))) throw new ApiError('NOT_FOUND'); if (!user.is_admin && f.uploaded_by !== user.id) throw new ApiError('FORBIDDEN'); saveFiles(all.filter((x) => x.id !== fid)); save(); },
 };
 
 // ---------------------------------------------------------------- automation rules (demo): same behaviour as the database triggers
@@ -529,6 +534,21 @@ export const fakeApi: DataApi = {
   async deleteStage(id) {
     admin(); if (!db.stages.some((s) => s.id === id)) throw new ApiError('NOT_FOUND'); if (db.opportunities.some((o) => o.stage_id === id)) throw new ApiError('STAGE_IN_USE');
     const rest = db.stages.filter((s) => s.id !== id); if (!rest.some((s) => s.is_won) || !rest.some((s) => s.is_closed && !s.is_won) || !rest.some((s) => !s.is_closed)) throw new ApiError('STAGE_REQUIRED'); db.stages = rest; save();
+  },
+  async assignmentRules() { admin(); return clone([...db.rules].sort((a, b) => a.position - b.position)); },
+  async saveAssignmentRule(id, patch) {
+    admin(); const fields = ['source', 'industry', 'country', 'city', '*'];
+    if (patch.field !== undefined && !fields.includes(patch.field)) throw new ApiError('INVALID_INPUT', 'field');
+    if (patch.owner_ids !== undefined && (!Array.isArray(patch.owner_ids) || patch.owner_ids.length < 1 || patch.owner_ids.length > 50 || patch.owner_ids.some((o) => !db.users.some((u) => u.id === o && u.active)))) throw new ApiError('INVALID_INPUT', 'owner_ids');
+    const cur = id ? db.rules.find((r) => r.id === id) : undefined; if (id && !cur) throw new ApiError('NOT_FOUND');
+    const next = { ...(cur ?? { id: '', company_id: db.company.id, position: Math.max(0, ...db.rules.map((r) => r.position)) + 1, field: '*' as const, equals: '', owner_ids: [] as string[], active: true }), ...patch, equals: (patch.equals ?? cur?.equals ?? '').trim() };
+    if (!next.owner_ids.length) throw new ApiError('INVALID_INPUT', 'owner_ids'); if (next.field !== '*' && !next.equals) throw new ApiError('INVALID_INPUT', 'equals');
+    if (cur) Object.assign(cur, next); else { next.id = `ar-${++db.seq}`; db.rules.push(next); } save(); return next.id;
+  },
+  async deleteAssignmentRule(id) { admin(); const i = db.rules.findIndex((r) => r.id === id); if (i < 0) throw new ApiError('NOT_FOUND'); db.rules.splice(i, 1); save(); },
+  async moveAssignmentRule(id, dir) {
+    admin(); const list = [...db.rules].sort((a, b) => a.position - b.position); const i = list.findIndex((r) => r.id === id); if (i < 0) throw new ApiError('NOT_FOUND'); const j = i + dir; if (j < 0 || j >= list.length) return;
+    const a = list[i]!; const b = list[j]!; [a.position, b.position] = [b.position, a.position]; save();
   },
   async reorderStage(id, dir) {
     admin(); const list = [...db.stages].sort((a, b) => a.position - b.position); const i = list.findIndex((s) => s.id === id); if (i < 0) throw new ApiError('NOT_FOUND'); const j = i + dir; if (j < 0 || j >= list.length) return;

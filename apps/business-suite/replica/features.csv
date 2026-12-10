@@ -6,11 +6,11 @@ Permission sets (stackable),foundation,must,yes,yes,object CRUD plus field read/
 Field-level security,foundation,must,yes,yes,"per permission set; enforced in database views, not only in the UI"
 "Record ownership and sharing (owner, team, role hierarchy)",foundation,must,yes,partial,private by default; managers see their reports' records; owner plus role hierarchy done; no teams or sharing rules
 "Audit log (who changed what, when)",foundation,must,yes,yes,append-only; before/after; no update or delete
-Read-logging of sensitive fields,foundation,must,no,partial,"HR requirement: every read of salary, ID and visa fields is logged; SQL log_read exists and is tested; the in-browser demo does not log reads"
+Read-logging of sensitive fields,foundation,must,no,yes,"every read of salary, ID, visa and payslip data is logged in the database, the Node server and the demo; the log is read in the audit screen"
 "Custom fields (text, number, date, pick-list, checkbox, currency, lookup)",foundation,must,yes,yes,"per object and company; stored typed, indexed, validated"
 Custom picklists and stages,foundation,must,yes,yes,"pipeline stage editor: name in both languages, win chance, forecast category, order, delete; always one open, one won and one lost stage; stages with deals cannot go"
 Saved list views and filters,foundation,should,yes,partial,per user and shared; search and filters only; views cannot be saved
-Global search,foundation,should,yes,partial,"names, emails, phones, order numbers; search inside each list only"
+Global search,foundation,should,yes,yes,"one box (top bar) over leads, accounts, contacts, deals, shop orders and customers, and people; each source applies its own access rules"
 "CSV import with mapping, dry run and error file",foundation,must,yes,yes,"shared engine for CRM, Commerce, HR"
 CSV export respecting field permissions,foundation,must,yes,yes,logged in the audit log
 "Field encryption helper (salary, IDs, visa)",foundation,must,no,yes,app-level envelope encryption with a key per company; key names only in .env.example
@@ -20,12 +20,12 @@ Data export and deletion flow (subject requests),foundation,must,no,yes,PDPL; de
 "Email adapter (send, log inbound) with fake provider",foundation,must,no,partial,"real provider needs your account; fake logged emails shown read-only; no send adapter, no inbound connection"
 PSP adapter with fake provider and hosted checkout,foundation,must,no,yes,"no card data in the app; adapter interface, signed webhook check with replay window and a fake hosted page built; a real provider still needs your account"
 LLM adapter with fake provider,foundation,must,no,yes,swappable; the fake is deterministic
-File storage with size and type limits,foundation,should,yes,no,"documents, attachments, product images"
-"Notifications (in-app, email) and reminders",foundation,should,yes,partial,"visa expiry, approvals, tasks due; Today list shows due tasks; no push or email reminders; email outbox with retries exists for orders and automation; reminders by email not yet wired"
+File storage with size and type limits,foundation,should,yes,yes,"attachments on CRM records, HR documents, expense receipts and products: PDF, images, Word, Excel, text, CSV; up to 10 MB and 50 files per record; content checked, not just the name"
+"Notifications (in-app, email) and reminders",foundation,should,yes,yes,"in-app notices on My day; email for orders, automation, report digests, payslips, document expiry and low stock through the outbox with retries (needs your mail relay); no push notifications"
 Single sign-on (SAML/OIDC),foundation,skip,yes,skip,later: needs per-customer identity setup
 Sandboxes and metadata deployment,foundation,skip,yes,skip,enterprise release tooling; not needed for SMEs
 "Leads list, detail, create, edit",crm,must,yes,yes,"status, source, rating, score"
-"Lead assignment rules (round robin, by field)",crm,should,yes,partial,simple rules engine; logic and table exist; no rule editor
+"Lead assignment rules (round robin, by field)",crm,should,yes,yes,"rule editor for administrators: field match or catch-all, several owners who take turns, order, on/off"
 "Lead conversion to account, contact and opportunity",crm,must,yes,yes,duplicate check; keeps history and activities
 "Duplicate detection and merge (leads, contacts, accounts)",crm,should,yes,partial,"email, phone, name and domain match; detection with warning done; merge not built"
 Accounts with hierarchy (parent),crm,must,yes,yes,"parent account field, parent link and sub-accounts list on the record; loops refused in the app and in the database"
@@ -66,27 +66,27 @@ Einstein-style AI features beyond scoring and next action,crm,skip,yes,skip,AI c
 "Apex code, Flow builder, AppExchange packages",crm,skip,yes,skip,platform builder; not cloned
 "Catalog: products, variants (size, colour), options",commerce,must,yes,yes,variation attributes; master product plus variants
 Categories (tree) and product assignment,commerce,must,yes,yes,storefront navigation
-"Product images, descriptions, Arabic and English text",commerce,must,yes,partial,storage with size limits; Arabic and English descriptions done; no image upload (a letter stands in for the photo)
+"Product images, descriptions, Arabic and English text",commerce,must,yes,yes,"staff attach photos to a product; the first image (PNG, JPEG or WebP) is its public photo in the shop (served by the Node server; a Supabase-only deployment has no file storage); descriptions in English and Arabic"
 "Price books (AED, optional sale prices)",commerce,must,yes,yes,"named price books with a price per product variant, optional start and end dates, on or off; a customer is assigned one and sees and pays its prices after signing in (normal price for anything not listed); no percentage books, no per-quantity tiers, no per-currency books (AED only)"
-"Inventory per location, reservations, low-stock alerts",commerce,must,yes,partial,"reserve at checkout, release on timeout; one stock location; reservation with timeout works; low stock shown in a report and badge, no alert message"
-Inventory import and export (CSV),commerce,should,yes,no,
-"Storefront home, category and search pages",commerce,must,yes,partial,"server-rendered for speed and SEO; home with category filter and search done; the page is built in the browser, not server-rendered, so search engines see less"
-"Search with filters (price, attribute, availability) and sort",commerce,must,yes,partial,"Postgres full text; typo tolerance later; search (English and Arabic spellings), category, price, in-stock and sort done in the app on the catalogue; no database full-text search or typo tolerance yet"
+"Inventory per location, reservations, low-stock alerts",commerce,must,yes,partial,"reservation with timeout works; low stock shown in a report and badge, and an in-app notice plus one email a day to the people who manage stock; still ONE stock location"
+Inventory import and export (CSV),commerce,should,yes,yes,export the stock sheet; import a count sheet that shows what would change and what is wrong before anything is applied
+"Storefront home, category and search pages",commerce,must,yes,partial,"home, category filter and search done; typo-tolerant (one or two letters off); the page is built in the browser, not server-rendered, so search engines see less"
+"Search with filters (price, attribute, availability) and sort",commerce,must,yes,partial,"category, price, in-stock, sort and typo-tolerant search done in the app on the whole catalogue (fine for a few thousand products); no database full-text search"
 Product detail with variant picker and stock state,commerce,must,yes,yes,
-Cart (guest and signed-in) and mini cart,commerce,must,yes,partial,persists across visits; guest cart kept in the browser; no signed-in carts
-"Checkout: address, shipping method, summary",commerce,must,yes,partial,"guest checkout allowed; address and delivery estimate done; delivery zone chosen from the emirate, no method choice"
+Cart (guest and signed-in) and mini cart,commerce,must,yes,yes,guest cart kept in the browser; a signed-in shopper's cart is saved on the server and merged on sign-in (larger quantity wins)
+"Checkout: address, shipping method, summary",commerce,must,yes,yes,"address, standard or express delivery where the zone offers it, delivery estimate, summary with VAT"
 Checkout payment on a hosted PSP page only,commerce,must,yes,partial,"no card fields in our code; PSP adapter with fake provider; payment adapter, signed webhooks and a hosted demo page done; no real provider connected (you choose and create the account)"
 Order confirmation page and email,commerce,must,yes,yes,"confirmation and tracking page; emails to the customer when the order is paid, shipped, delivered, cancelled or refunded (English and Arabic), sent by the Node server through your mail relay with retries; no marketing email"
 "Orders back office: list, detail, status, notes",commerce,must,yes,yes,"placed, paid, packed, shipped, delivered, cancelled, refunded"
-"Fulfilment: pick, pack, ship, tracking number",commerce,must,yes,partial,"manual carrier entry; no carrier API in slice; pack, ship with carrier and tracking, deliver done; no pick list or label printing"
+"Fulfilment: pick, pack, ship, tracking number",commerce,must,yes,yes,"pick list and delivery label (print or save as PDF), pack, ship with carrier and tracking number, deliver; no carrier API"
 Refunds and cancellations (full and partial),commerce,should,yes,yes,"full and partial refunds; partial refund takes an amount and optional restock per line, tracked on the order; reports subtract it; the money itself is still returned at your payment provider (no live PSP refund call)"
-"Promotions: percent off, amount off, free shipping, buy X get Y",commerce,must,yes,partial,"rules with priority; stack or exclusive; percent, fixed amount and free delivery done; no buy-X-get-Y or stacking rules"
+"Promotions: percent off, amount off, free shipping, buy X get Y",commerce,must,yes,yes,"percent, amount, free delivery and buy-X-get-Y; up to 3 codes together when each allows stacking (applied in alphabetical order); per-customer and total limits"
 "Coupon codes (single use, limited, per customer)",commerce,must,yes,yes,"total-use limit, per-customer limit counted by email, minimum basket, dates; redemptions recorded and released if an unpaid order is cancelled"
 "Customers: accounts, addresses, order history",commerce,must,yes,yes,"shopper accounts: sign-in by emailed code (no password), guest orders with the same email appear in the account, order history with tracking, up to 10 saved addresses used at checkout, profile, delete my account (refused while an order is open); no wish lists, no saved cards (never stored)"
-Customer groups and group pricing,commerce,could,yes,no,
-Shipping zones for UAE (by emirate) and rate rules,commerce,must,no,partial,"flat, free over amount, weight tiers; cash on delivery flag; flat rate and free-over amount by emirate group done; no weight tiers and no cash on delivery"
-Cash on delivery option,commerce,should,no,no,common in the UAE; fee and order limit
-VAT 5% display and tax invoice on orders,commerce,must,no,partial,"accountant review before relying on invoice wording; 5% VAT computed, shown and stored on every order; no tax invoice document (needs accountant review)"
+Customer groups and group pricing,commerce,could,yes,yes,price books assigned to a customer give group prices
+Shipping zones for UAE (by emirate) and rate rules,commerce,must,no,yes,"flat rate, free over an amount, weight tiers, an express extra charge and cash on delivery (fee and order limit) per emirate group"
+Cash on delivery option,commerce,should,no,yes,"a zone can offer it with a fee and an order limit; the order is confirmed at once, the stock is taken, and the cash is recorded as collected when the order is marked delivered"
+VAT 5% display and tax invoice on orders,commerce,must,no,yes,"5% VAT computed, shown and stored on every order; a printable bilingual tax invoice (supplier TRN, number, date, VAT per line); NEEDS your accountant's review before you give it to customers"
 "Reports: sales by day, product, category; stock value",commerce,must,yes,yes,"sales by day, product, category and emirate, VAT, refunds, low stock, stock value at cost"
 Wishlist and recently viewed,commerce,could,yes,no,
 Product reviews and ratings,commerce,could,yes,no,moderation queue
@@ -101,17 +101,17 @@ Order management with store pickup and omnichannel inventory,commerce,skip,yes,s
 Abandoned-cart email,commerce,could,no,no,needs email provider and marketing consent
 "Employee records: personal, job, contact, emergency",hr,must,yes,yes,private fields encrypted and role-gated
 "Employee ID documents: Emirates ID, passport, visa, labour card",hr,must,no,yes,numbers encrypted; every read logged
-"Visa, Emirates ID, passport expiry reminders (90/60/30/7 days)",hr,must,no,partial,"notifications to HR and the employee; in-app reminders at 90/60/30/7 days and after expiry, once each; the sweep is started by hand; a scheduled job and email need your Supabase cron and email provider"
+"Visa, Emirates ID, passport expiry reminders (90/60/30/7 days)",hr,must,no,yes,"in-app reminders at 90/60/30/7 days and after expiry, once each; the server runs the sweep every 6 hours and emails each HR person and the employee (names, document type and date only, never a number)"
 Org chart (reports-to tree) and directory,hr,must,yes,yes,photos optional
 Departments and job positions,hr,must,yes,yes,"departments and positions editor with headcount targets, parent department; in-use ones cannot be deleted"
 "Employment contracts (type, start, end, probation)",hr,should,yes,yes,"salary on a restricted, encrypted record"
-Salary and allowances record (restricted),hr,must,yes,partial,encrypted; only HR admin and payroll role; read-logged; salary stored encrypted and read-logged; allowances live only on the monthly pay sheet
+Salary and allowances record (restricted),hr,must,yes,yes,"salary and monthly allowances are encrypted, restricted to HR admin and payroll (and the person), read-logged; payroll pre-fills basic pay and allowances from them"
 Work schedules and public holidays (UAE calendar),hr,must,yes,yes,public holiday editor and weekend days setting; Islamic date shown beside each holiday and on expiry dates (display only); holidays are entered each year by you
 "Leave types (annual, sick, unpaid, maternity, Hajj, custom)",hr,must,yes,yes,"leave type editor (days, carry-over cap, paid, half days, document); year-end carry-forward button is idempotent and marked as needing legal review"
 Leave requests with approval chain and notifications,hr,must,yes,yes,approver per employee; balance check
 Leave balances and ledger,hr,must,yes,yes,"accruals, usage, adjustments"
 Team leave calendar,hr,should,yes,partial,"who is out; a list of who is away, not a calendar grid"
-"Attendance: check in and out (web, mobile, kiosk page)",hr,must,yes,partial,geo and device logging only if the company switches it on; web and phone layout done; kiosk page not built; no location capture
+"Attendance: check in and out (web, mobile, kiosk page)",hr,must,yes,yes,"web, phone and a kiosk page (/hr/kiosk: a person with the employee edit right checks people in and out by employee number); location is recorded only if the company switches it on and the person allows it on their device"
 "Attendance validation, tolerance and auto check-out",hr,should,yes,partial,auto-close of forgotten check-ins only; no tolerance rules
 Overtime and lateness rules,hr,could,yes,no,
 "Recruitment: job openings, candidates, applications",hr,must,yes,yes,"job opening editor (title in both languages, places, status), candidates, consent and applications"
@@ -120,22 +120,22 @@ Interview scheduling and scorecards,hr,should,yes,no,
 Offer letter generation,hr,should,yes,no,bilingual template; legal wording reviewed by you
 Careers page and online application,hr,should,yes,no,public page; consent for candidate data
 Candidate talent pool,hr,could,yes,no,
-"Expense claims: lines, receipts, categories, approval",hr,must,yes,partial,"reimbursement marked paid; no bank payment; lines, categories, approval and reimbursed status done; receipts are names only (no upload)"
+"Expense claims: lines, receipts, categories, approval",hr,must,yes,yes,"lines, categories, VAT, approval, reimbursed status and receipt files; no bank payment"
 Expense reimbursement via payroll export,hr,could,yes,no,
-Documents per employee with types and expiry,hr,must,yes,partial,"storage with access rules; document names, types and expiry recorded; no file storage yet; file upload for these is in the database and server (attachment parent type hr_document) but not yet in the HR screen"
+Documents per employee with types and expiry,hr,must,yes,yes,"each document can carry a file (PDF, image, Word, Excel, text; up to 10 MB); restricted documents are visible to HR and the person only"
 "Employee self-service (web and mobile): profile, leave, attendance, payslip view, expenses",hr,must,yes,partial,"Expo; profile, leave, attendance and expenses at 390 px; payslips built; Expo native build not run on a device"
 Onboarding and offboarding checklists,hr,should,yes,no,task templates
 Payroll runs and salary rules engine,hr,skip,yes,skip,large and legally exposed; only the export below in slice
 WPS salary file (SIF) basic export,hr,must,no,partial,from a manually entered monthly pay sheet; format to verify against the MOHRE specification; draft EDR/SCR layout built and validated; routing codes entered by hand; layout must be checked against your bank and MOHRE before use
 Gratuity calculation stub,hr,must,no,yes,"21 days per year for years 1-5, 30 after, on basic pay: stub, marked ""needs legal review"""
-Payslip PDF,hr,could,yes,no,only if the pay sheet is kept in the app
+Payslip PDF,hr,could,yes,yes,bilingual print or save as PDF from the payslip screen
 "Performance reviews, goals, learning",hr,skip,yes,skip,talent suite; later
 Timesheets and project costing,hr,skip,yes,skip,other apps
 "Benefits, insurance, loans",hr,skip,yes,skip,later; UAE medical insurance tracking is a good later add
 "Fleet, equipment assignment",hr,skip,yes,skip,later
 Employee referrals and gamification,hr,skip,yes,skip,later
 Arabic and English with RTL; Hijri date display,hr,must,no,yes,"Arabic and RTL throughout; Islamic (Umm al-Qura) dates shown on holidays and expiry dates, display only"
-"PDPL notes for employee data, retention and access",hr,must,no,partial,retention timers and subject-access export; subject export and leaver anonymisation done; retention period is a setting without an editor (24 months)
+"PDPL notes for employee data, retention and access",hr,must,no,yes,retention period is a setting with an editor (HR setup); subject export and leaver anonymisation done; location capture is off by default and explained to staff
 Data deletion: leaver anonymisation after retention period,hr,must,no,yes,keeps what the law requires; logged
 "Guided first-run checklist (company, people, delivery zones, first product)",foundation,should,no,no,from the entrepreneur step: complexity and consultant dependence (thin evidence)
 Plain-language help on every field and screen,foundation,should,no,partial,banners and hints exist; no per-field help yet

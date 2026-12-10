@@ -87,3 +87,47 @@ describe('price books', () => {
     expect(bookPrice(null, entries, 'v1', 10000, '2026-12-05')).toBe(10000); expect(bookPrice(book, entries, 'v1', 10000, '2027-02-01')).toBe(10000);
   });
 });
+
+describe('weight tiers, express, cash on delivery, stacking and buy-X-get-Y (same numbers as the database tests)', () => {
+  const c2: Catalog = {
+    products: [P('pw', 'Beans'), P('ph', 'Machine')],
+    variants: [V('w1', 'pw', 'BN-1', 10000, 50, { weight_g: 500 }), V('w2', 'ph', 'MC-1', 50000, 50, { weight_g: 8000 })],
+    zones: [{ id: 'zt', name_en: 'Tiered', name_ar: '', emirates: ['dubai'], rate_fils: 1500, free_over_fils: 100000, eta_min: 1, eta_max: 3, active: true, weight_tiers: [{ up_to_g: 1000, rate_fils: 1000 }, { up_to_g: 5000, rate_fils: 2000 }], express_extra_fils: 2500, cod_fee_fils: 1000, cod_max_fils: 60000 },
+      { id: 'zn', name_en: 'Plain', name_ar: '', emirates: ['fujairah'], rate_fils: 3000, free_over_fils: null, eta_min: 2, eta_max: 4, active: true }],
+    promos: [{ id: 's1', code: 'TEN', kind: 'percent', value: 1000, min_subtotal_fils: 0, starts_at: null, ends_at: null, usage_limit: null, used_count: 0, active: true, stackable: true },
+      { id: 's2', code: 'FIVE', kind: 'fixed', value: 500, min_subtotal_fils: 0, starts_at: null, ends_at: null, usage_limit: null, used_count: 0, active: true, stackable: true },
+      { id: 's3', code: 'SOLO', kind: 'percent', value: 2000, min_subtotal_fils: 0, starts_at: null, ends_at: null, usage_limit: null, used_count: 0, active: true },
+      { id: 'b1', code: 'B2G1', kind: 'bogo', value: 0, buy_qty: 2, get_qty: 1, variant_id: 'w1', min_subtotal_fils: 0, starts_at: null, ends_at: null, usage_limit: null, used_count: 0, active: true }],
+  };
+  const p = (lines: [string, number][], code = '', em = 'dubai', opts: Parameters<typeof priceCart>[5] = {}) => priceCart(c2, lines.map(([variant_id, qty]) => ({ variant_id, qty })), code, em, new Date(), opts);
+  const ok = (r: ReturnType<typeof p>) => { if (isProblem(r)) throw new Error(r.code); return r; };
+  it('weight tiers: light, heavier, and heavier than the last tier', () => {
+    expect(ok(p([['w1', 1]])).shipping_fils).toBe(1000); expect(ok(p([['w1', 4]])).shipping_fils).toBe(2000);   // 500 g, then 2000 g
+    expect(ok(p([['w2', 1]])).shipping_fils).toBe(2000);                                                       // 8 kg: the last tier
+    expect(ok(p([['w1', 1]], '', 'fujairah')).shipping_fils).toBe(3000);                                       // no tiers: the flat rate
+  });
+  it('free-over applies to the base rate; express adds its extra on top', () => {
+    expect(ok(p([['w2', 2]])).shipping_fils).toBe(0); expect(ok(p([['w2', 2]], '', 'dubai', { method: 'express' })).shipping_fils).toBe(2500);
+    expect(ok(p([['w1', 1]], '', 'dubai', { method: 'express' })).shipping_fils).toBe(3500); expect(ok(p([['w1', 1]], '', 'dubai', { method: 'express' })).eta_max).toBe(1);
+    expect(isProblem(p([['w1', 1]], '', 'fujairah', { method: 'express' }))).toBe(true);
+  });
+  it('cash on delivery adds its fee before VAT, has a limit and is not offered everywhere', () => {
+    const r = ok(p([['w1', 1]], '', 'dubai', { cod: true })); expect(r.cod_fee_fils).toBe(1000); expect(r.net_fils).toBe(10000 + 1000 + 1000); expect(r.vat_fils).toBe(600); expect(r.total_fils).toBe(12600);
+    const big = p([['w2', 2]], '', 'dubai', { cod: true }); expect(isProblem(big) ? big.code : '').toBe('COD_LIMIT'); const none = p([['w1', 1]], '', 'fujairah', { cod: true }); expect(isProblem(none) ? none.code : '').toBe('COD_UNAVAILABLE');
+  });
+  it('stacking: codes combine one after the other (alphabetical: 5.00 off, then 10% of the rest); a code that does not allow it is refused with another', () => {
+    const r = ok(p([['w2', 1]], 'ten, five')); expect(r.discount_fils).toBe(500 + 4950); expect(r.promo_ids).toEqual(['s2', 's1']);
+    const bad = p([['w2', 1]], 'ten,solo'); expect(isProblem(bad) ? bad.code : '').toBe('PROMO_NOT_STACKABLE'); expect(ok(p([['w2', 1]], 'solo')).discount_fils).toBe(10000);
+  });
+  it('buy 2 get 1 free on one item', () => {
+    expect(ok(p([['w1', 3]], 'b2g1')).discount_fils).toBe(10000); expect(ok(p([['w1', 2]], 'b2g1')).discount_fils).toBe(0); expect(ok(p([['w1', 6]], 'b2g1')).discount_fils).toBe(20000); expect(ok(p([['w2', 3]], 'b2g1')).discount_fils).toBe(0);
+  });
+});
+
+describe('typo-tolerant search', () => {
+  const prods = [{ ...P('p1', 'Burr grinder'), variants: [V('g', 'p1', 'GR-30', 34900)] }, { ...P('p2', 'Ceramic mug'), variants: [V('m', 'p2', 'MUG-WH', 4500)] }, { ...P('p3', 'Espresso machine'), variants: [V('e', 'p3', 'ESP-1', 90000)] }];
+  const find = (q: string) => searchProducts(prods, [], { ...NO_FILTERS, q }).map((p) => p.name_en);
+  it('one wrong letter, a missing letter, swapped letters', () => { expect(find('grindar')).toEqual(['Burr grinder']); expect(find('espreso')).toEqual(['Espresso machine']); expect(find('grnider')).toEqual(['Burr grinder']); });
+  it('short words must be exact, and nonsense finds nothing', () => { expect(find('mog')).toEqual([]); expect(find('zzzzzz')).toEqual([]); expect(find('mug')).toEqual(['Ceramic mug']); });
+  it('an exact match still ranks above a near one', () => { const two = [{ ...P('a', 'Grinders pack'), variants: [V('a1', 'a', 'A', 1)] }, { ...P('b', 'Grinder'), variants: [V('b1', 'b', 'B', 1)] }]; expect(searchProducts(two, [], { ...NO_FILTERS, q: 'grinder' })[0]!.name_en).toBe('Grinder'); });
+});

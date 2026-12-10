@@ -9,7 +9,7 @@ export interface Deps { user: Client; svc: Client; env: Record<string, string | 
 export class HttpError extends Error { constructor(readonly status: number, message: string, readonly detail?: string) { super(message); } }
 
 const must = <T>(r: Res<T>): T => { if (r.error) throw new HttpError(/permission denied|FORBIDDEN/.test(r.error.message) ? 403 : 400, r.error.message, r.error.details ?? undefined); return r.data as T; };
-const PRIVATE = ['emirates_id', 'passport', 'visa', 'iban', 'salary', 'labour_card'] as const;
+const PRIVATE = ['emirates_id', 'passport', 'visa', 'iban', 'salary', 'labour_card', 'allowances'] as const;
 const DATES = ['emirates_id_expiry', 'passport_expiry', 'visa_expiry', 'labour_card_expiry'] as const;
 const aad = (emp: string, field: string) => `employee:${emp}:${field}`;
 

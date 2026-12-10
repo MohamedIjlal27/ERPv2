@@ -35,4 +35,13 @@ describe.skipIf(!port || process.env.SUITE_KIT !== 'http')('file attachments thr
     void token; const r = await fetch(`${await k.base()}/files/${id}`, { headers: { authorization: `Bearer ${await k.token()}` } });
     expect(r.status).toBe(200); expect(r.headers.get('content-disposition')).toContain('attachment'); expect(r.headers.get('x-content-type-options')).toBe('nosniff'); expect(r.headers.get('content-security-policy')).toContain('sandbox'); expect(existsSync(dir)).toBe(true); await f.remove(id);
   });
+  it('product photos: the first image of an active product is public and nothing else is', async () => {
+    await k.as('karim@demo.ae'); const pid = await k.shop.saveProduct(null, { name_en: 'Photo beans', status: 'active', variants: [{ sku: 'PH-1', price_fils: 1000 }] }); const doc = await k.shop.saveProduct(null, { name_en: 'Only a sheet', status: 'active', variants: [{ sku: 'PH-2', price_fils: 1000 }] });
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89]).buffer as ArrayBuffer;
+    await k.api.files!.add('shop_product', pid, { name: 'photo.png', type: 'image/png', data: png }); await k.api.files!.add('shop_product', doc, { name: 'sheet.pdf', type: 'application/pdf', data: PDF });
+    k.anon(); const slug = (await k.shop.catalog('gulf-trading')).products.find((p) => p.id === pid)!.image_url; expect(slug).toBe(`/shop-image/gulf-trading/${pid}`);
+    const ok = await fetch(`${await k.base()}${slug}`); expect(ok.status).toBe(200); expect(ok.headers.get('content-type')).toBe('image/png'); expect(ok.headers.get('content-security-policy')).toContain('sandbox'); expect(ok.headers.get('x-content-type-options')).toBe('nosniff'); expect(Buffer.from(await ok.arrayBuffer()).equals(Buffer.from(png))).toBe(true);
+    expect((await fetch(`${await k.base()}/shop-image/gulf-trading/${doc}`)).status).toBe(404); expect((await fetch(`${await k.base()}/shop-image/nope/${pid}`)).status).toBe(404); expect((await fetch(`${await k.base()}/shop-image/gulf-trading/not-a-uuid`)).status).toBe(404);
+    await k.as('karim@demo.ae'); await k.shop.saveProduct(pid, { name_en: 'Photo beans', status: 'draft' }); await k.shop.saveProduct(doc, { name_en: 'Only a sheet', status: 'draft' });   // leave the shared catalogue as it was
+  });
 });

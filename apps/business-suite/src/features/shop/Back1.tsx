@@ -7,6 +7,8 @@ import { api, shop, type ShopCustomer, type ShopOrder } from '@/data';
 import { useI18n, type Pair } from '@/i18n';
 import { Amount, Badge, Banner, Button, Card, Checkbox, DataTable, DeniedState, Dialog, EmptyState, Row as HRow, Select, Skeleton, Stack, Text, TextField, type Column } from '@/ui';
 import { download, Page, useErrorText, useLoad } from '../common';
+import { useSession } from '../session';
+import { printLabel, printPickList, printTaxInvoice } from './printDocs';
 import { Ltr } from '../hr/Hr1';
 
 const crmHostLike = async () => (await api.list('contact').catch(() => [])).map((c) => ({ id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(' ') }));
@@ -14,8 +16,10 @@ export const OSTATUS: Record<OrderStatus, { l: Pair; tone: 'neutral' | 'warning'
   pending_payment: { l: { en: 'Waiting for payment', ar: 'بانتظار الدفع' }, tone: 'warning' }, paid: { l: { en: 'Paid, to pack', ar: 'مدفوع، للتجهيز' }, tone: 'info' }, packed: { l: { en: 'Packed', ar: 'تم التجهيز' }, tone: 'info' },
   shipped: { l: { en: 'Shipped', ar: 'تم الشحن' }, tone: 'info' }, delivered: { l: { en: 'Delivered', ar: 'تم التسليم' }, tone: 'success' }, cancelled: { l: { en: 'Cancelled', ar: 'ملغي' }, tone: 'neutral' }, refunded: { l: { en: 'Refunded', ar: 'تم الاسترداد' }, tone: 'danger' },
 };
+/** a cash-on-delivery order is "paid" in the order flow (ready to pack) but nothing is paid yet: say so */
+export const orderBadge = (o: { status: OrderStatus; payment_status: string }): { l: Pair; tone: 'neutral' | 'warning' | 'success' | 'danger' | 'info' } => (o.status === 'paid' && o.payment_status === 'cod_pending' ? { l: { en: 'Confirmed', ar: 'مؤكد' }, tone: 'info' } : OSTATUS[o.status]);
 export const PSTATUS: Record<PaymentStatus, { l: Pair; tone: 'neutral' | 'warning' | 'success' | 'danger' | 'info' }> = {
-  unpaid: { l: { en: 'Unpaid', ar: 'غير مدفوع' }, tone: 'neutral' }, paid: { l: { en: 'Paid', ar: 'مدفوع' }, tone: 'success' }, failed: { l: { en: 'Payment failed', ar: 'فشل الدفع' }, tone: 'danger' }, refund_due: { l: { en: 'Refund due', ar: 'استرداد مستحق' }, tone: 'warning' }, refunded: { l: { en: 'Refunded', ar: 'تم الاسترداد' }, tone: 'info' },
+  unpaid: { l: { en: 'Unpaid', ar: 'غير مدفوع' }, tone: 'neutral' }, cod_pending: { l: { en: 'Pay on delivery', ar: 'الدفع عند الاستلام' }, tone: 'info' }, paid: { l: { en: 'Paid', ar: 'مدفوع' }, tone: 'success' }, failed: { l: { en: 'Payment failed', ar: 'فشل الدفع' }, tone: 'danger' }, refund_due: { l: { en: 'Refund due', ar: 'استرداد مستحق' }, tone: 'warning' }, refunded: { l: { en: 'Refunded', ar: 'تم الاسترداد' }, tone: 'info' },
 };
 const ACTION: Partial<Record<OrderStatus, Pair>> = { packed: { en: 'Mark as packed', ar: 'تحديد كمجهز' }, shipped: { en: 'Ship with tracking', ar: 'شحن مع رقم تتبع' }, delivered: { en: 'Mark as delivered', ar: 'تحديد كمسلَّم' }, cancelled: { en: 'Cancel order', ar: 'إلغاء الطلب' } };
 
@@ -29,7 +33,7 @@ export function Orders() {
     { key: 'c', label: L({ en: 'Customer', ar: 'العميل' }), render: (o) => <Text>{name(o.customer_id) || '–'}</Text> },
     { key: 'e', label: L({ en: 'Emirate', ar: 'الإمارة' }), hideOnPhone: true, render: (o) => <Text>{o.ship_to.emirate ? L(EMIRATE_LABEL[o.ship_to.emirate as Emirate]) : '–'}</Text> },
     { key: 't', label: L({ en: 'Total', ar: 'الإجمالي' }), align: 'end', render: (o) => <Amount fils={o.total_fils} />, sort: (o) => o.total_fils },
-    { key: 's', label: L({ en: 'Status', ar: 'الحالة' }), render: (o) => <Badge tone={OSTATUS[o.status].tone} label={L(OSTATUS[o.status].l)} /> },
+    { key: 's', label: L({ en: 'Status', ar: 'الحالة' }), render: (o) => <Badge tone={orderBadge(o).tone} label={L(orderBadge(o).l)} /> },
     { key: 'p', label: L({ en: 'Payment', ar: 'الدفع' }), hideOnPhone: true, render: (o) => <Badge tone={PSTATUS[o.payment_status].tone} label={L(PSTATUS[o.payment_status].l)} /> },
   ];
   return (
@@ -41,7 +45,7 @@ export function Orders() {
 }
 
 export function OrderDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>(); const { L, dateTime, locale, money } = useI18n(); const errText = useErrorText(); const me = useLoad(() => shop.me(), []);
+  const { id } = useLocalSearchParams<{ id: string }>(); const { session } = useSession(); const { L, dateTime, locale, money } = useI18n(); const errText = useErrorText(); const me = useLoad(() => shop.me(), []);
   const orders = useLoad(() => shop.orders(), []); const lines = useLoad(() => shop.orderLines(id), [id]); const events = useLoad(() => shop.orderEvents(id), [id]); const ful = useLoad(() => shop.fulfilment(id), [id]); const custs = useLoad(() => shop.customers().catch(() => []), []);
   const [dlg, setDlg] = useState<'ship' | 'cancel' | 'refund' | 'partial' | null>(null); const [amt, setAmt] = useState(''); const [qtys, setQtys] = useState<Record<string, string>>({}); const [carrier, setCarrier] = useState(''); const [tracking, setTracking] = useState(''); const [note, setNote] = useState(''); const [restock, setRestock] = useState(true); const [err, setErr] = useState<string | null>(null);
   const o = (orders.data ?? []).find((x) => x.id === id); const reload = () => { orders.reload(); events.reload(); ful.reload(); lines.reload(); };
@@ -55,8 +59,13 @@ export function OrderDetail() {
       {me.data?.canRefund && refundable(o.payment_status) ? <Button variant="secondary" label={L({ en: 'Refund', ar: 'استرداد' })} onPress={() => { setErr(null); setDlg('refund'); }} testID="refund" /> : null}
       {me.data?.canRefund && o.payment_status === 'paid' ? <Button variant="secondary" label={L({ en: 'Partial refund', ar: 'استرداد جزئي' })} onPress={() => { setErr(null); setAmt(''); setQtys({}); setNote(''); setDlg('partial'); }} testID="partial-refund" /> : null}</>}>
       {err && !dlg ? <Banner tone="danger" body={err} /> : null}
+      <Card style={{ gap: 8 }}><Text variant="h3" level={2}>{L({ en: 'Print', ar: 'طباعة' })}</Text><HRow gap={2} wrap>
+        <Button size="sm" variant="secondary" label={L({ en: 'Pick list', ar: 'قائمة التجهيز' })} onPress={() => printPickList(o, lines.data ?? [], locale)} testID="print-pick" />
+        <Button size="sm" variant="secondary" label={L({ en: 'Delivery label', ar: 'ملصق التوصيل' })} onPress={() => printLabel(o, cust, ful.data ?? null, session?.company.name ?? '', locale)} testID="print-label" />
+        <Button size="sm" variant="secondary" label={L({ en: 'Tax invoice', ar: 'فاتورة ضريبية' })} onPress={() => printTaxInvoice(o, lines.data ?? [], cust, { name: session?.company.name ?? '', trn: session?.company.trn ?? '' }, locale)} testID="print-invoice" disabled={o.payment_status === 'unpaid' || o.payment_status === 'failed'} /></HRow>
+        <Text variant="caption" tone="text-muted">{L({ en: 'Opens a print page: print it or save it as a PDF. Ask your accountant to review the tax invoice layout before you give it to customers.', ar: 'تفتح صفحة طباعة: اطبعها أو احفظها كملف PDF. اطلب من محاسبك مراجعة تصميم الفاتورة الضريبية قبل تسليمها للعملاء.' })}</Text></Card>
       <Link href={'/shop' as never}><View style={{ minHeight: 44, justifyContent: 'center' }}><Text tone="accent" weight="600">{L({ en: '← All orders', ar: 'جميع الطلبات →' })}</Text></View></Link>
-      <HRow gap={2} wrap><Badge tone={OSTATUS[o.status].tone} label={L(OSTATUS[o.status].l)} /><Badge tone={PSTATUS[o.payment_status].tone} label={L(PSTATUS[o.payment_status].l)} /><Text tone="text-muted">{dateTime(o.placed_at)}</Text></HRow>
+      <HRow gap={2} wrap><Badge tone={orderBadge(o).tone} label={L(orderBadge(o).l)} /><Badge tone={PSTATUS[o.payment_status].tone} label={L(PSTATUS[o.payment_status].l)} /><Text tone="text-muted">{dateTime(o.placed_at)}</Text></HRow>
       {o.payment_status === 'refund_due' ? <Banner tone="warning" title={L({ en: 'Money is owed to the customer', ar: 'مبلغ مستحق للعميل' })} body={L({ en: 'Refund it at your payment provider, then record it here with the Refund button.', ar: 'أعده عبر مزود الدفع ثم سجّله هنا بزر «استرداد».' })} /> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
         <Card style={{ flexBasis: 300, flexGrow: 1, gap: 4 }}><Text variant="h3" level={2}>{L({ en: 'Customer', ar: 'العميل' })}</Text>{cust ? <><Text weight="600">{cust.name}</Text><Ltr>{cust.email}</Ltr><Ltr>{cust.phone || '–'}</Ltr></> : <Text tone="text-muted">–</Text>}

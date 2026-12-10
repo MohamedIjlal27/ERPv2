@@ -7,7 +7,7 @@ import type { Config } from './config.ts';
 import { Db, DbError } from './db.ts';
 import { FUNCTIONS, depsFor } from './functions.ts';
 import { Catalog, runRpc, runSpec, type Spec } from './query.ts';
-import { MAX_FILE, open as openFile, remove as removeFile, upload, type FileStore } from './files.ts';
+import { MAX_FILE, open as openFile, openProductImage, remove as removeFile, upload, type FileStore } from './files.ts';
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.map': 'application/json', '.txt': 'text/plain' };
 
@@ -95,6 +95,7 @@ export function createApp(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: (l
     cors(req, res); if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     void (async () => {
       try {
+        if (req.method === 'GET' && path.startsWith('/shop-image/') && files) { const [, , slug, pid] = path.split('/'); const f2 = await openProductImage(db, cat, files, slug ?? '', pid ?? ''); res.writeHead(200, { 'content-type': f2.mime, 'content-length': f2.size, 'cache-control': 'public, max-age=300', 'content-security-policy': "sandbox; default-src 'none'" }); return void f2.stream.pipe(res); }
         if (path === '/healthz') { await db.owner((q) => q('select 1')); return send(res, 200, { ok: true }); }
         if (!limiter.allow(`all:${ip}`, 1200, 60_000)) return send(res, 429, { message: 'RATE_LIMITED' });
         if (req.method === 'POST' && (path === '/rest' || path.startsWith('/rpc/') || path.startsWith('/functions/') || path.startsWith('/auth/') || path.startsWith('/files/'))) return await api(req, res, path, ip, url);

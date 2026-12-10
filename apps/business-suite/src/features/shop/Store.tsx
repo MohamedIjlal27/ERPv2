@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { EMIRATES, EMIRATE_LABEL, NO_FILTERS, searchProducts, stockState, type CartLine, type Emirate, type Filters, type Pricing } from '@/core/commerce';
 import { shop, type ShopProduct, type StoreCatalog } from '@/data';
@@ -14,21 +14,32 @@ import { useShopper } from './Account';
 export const SHOP_SLUG = 'gulf-trading';
 
 // ---------------------------------------------------------------- cart (kept in the browser; the server prices it again at checkout)
-interface CartState { lines: CartLine[]; code: string; emirate: Emirate }
-interface CartCtx extends CartState { count: number; add: (variantId: string, qty: number) => void; setQty: (variantId: string, qty: number) => void; remove: (variantId: string) => void; setCode: (c: string) => void; setEmirate: (e: Emirate) => void; clear: () => void }
+interface CartState { lines: CartLine[]; code: string; emirate: Emirate; /** express delivery, where the zone offers it */ method?: 'standard' | 'express'; /** cash on delivery, where the zone offers it */ cod?: boolean }
+interface CartCtx extends CartState { count: number; add: (variantId: string, qty: number) => void; setQty: (variantId: string, qty: number) => void; remove: (variantId: string) => void; setCode: (c: string) => void; setEmirate: (e: Emirate) => void; setMethod: (m: 'standard' | 'express') => void; setCod: (on: boolean) => void; clear: () => void }
 const CartContext = createContext<CartCtx | null>(null);
 const CART_KEY = 'bs:cart:v1';
-const readCart = (): CartState => { try { const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(CART_KEY) : null; if (raw) { const p = JSON.parse(raw) as CartState; if (Array.isArray(p.lines)) return { lines: p.lines.filter((l) => l.qty >= 1 && l.qty <= 99), code: p.code ?? '', emirate: p.emirate ?? 'dubai' }; } } catch { /* ignore */ } return { lines: [], code: '', emirate: 'dubai' }; };
+const readCart = (): CartState => { try { const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(CART_KEY) : null; if (raw) { const p = JSON.parse(raw) as CartState; if (Array.isArray(p.lines)) return { lines: p.lines.filter((l) => l.qty >= 1 && l.qty <= 99), code: p.code ?? '', emirate: p.emirate ?? 'dubai', method: p.method === 'express' ? 'express' : 'standard', cod: p.cod === true }; } } catch { /* ignore */ } return { lines: [], code: '', emirate: 'dubai' }; };
 export const useCart = () => { const c = useContext(CartContext); if (!c) throw new Error('useCart outside the store'); return c; };
 
 function CartProvider({ children }: { children: ReactNode }) {
   const [s, setS] = useState<CartState>({ lines: [], code: '', emirate: 'dubai' });
+  const signedIn = useRef(false);
   useEffect(() => { setS(readCart()); }, []);
-  const put = useCallback((f: (x: CartState) => CartState) => setS((x) => { const n = f(x); try { localStorage.setItem(CART_KEY, JSON.stringify(n)); } catch { /* blocked */ } return n; }), []);
+  const put = useCallback((f: (x: CartState) => CartState) => setS((x) => { const n = f(x); try { localStorage.setItem(CART_KEY, JSON.stringify(n)); } catch { /* blocked */ } if (signedIn.current) void shop.account?.saveCart(n.lines, n.code).catch(() => undefined); return n; }), []);
+  // a signed-in shopper's cart follows them: on load and right after signing in, the saved cart is merged with this one (the larger quantity wins)
+  useEffect(() => {
+    const merge = async () => {
+      try {
+        const acct = shop.account; const me = acct ? await acct.restore() : null; signedIn.current = !!me; if (!acct || !me) return;
+        const srv = await acct.cart(); put((x) => { const m = new Map(srv.lines.map((l) => [l.variant_id, l.qty])); for (const l of x.lines) m.set(l.variant_id, Math.min(99, Math.max(m.get(l.variant_id) ?? 0, l.qty))); return { ...x, lines: [...m].map(([variant_id, qty]) => ({ variant_id, qty })), code: x.code || srv.code }; });
+      } catch { /* the saved cart is a convenience: never block the shop */ }
+    };
+    void merge(); if (typeof window === 'undefined') return; const h = () => void merge(); window.addEventListener('bs:shopper', h); return () => window.removeEventListener('bs:shopper', h);
+  }, [put]);
   const value = useMemo<CartCtx>(() => ({ ...s, count: s.lines.reduce((n, l) => n + l.qty, 0),
     add: (id, q) => put((x) => { const f = x.lines.find((l) => l.variant_id === id); return { ...x, lines: f ? x.lines.map((l) => (l.variant_id === id ? { ...l, qty: Math.min(99, l.qty + q) } : l)) : [...x.lines, { variant_id: id, qty: Math.min(99, q) }] }; }),
     setQty: (id, q) => put((x) => ({ ...x, lines: q < 1 ? x.lines.filter((l) => l.variant_id !== id) : x.lines.map((l) => (l.variant_id === id ? { ...l, qty: Math.min(99, q) } : l)) })),
-    remove: (id) => put((x) => ({ ...x, lines: x.lines.filter((l) => l.variant_id !== id) })), setCode: (code) => put((x) => ({ ...x, code })), setEmirate: (emirate) => put((x) => ({ ...x, emirate })), clear: () => put((x) => ({ ...x, lines: [], code: '' })) }), [s, put]);
+    remove: (id) => put((x) => ({ ...x, lines: x.lines.filter((l) => l.variant_id !== id) })), setCode: (code) => put((x) => ({ ...x, code })), setEmirate: (emirate) => put((x) => ({ ...x, emirate })), setMethod: (method) => put((x) => ({ ...x, method })), setCod: (cod) => put((x) => ({ ...x, cod })), clear: () => put((x) => ({ ...x, lines: [], code: '' })) }), [s, put]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 
@@ -80,8 +91,12 @@ const money = (n: number, L: (p: Pair) => string, fn: (f: number) => string) => 
 const pname = (p: { name_en: string; name_ar: string }, locale: string) => (locale === 'ar' && p.name_ar ? p.name_ar : p.name_en);
 const optionText = (o: Record<string, string>) => Object.values(o).join(' · ');
 
+/** only the shop's own photo address or an inline image is ever shown (never a link typed by someone else) */
+const SAFE_IMG = /^(\/shop-image\/[a-z0-9-]+\/[0-9a-f-]{36}|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/;
+const imgSrc = (u: string) => (u.startsWith('/') ? `${process.env.EXPO_PUBLIC_API_URL ?? ''}${u}` : u);
 function Thumb({ p }: { p: ShopProduct }) {
   const { c } = useTheme();
+  if (SAFE_IMG.test(p.image_url)) return <Image source={{ uri: imgSrc(p.image_url) }} accessibilityIgnoresInvertColors alt="" resizeMode="cover" style={{ height: 120, borderRadius: radius.md, backgroundColor: c['accent-soft'] }} />;
   return <View aria-hidden style={{ height: 120, borderRadius: radius.md, backgroundColor: c['accent-soft'], alignItems: 'center', justifyContent: 'center' }}><Text variant="display" tone="on-accent-soft">{p.name_en.slice(0, 1)}</Text></View>;
 }
 const PROBLEM: Record<string, Pair> = {
@@ -146,9 +161,9 @@ export function StoreProduct() {
 
 // ---------------------------------------------------------------- cart
 function useQuote() {
-  const cart = useCart(); const [res, setRes] = useState<{ q: Pricing | null; problem: string | null; loading: boolean }>({ q: null, problem: null, loading: false }); const key = JSON.stringify([cart.lines, cart.code, cart.emirate]);
+  const cart = useCart(); const [res, setRes] = useState<{ q: Pricing | null; problem: string | null; loading: boolean }>({ q: null, problem: null, loading: false }); const key = JSON.stringify([cart.lines, cart.code, cart.emirate, cart.method, cart.cod]);
   useEffect(() => { let alive = true; if (!cart.lines.length) { setRes({ q: null, problem: null, loading: false }); return; } setRes((r) => ({ ...r, loading: true }));
-    shop.quote(SHOP_SLUG, cart.lines, cart.code, cart.emirate).then((q) => { if (alive) setRes({ q, problem: null, loading: false }); }).catch((e: { code?: string }) => { if (alive) setRes({ q: null, problem: e.code ?? 'UNKNOWN', loading: false }); });
+    shop.quote(SHOP_SLUG, cart.lines, cart.code, cart.emirate, { method: cart.method ?? 'standard', cod: cart.cod === true }).then((q) => { if (alive) setRes({ q, problem: null, loading: false }); }).catch((e: { code?: string }) => { if (alive) setRes({ q: null, problem: e.code ?? 'UNKNOWN', loading: false }); });
     return () => { alive = false; }; }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return res;
 }
@@ -158,9 +173,10 @@ function Totals({ q }: { q: Pricing }) {
     <HRow justify="space-between"><Text>{L({ en: 'Items', ar: 'المنتجات' })}</Text><Amount fils={q.subtotal_fils} /></HRow>
     {q.discount_fils ? <HRow justify="space-between"><Text>{L({ en: 'Discount', ar: 'الخصم' })}</Text><Amount fils={-q.discount_fils} /></HRow> : null}
     <HRow justify="space-between"><Text>{L({ en: 'Delivery', ar: 'التوصيل' })}</Text>{q.shipping_fils ? <Amount fils={q.shipping_fils} /> : <Text tone="success">{L({ en: 'Free', ar: 'مجاني' })}</Text>}</HRow>
+    {q.cod_fee_fils ? <HRow justify="space-between"><Text>{L({ en: 'Cash on delivery fee', ar: 'رسوم الدفع عند الاستلام' })}</Text><Amount fils={q.cod_fee_fils} /></HRow> : null}
     <HRow justify="space-between"><Text>{L({ en: 'VAT (5%)', ar: 'الضريبة (5%)' })}</Text><Amount fils={q.vat_fils} /></HRow>
     <HRow justify="space-between"><Text variant="h3" level={2}>{L({ en: 'Total', ar: 'الإجمالي' })}</Text><Amount fils={q.total_fils} variant="h3" /></HRow>
-    <Text variant="caption" tone="text-muted">{L({ en: `Delivery in ${q.eta_min}–${q.eta_max} working days.`, ar: `التوصيل خلال ${q.eta_min}–${q.eta_max} أيام عمل.` })}</Text>
+    <Text variant="caption" tone="text-muted">{q.method === 'express' ? L({ en: 'Express delivery: next working day.', ar: 'توصيل سريع: خلال يوم عمل.' }) : L({ en: `Delivery in ${q.eta_min}–${q.eta_max} working days.`, ar: `التوصيل خلال ${q.eta_min}–${q.eta_max} أيام عمل.` })}</Text>
   </View>;
 }
 export function StoreCart() {
@@ -189,7 +205,9 @@ export function StoreCart() {
 
 // ---------------------------------------------------------------- checkout (the payment itself happens on the provider's page)
 export function StoreCheckout() {
-  const { L } = useI18n(); const cart = useCart(); const router = useRouter(); const errText = useErrorText(); const { q, problem } = useQuote(); const key = useRef(`co-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+  const { L, money: fm } = useI18n(); const cart = useCart(); const router = useRouter(); const errText = useErrorText(); const { q, problem } = useQuote(); const catalog = useLoad(() => shop.catalog(SHOP_SLUG).catch(() => null), []); const zone = (catalog.data?.zones ?? []).filter((z) => z.emirates.includes(cart.emirate)).sort((a, b) => a.rate_fils - b.rate_fils)[0]; const offersExpress = zone?.express_extra_fils != null; const offersCod = zone?.cod_fee_fils != null;
+  useEffect(() => { if (catalog.data) { if (cart.method === 'express' && !offersExpress) cart.setMethod('standard'); if (cart.cod && !offersCod) cart.setCod(false); } }, [catalog.data, cart.emirate]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = useRef(`co-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
   const [v, setV] = useState({ name: '', email: '', phone: '', area: '', line1: '', consent: false }); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [tried, setTried] = useState(false);
   const shopper = useShopper(); const saved = useLoad(() => (shopper.account && shopper.me ? shopper.account.addresses() : Promise.resolve([])), [shopper.me?.id]); const filled = useRef(false);
   useEffect(() => { if (shopper.me && !filled.current) { filled.current = true; setV((x) => ({ ...x, name: shopper.me!.name, email: shopper.me!.email, phone: shopper.me!.phone })); } }, [shopper.me]);
@@ -198,9 +216,10 @@ export function StoreCheckout() {
   const go = async () => {
     setTried(true); if (bad.name || bad.email || bad.line1 || bad.phone) return; setBusy(true); setErr(null);
     try {
-      const r = await shop.checkout(SHOP_SLUG, { lines: cart.lines, code: cart.code, idempotency_key: key.current, customer: { name: v.name, email: v.email, phone: v.phone || undefined, marketing_consent: v.consent }, ship_to: { emirate: cart.emirate, area: v.area, line1: v.line1, phone: v.phone || undefined } });
+      const r = await shop.checkout(SHOP_SLUG, { lines: cart.lines, code: cart.code, idempotency_key: key.current, customer: { name: v.name, email: v.email, phone: v.phone || undefined, marketing_consent: v.consent }, ship_to: { emirate: cart.emirate, area: v.area, line1: v.line1, phone: v.phone || undefined }, method: cart.method ?? 'standard', payment_method: cart.cod ? 'cod' : 'online' });
       try { sessionStorage.setItem('bs:lastorder', JSON.stringify({ number: r.number, email: v.email.trim() })); } catch { /* blocked */ }
       cart.clear();
+      if (r.cod) { router.replace(`/store/order?number=${r.number}&email=${encodeURIComponent(v.email.trim())}` as never); return; }
       if (r.payment_url && /^https?:/.test(r.payment_url)) { if (typeof window !== 'undefined') window.location.assign(r.payment_url); } else router.replace((r.payment_url ?? `/pay/${r.payment_ref}`) as never);
     } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
   };
@@ -213,11 +232,14 @@ export function StoreCheckout() {
         {(saved.data ?? []).length ? <Select label={L({ en: 'Use a saved address', ar: 'استخدم عنوانًا محفوظًا' })} value="" placeholder={L({ en: '(choose)', ar: '(اختر)' })} onChange={(id) => { const a = (saved.data ?? []).find((x) => x.id === id); if (a) { cart.setEmirate(a.emirate as Emirate); setV((x) => ({ ...x, area: a.area, line1: a.line1, phone: a.phone || x.phone })); } }} options={(saved.data ?? []).map((a) => ({ value: a.id, label: `${a.label || a.line1}` }))} /> : null}
         <Select label={L({ en: 'Emirate', ar: 'الإمارة' })} value={cart.emirate} onChange={(e) => cart.setEmirate(e as Emirate)} options={EMIRATES.map((e) => ({ value: e, label: L(EMIRATE_LABEL[e]) }))} />
         {f('area', { en: 'Area', ar: 'المنطقة' })}{f('line1', { en: 'Street, building, flat', ar: 'الشارع والمبنى والشقة' }, { required: true, error: bad.line1, msg: { en: 'Enter your address', ar: 'أدخل عنوانك' } })}</Card>
+      {offersExpress || offersCod ? <Card style={{ gap: 10 }}><Text variant="h3" level={2}>{L({ en: 'Delivery and payment', ar: 'التوصيل والدفع' })}</Text>
+        {offersExpress ? <Select label={L({ en: 'Delivery speed', ar: 'سرعة التوصيل' })} value={cart.method ?? 'standard'} onChange={(m) => cart.setMethod(m as 'standard' | 'express')} options={[{ value: 'standard', label: L({ en: 'Standard', ar: 'عادي' }) }, { value: 'express', label: `${L({ en: 'Express (next working day)', ar: 'سريع (خلال يوم عمل)' })} +${fm((zone?.express_extra_fils ?? 0))}` }]} /> : null}
+        {offersCod ? <Select label={L({ en: 'How you pay', ar: 'طريقة الدفع' })} value={cart.cod ? 'cod' : 'online'} onChange={(m) => cart.setCod(m === 'cod')} options={[{ value: 'online', label: L({ en: 'Online, on the secure payment page', ar: 'عبر الإنترنت في صفحة الدفع الآمنة' }) }, { value: 'cod', label: `${L({ en: 'Cash on delivery', ar: 'الدفع عند الاستلام' })} +${fm(zone?.cod_fee_fils ?? 0)}` }]} /> : null}</Card> : null}
       <Card style={{ gap: 10 }}><Text variant="h3" level={2}>{L({ en: 'Order summary', ar: 'ملخص الطلب' })}</Text>{q ? <Totals q={q} /> : problem ? <Banner tone="warning" body={L(PROBLEM[problem] ?? { en: 'Check your cart.', ar: 'تحقق من سلتك.' })} /> : <Skeleton height={80} />}
         <Checkbox label={L({ en: 'Send me offers by email (optional)', ar: 'أرسلوا لي العروض بالبريد (اختياري)' })} checked={v.consent} onChange={(x) => setV({ ...v, consent: x })} /></Card>
       {err ? <Banner tone="danger" body={err} /> : null}
-      <Banner tone="info" body={L({ en: 'You pay on the payment provider\'s secure page next. We never see or store your card number.', ar: 'ستدفع في صفحة مزود الدفع الآمنة. لا نرى رقم بطاقتك ولا نحفظه.' })} />
-      <Button label={L({ en: 'Continue to secure payment', ar: 'المتابعة إلى الدفع الآمن' })} full loading={busy} disabled={!q} onPress={go} testID="place-order" />
+      {cart.cod ? <Banner tone="info" body={L({ en: 'Pay in cash when your order arrives. We confirm the order now and keep the items for you.', ar: 'ادفع نقدًا عند وصول طلبك. نؤكد الطلب الآن ونحجز المنتجات لك.' })} /> : <Banner tone="info" body={L({ en: 'You pay on the payment provider\'s secure page next. We never see or store your card number.', ar: 'ستدفع في صفحة مزود الدفع الآمنة. لا نرى رقم بطاقتك ولا نحفظه.' })} />}
+      <Button label={cart.cod ? L({ en: 'Place order (pay on delivery)', ar: 'تأكيد الطلب (الدفع عند الاستلام)' }) : L({ en: 'Continue to secure payment', ar: 'المتابعة إلى الدفع الآمن' })} full loading={busy} disabled={!q} onPress={go} testID="place-order" />
     </StorePage>
   );
 }
@@ -254,6 +276,7 @@ export function StoreOrder() {
   return (
     <StorePage title={order ? `${L({ en: 'Order', ar: 'الطلب' })} ${order.number}` : L({ en: 'Track an order', ar: 'تتبع طلب' })} narrow>
       {order?.payment_status === 'paid' && order.status === 'paid' ? <Banner tone="success" title={L({ en: 'Thank you, your payment is confirmed', ar: 'شكرًا لك، تم تأكيد الدفع' })} body={L({ en: 'We will pack your order and update this page.', ar: 'سنجهز طلبك ونحدّث هذه الصفحة.' })} /> : null}
+      {order?.payment_status === 'cod_pending' ? <Banner tone="success" title={L({ en: 'Thank you, your order is confirmed', ar: 'شكرًا لك، تم تأكيد طلبك' })} body={L({ en: 'You pay in cash when it arrives.', ar: 'ستدفع نقدًا عند وصوله.' })} /> : null}
       {order ? <>
         <Card style={{ gap: 8 }}><Text variant="h3" level={2}>{L({ en: 'Status', ar: 'الحالة' })}</Text>
           {order.status === 'cancelled' || order.status === 'refunded' ? <Badge tone="danger" label={order.status === 'cancelled' ? L({ en: 'Cancelled', ar: 'ملغي' }) : L({ en: 'Refunded', ar: 'تم الاسترداد' })} /> : <View role="list" style={{ gap: 4 }}>{STEPS.map((s, i) => <View key={s.s} role="listitem"><Text weight={i === idx ? '600' : '400'} tone={i <= idx ? 'text' : 'text-muted'}>{i < idx ? '✓ ' : i === idx ? '● ' : '○ '}{L(s.l)}</Text></View>)}</View>}

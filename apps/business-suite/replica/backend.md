@@ -168,3 +168,34 @@ Files on records: `attachment` table closed to direct access, with `attachment_a
 - The first public reply stamps `first_response_at`; internal notes do not. Resolving stamps `resolved_at`, reopening clears it; a closed ticket takes no replies.
 - Assigning a ticket to someone else adds an in-app notice (`ticket_assigned`). Ticket changes are in the audit log.
 - Not built: customer help portal, inbound email to tickets, emailed replies, business-hours clock, breach emails, attachments on tickets (the generic attachment table does not know tickets yet).
+
+## Files on HR documents, receipts and products (migration 013)
+
+- The existing attachment system now serves `hr_document` and `shop_product` screens (the database rules were already there) and a new `hr_expense` type for receipts.
+- Receipts: visible to whoever can see the claim (claimant, their manager, HR, admin). Only the claimant, HR or an administrator can add one (`attachment_expense_guard` trigger). Restricted HR documents keep their rule: HR and the person only.
+- Not built: showing product files on the storefront (the public shop cannot read staff files), virus scanning, receipt text recognition.
+
+## HR completion (migration 014, 016)
+
+- Expiry reminders: the sweep (every 6 hours in the Node server) also queues one email per person told, with the person's name, the document type and the date, never a number (`expiry_reminder` outbox kind).
+- Attendance: check-in can store a location (`lat`, `lng`) only when the company switches `geo_logging` on, and only when the person's device allows it; `attendance_kiosk(number)` lets a person with the employee edit right check someone in or out by employee number (source `kiosk`; a person cannot claim to be the kiosk).
+- Allowances: `employee_private.allowances_enc`, encrypted by the same function as the salary, restricted and read-logged; the pay sheet screen pre-fills basic pay and allowances from them.
+
+## Shop completion (migration 015)
+
+- Low stock: `shop_low_stock_notify` tells administrators and anyone who can edit inventory or the catalogue, once a day each, in the app and by one email listing the items (job `low-stock`, every 3 hours; items with level 0 are not tracked).
+- Delivery: `shipping_zone` gains weight tiers (first tier that covers the basket weight; heavier pays the last tier; items with no weight use the flat rate), an express extra charge (next working day), and cash on delivery (fee, order limit). `shop_variant.weight_g` feeds the tiers.
+- Cash on delivery: the order is confirmed at once (status `paid` in the flow, payment `cod_pending`), the stock is sold at once, no payment attempt exists; marking it delivered records the cash as collected (payment `paid`, `paid_at`); cancelling before shipping returns the stock and leaves the payment `unpaid`. Reports count revenue from the collection date. The customer gets an "order received" email (`order_confirmed`).
+- Promotions: `stackable`, and buy-X-get-Y (`bogo` with `buy_qty`, `get_qty`, `variant_id`). Up to 3 codes together, applied in alphabetical order so the result never depends on the order typed; every code must allow stacking. The TypeScript price function and `shop_price` give the same numbers (tests share them).
+- Saved carts: `shop_cart` per signed-in shopper (`customer_cart_get/save`); merged with the browser cart on sign-in (larger quantity wins); erased with the shopper.
+- Product photos: the first PNG, JPEG or WebP attached to an active product is public at `/shop-image/<shop>/<product>` (Node server; nothing else of the file store is reachable without sign-in).
+- Lead assignment rules: `assignment_rule_save/delete/move` (administrators only; owners must be active people of the company).
+- Views written as `select x.*` keep the columns they had when created: `shop_order_v`, `promotion_v`, `shipping_zone_v`, `attendance_v` are re-created when a table gains columns.
+
+## Not built, and why
+
+- Inventory in several locations (one stock location only; the reservation and sale logic would need to choose a location).
+- Server-rendered storefront pages (the shop is built in the browser, so search engines see less).
+- Record sharing rules and teams, configurable page layouts.
+- Real mail relay, inbound email logging, a real payment provider, carrier APIs, Expo native builds on a device: these need your accounts or devices.
+- Database full-text search (the catalogue is searched in the app, with typo tolerance).

@@ -181,3 +181,21 @@ Also fixed: two tests that would have started failing as the calendar moved on (
 | Through the real database and the Node server | 43 and 65 pass (3 desk tests) |
 | Browser at 390 and 1440 with axe | agent opens a ticket, replies, resolves; a person without the right sees the denied page |
 Also fixed: the module switch overflowed in the sidebar with five tabs; it now wraps.
+
+## Files on HR documents, receipts and products
+
+| Layer | Result |
+| --- | --- |
+| Unit | 228 pass (demo access rules for the three new file types) |
+| Database | `71_attachments_more.sql`: 10 checks (claimant, colleague, manager read-only, HR, restricted document) |
+| Browser at 390 and 1440 with axe | HR attaches a file to an employee document |
+
+## HR and shop completion round
+
+| Layer | Result |
+| --- | --- |
+| Unit | 253 pass (kiosk, location setting, allowances, stacked codes, weight tiers, express, cash on delivery, buy-X-get-Y, typo search, inventory CSV, global search, assignment rules, saved carts, files on documents, receipts and products) |
+| Database | all pass; new files `72_hr_completion` (12), `73_shop_completion` (7), `74_shop_checkout_more` (about 45), `75_assignment_rules` (14) |
+| Through the real database | 49 pass (adapters); through the Node server 70 pass (adds product photos, expiry and low-stock email text, cash-on-delivery email) |
+| Browser at 390 and 1440 with axe | kiosk, print documents and inventory CSV, cash on delivery and express, saved cart, product photo, search, assignment rules |
+Found and fixed on the way: the SQL and TypeScript price functions disagreed on the order of stacked codes (now alphabetical in both), and views written as `select x.*` did not show new columns.

@@ -4,19 +4,20 @@ import { addDaysIso, buildSif, canApproveFor, canSeeEmployee, checkLeaveRequest,
   type Calendar, type Employee, type ExpiryDoc, type LeaveRequest, type LeaveType, type LedgerEntry } from '@/core/hr';
 import { ApiError } from '../types';
 import type { Application, AttendanceRow, Candidate, Department, ExpenseCategory, ExpenseClaim, ExpenseLine, Holiday, HrApi, HrDocument, HrMe, HrNotification, Opening, PayLine, PaySheet, Payslip, Position, PrivateDates, PrivateValues, Stage } from '../hrTypes';
-import { hrHost, notifyChange } from './index';
+import { currentPosition } from '@/core/geo';
+import { fileGuards, hrHost, notifyChange } from './index';
 
 const KEY = 'bs:fake:hr:v1';
 /** DEMO KEY ONLY. In production the data key is random per company and stored wrapped by a master key held in a vault: it never sits in the browser. */
 const DEMO_KEY = new Uint8Array(32).map((_, i) => (i * 7 + 3) & 255);
-const PRIVATE_FIELDS: (keyof PrivateValues)[] = ['emirates_id', 'passport', 'visa', 'iban', 'salary', 'labour_card'];
+const PRIVATE_FIELDS: (keyof PrivateValues)[] = ['emirates_id', 'passport', 'visa', 'iban', 'salary', 'labour_card', 'allowances'];
 
 interface PrivateRow { emirates_id_enc?: string; passport_enc?: string; visa_enc?: string; iban_enc?: string; salary_enc?: string; labour_card_enc?: string; emirates_id_expiry: string | null; passport_expiry: string | null; visa_expiry: string | null; labour_card_expiry: string | null }
 interface Db {
   v: 1; seq: number; employees: Employee[]; departments: Department[]; positions: Position[]; leaveTypes: LeaveType[]; holidays: Holiday[]; ledger: LedgerEntry[]; requests: LeaveRequest[];
   attendance: AttendanceRow[]; stages: Stage[]; openings: Opening[]; candidates: Candidate[]; applications: Application[]; categories: ExpenseCategory[]; claims: ExpenseClaim[]; lines: ExpenseLine[];
   docs: HrDocument[]; priv: Record<string, PrivateRow>; notes: HrNotification[]; sheets: PaySheet[]; sheetLines: (PayLine & { sheet_id: string })[]; wps: { sheet_id: string; at: string; count: number; total_fils: number }[];
-  settings: { establishment_id: string; bank_routing: string; retention_months: number; weekend_days: number[] }; seeded: boolean; plain: Record<string, PrivateValues & Partial<PrivateDates>>;
+  settings: { establishment_id: string; bank_routing: string; retention_months: number; weekend_days: number[]; geo_logging: boolean }; seeded: boolean; plain: Record<string, PrivateValues & Partial<PrivateDates>>;
 }
 
 const emp = (id: string, o: Partial<Employee>): Employee => ({ id, user_id: null, manager_id: null, department_id: null, position_id: null, number: '', name_en: '', name_ar: '', work_email: '', work_phone: '', mobile: '', nationality: '', status: 'active',
@@ -90,12 +91,12 @@ function seedDb(now = new Date()): Db {
   const plain: Db['plain'] = {
     'e-maya': { salary: '9000', iban: 'AE070331234567890123456', emirates_id: '784-2000-0000001-1', labour_card: '12345678901234', visa_expiry: d(25), passport_expiry: d(400), emirates_id_expiry: d(300), labour_card_expiry: d(200) },
     'e-omar': { salary: '8000', iban: 'AE070331234567890123457', emirates_id: '784-2000-0000002-2', labour_card: '12345678901235', emirates_id_expiry: d(80), visa_expiry: d(500), passport_expiry: d(900) },
-    'e-karim': { salary: '18000', iban: 'AE070331234567890123458', labour_card: '12345678901236', visa_expiry: d(700), emirates_id_expiry: d(600), passport_expiry: d(800) },
+    'e-karim': { salary: '18000', allowances: '3000', iban: 'AE070331234567890123458', labour_card: '12345678901236', visa_expiry: d(700), emirates_id_expiry: d(600), passport_expiry: d(800) },
     'e-ravi': { salary: '3200', iban: 'AE070331234567890123459', labour_card: '12345678901237', passport_expiry: d(-10), visa_expiry: d(150), emirates_id_expiry: d(150) },
     'e-fatma': { salary: '7000', visa_expiry: d(200), emirates_id_expiry: d(220), passport_expiry: d(1000) },
   };
   return { v: 1, seq, employees, departments, positions, leaveTypes, holidays, ledger, requests, attendance, stages, openings, candidates, applications, categories, claims, lines, docs, priv: {}, notes: [], sheets: [], sheetLines: [], wps: [],
-    settings: { establishment_id: '1234567', bank_routing: '987654321', retention_months: 24, weekend_days: [...UAE_WEEKEND] }, seeded: false, plain };
+    settings: { establishment_id: '1234567', bank_routing: '987654321', retention_months: 24, weekend_days: [...UAE_WEEKEND], geo_logging: false }, seeded: false, plain };
 }
 function day(now: Date, n: number) { return new Date(now.getTime() + n * 86_400_000).toISOString(); }
 
@@ -111,7 +112,7 @@ let ready: Promise<void> | null = null;
 function init(): Promise<void> {
   if (!ready) ready = (async () => {
     if (db.seeded) return;
-    for (const [eid, v] of Object.entries(db.plain)) { await putPrivate(eid, { salary: v.salary, iban: v.iban, emirates_id: v.emirates_id, labour_card: v.labour_card, passport: v.passport, visa: v.visa }, v); }
+    for (const [eid, v] of Object.entries(db.plain)) { await putPrivate(eid, { salary: v.salary, allowances: v.allowances, iban: v.iban, emirates_id: v.emirates_id, labour_card: v.labour_card, passport: v.passport, visa: v.visa }, v); }
     db.plain = {}; db.seeded = true; save();
   })();
   return ready;
@@ -199,7 +200,7 @@ export const fakeHr: HrApi = {
   async saveHrSettings(patch) {
     await init(); const w = who(); need(w.h.isAdmin || w.h.can('employee', 'edit')); const n = { ...db.settings, ...patch };
     if (!n.weekend_days.length || n.weekend_days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw new ApiError('INVALID_INPUT', 'weekend_days'); if (!/^\d{0,13}$/.test(n.establishment_id)) throw new ApiError('INVALID_INPUT', 'establishment_id');
-    if (!/^(\d{9})?$/.test(n.bank_routing)) throw new ApiError('INVALID_INPUT', 'bank_routing'); if (!Number.isInteger(n.retention_months) || n.retention_months < 0 || n.retention_months > 240) throw new ApiError('INVALID_INPUT', 'values');
+    if (typeof n.geo_logging !== 'boolean') throw new ApiError('INVALID_INPUT', 'geo_logging'); if (!/^(\d{9})?$/.test(n.bank_routing)) throw new ApiError('INVALID_INPUT', 'bank_routing'); if (!Number.isInteger(n.retention_months) || n.retention_months < 0 || n.retention_months > 240) throw new ApiError('INVALID_INPUT', 'values');
     db.settings = { ...n, weekend_days: [...n.weekend_days] }; w.h.audit('update', 'hr_setting', 'hr', 'HR settings changed'); save();
   },
   async positions() { await init(); return clone(db.positions); },
@@ -312,7 +313,16 @@ export const fakeHr: HrApi = {
   async checkIn(source = 'web') {
     await init(); const w = who(); if (!w.mineId) throw new ApiError('FORBIDDEN'); if (!['web', 'mobile', 'kiosk', 'manual'].includes(source)) throw new ApiError('INVALID_INPUT', 'source');
     if (db.attendance.some((a) => a.employee_id === w.mineId && !a.check_out)) throw new ApiError('ALREADY_CHECKED_IN');
-    const a: AttendanceRow = { id: nid('at'), employee_id: w.mineId, check_in: new Date().toISOString(), check_out: null, source, note: '' }; db.attendance.push(a); save(); return a.id;
+    const a: AttendanceRow = { id: nid('at'), employee_id: w.mineId, check_in: new Date().toISOString(), check_out: null, source, note: '' };
+    if (db.settings.geo_logging) { const g = await currentPosition(); if (g) { a.lat = g.lat; a.lng = g.lng; } }
+    db.attendance.push(a); save(); return a.id;
+  },
+  async kiosk(number) {
+    await init(); const w = who(); need(w.h.isAdmin || w.h.can('employee', 'edit')); const n = number.trim();
+    const e = db.employees.find((x) => n !== '' && x.number === n && x.status !== 'left' && !x.anonymised_at); if (!e) throw new ApiError('NOT_FOUND');
+    const open = db.attendance.find((x) => x.employee_id === e.id && !x.check_out);
+    if (open) open.check_out = new Date().toISOString(); else db.attendance.push({ id: nid('at'), employee_id: e.id, check_in: new Date().toISOString(), check_out: null, source: 'kiosk', note: '' });
+    save(); return { name_en: e.name_en, name_ar: e.name_ar, action: open ? 'out' : 'in' };
   },
   async checkOut() { await init(); const w = who(); if (!w.mineId) throw new ApiError('FORBIDDEN'); const a = db.attendance.find((x) => x.employee_id === w.mineId && !x.check_out); if (!a) throw new ApiError('NOT_CHECKED_IN'); a.check_out = new Date().toISOString(); save(); return a.id; },
   async autoclose(hours = 16) {
@@ -436,3 +446,6 @@ export const fakeHr: HrApi = {
     w.h.audit('privacy', 'employee', id, 'leaver anonymised after retention period'); save();
   },
 };
+
+fileGuards.hr_document = (id, write) => { const d = db.docs.find((x) => x.id === id); if (!d) return false; const w = who(); return write ? w.h.can('employee', 'edit') : seeEmp(d.employee_id) && (!d.restricted || w.isHr || d.employee_id === w.mineId); };
+fileGuards.hr_expense = (id, write) => { const c = db.claims.find((x) => x.id === id); if (!c || !seeEmp(c.employee_id)) return false; const w = who(); return !write || c.employee_id === w.mineId || w.isHr; };

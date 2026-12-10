@@ -111,16 +111,17 @@ function Openings() {
 }
 
 function Settings() {
-  const { L } = useI18n(); const errText = useErrorText(); const s = useLoad(() => hr.hrSettings(), []); const [v, setV] = useState<{ est: string; bank: string; ret: string; wk: number[] } | null>(null); const [err, setErr] = useState<string | null>(null); const [ok, setOk] = useState(false);
-  if (s.data && !v) setV({ est: s.data.establishment_id, bank: s.data.bank_routing, ret: String(s.data.retention_months), wk: s.data.weekend_days });
+  const { L } = useI18n(); const errText = useErrorText(); const s = useLoad(() => hr.hrSettings(), []); const [v, setV] = useState<{ est: string; bank: string; ret: string; wk: number[]; geo: boolean } | null>(null); const [err, setErr] = useState<string | null>(null); const [ok, setOk] = useState(false);
+  if (s.data && !v) setV({ est: s.data.establishment_id, bank: s.data.bank_routing, ret: String(s.data.retention_months), wk: s.data.weekend_days, geo: s.data.geo_logging });
   if (!v) return <Text tone="text-muted">…</Text>;
-  const save = async () => { setErr(null); setOk(false); try { await hr.saveHrSettings({ establishment_id: v.est, bank_routing: v.bank, retention_months: Number(v.ret), weekend_days: v.wk }); setOk(true); } catch (e) { setErr(errText(e)); } };
+  const save = async () => { setErr(null); setOk(false); try { await hr.saveHrSettings({ establishment_id: v.est, bank_routing: v.bank, retention_months: Number(v.ret), weekend_days: v.wk, geo_logging: v.geo }); setOk(true); } catch (e) { setErr(errText(e)); } };
   return <Card style={{ gap: 10 }}>
     {err ? <Banner tone="danger" body={err} /> : null}{ok ? <Banner tone="success" body={L({ en: 'Saved.', ar: 'تم الحفظ.' })} /> : null}
     <TextField label={L({ en: 'Establishment ID (for the salary file)', ar: 'رقم المنشأة (لملف الرواتب)' })} value={v.est} onChangeText={(x) => setV({ ...v, est: x })} ltr />
     <TextField label={L({ en: 'Your bank routing code', ar: 'رمز توجيه البنك' })} value={v.bank} onChangeText={(x) => setV({ ...v, bank: x })} ltr />
     <TextField label={L({ en: 'Keep unhired candidate details for (months)', ar: 'مدة الاحتفاظ ببيانات المرشحين غير المعينين (أشهر)' })} value={v.ret} onChangeText={(x) => setV({ ...v, ret: x })} ltr inputMode="numeric" />
     <View role="group" aria-label={L({ en: 'Weekend days', ar: 'أيام نهاية الأسبوع' })}><Text weight="600">{L({ en: 'Weekend days', ar: 'أيام نهاية الأسبوع' })}</Text>{DAYS.map((d) => <Checkbox key={d.v} label={L(d)} checked={v.wk.includes(d.v)} onChange={(on) => setV({ ...v, wk: on ? [...v.wk, d.v].sort() : v.wk.filter((x) => x !== d.v) })} />)}</View>
+    <Checkbox label={L({ en: 'Record the location when people check in', ar: 'تسجيل الموقع عند تسجيل الحضور' })} checked={v.geo} onChange={(on) => setV({ ...v, geo: on })} hint={L({ en: 'Off by default. When on, the phone or browser asks each person for permission; if they refuse, the check-in still works without a location. Tell your staff before switching it on.', ar: 'متوقف افتراضيًا. عند التفعيل يطلب الهاتف أو المتصفح إذن كل شخص؛ وإن رفض يعمل تسجيل الحضور بدون موقع. أبلغ موظفيك قبل التفعيل.' })} />
     <Button label={L({ en: 'Save settings', ar: 'حفظ الإعدادات' })} onPress={save} testID="save-hr-settings" />
   </Card>;
 }

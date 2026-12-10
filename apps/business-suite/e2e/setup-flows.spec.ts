@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { axe, guard, signIn } from './helpers';
+import { axe, guard, signIn, switchUser } from './helpers';
 
 test('guided setup page opens, ticks itself off, and the company profile can be edited', async ({ page }) => {
   const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/admin/setup'); await page.locator('h1').first().waitFor();
@@ -25,4 +25,10 @@ test('HR setup: holiday with Islamic date, leave type and carry-forward warning'
 test('shop: per-customer promo limit field and sales by category', async ({ page }) => {
   const done = guard(page); await signIn(page, 'u-sami'); await page.goto('/shop/promotions'); await page.getByTestId('new-promo').click(); await expect(page.getByLabel(/Uses per customer/)).toBeVisible(); await axe(page, 'promotion dialog');
   await page.goto('/shop/reports'); await expect(page.getByText('Sales by category').or(page.getByLabel('Sales by category')).first()).toBeAttached(); await axe(page, 'shop reports'); done();
+});
+
+test('an administrator makes a lead assignment rule and a colleague cannot open the page', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/admin/assignment'); await page.getByRole('heading', { name: 'Lead assignment' }).waitFor(); await expect(page.getByText('No rules yet')).toBeVisible(); await axe(page, 'assignment rules empty');
+  await page.getByTestId('new-rule').click(); await page.getByLabel(/^Equals/).fill('web'); await page.getByRole('checkbox', { name: 'Maya' }).check(); await axe(page, 'assignment rule dialog'); await page.getByTestId('save-rule').click();
+  await expect(page.getByText('Lead source = web')).toBeVisible(); await switchUser(page, 'u-karim'); await page.goto('/admin/assignment'); await expect(page.getByText('You do not have access to this')).toBeVisible(); done();
 });

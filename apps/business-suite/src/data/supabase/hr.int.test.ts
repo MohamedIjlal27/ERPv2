@@ -92,4 +92,14 @@ describe.skipIf(!port)('Supabase adapter (HR and the encrypted-field function) a
     const ex = (await k.hr.exportEmployee(ids.Maya!)) as { employee: { name_en: string }; private_fields_held: string[] }; expect(ex.employee.name_en).toBe('Maya'); expect(ex.private_fields_held).toContain('salary'); expect(JSON.stringify(ex)).not.toContain('enc:');
     expect(await k.code(k.hr.exportEmployee(ids.Omar!))).toBe('FORBIDDEN'); await k.as('noura@demo.ae'); expect(await k.code(k.hr.anonymise(ids.Maya!))).toBe('NOT_A_LEAVER');
   });
+
+  it('kiosk: HR checks a person in and out by number, a colleague cannot; location is stored only when the company allows it', async () => {
+    await k.as('dana@demo.ae'); await k.hr.saveEmployee(ids.Omar!, { number: 'K-77' }); expect((await k.hr.kiosk('K-77')).action).toBe('in'); expect((await k.hr.kiosk('K-77')).action).toBe('out');
+    expect(await k.code(k.hr.kiosk('nope'))).toBe('NOT_FOUND'); await k.as('maya@demo.ae'); expect(await k.code(k.hr.kiosk('K-77'))).toBe('FORBIDDEN');
+    await k.as('dana@demo.ae'); expect((await k.hr.hrSettings()).geo_logging).toBe(false);
+  });
+  it('allowances: encrypted like the salary, read by HR or the person, refused to a colleague', async () => {
+    await k.as('dana@demo.ae'); await k.hr.savePrivate(ids.Omar!, { allowances: '1200' }); const raw = (await k.svc.from('employee_private').select('*').eq('employee_id', ids.Omar!)).data as Record<string, string>[]; expect(raw[0]!.allowances_enc).toMatch(/^enc:v1\./);
+    expect((await k.hr.readPrivate(ids.Omar!, ['allowances'])).allowances).toBe('1200'); await k.as('omar@demo.ae'); expect((await k.hr.readPrivate(ids.Omar!, ['allowances'])).allowances).toBe('1200'); await k.as('maya@demo.ae'); expect(await k.code(k.hr.readPrivate(ids.Omar!, ['allowances']))).toBe('FORBIDDEN');
+  });
 });

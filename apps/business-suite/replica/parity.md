@@ -157,3 +157,23 @@ Closed eleven partly-built rows in `features.csv` (all now `yes`): roles editor,
 Weighted feature score across all four areas: **about 73%** (foundation 78.5, CRM 87.4, HR 67.5, Commerce 58.1). Must-haves fully done: 56 of 86. Verdict: **still not shippable** (30 must-haves partial or missing; the largest are file attachments and storage, price books, signed-in customer accounts, a real payment provider, order emails, payslips, server-rendered storefront).
 
 Not in this round: attachments and file storage, page layouts, price books, sending email, kiosk page, payslips, a live payment-provider refund call, scheduled HR jobs, name clearance, native builds.
+
+## Round 4 (2026-12-10): service desk, completion of HR and shop must-haves
+
+Feature score (must 3, should 2, could 1; partial counts half; skip rows left out): **86.1%**. Must-haves done: **75 of 87**.
+
+Still open must-haves (12), none of them buildable here without your accounts or a device, except the last four:
+- Users, invites, profiles
+- Record ownership and sharing (owner, team, role hierarchy)
+- Email adapter (send, log inbound) with fake provider
+- Email logging (BCC address and manual log)
+- Custom fields and page layouts per object
+- Inventory per location, reservations, low-stock alerts
+- Storefront home, category and search pages
+- Search with filters (price, attribute, availability) and sort
+- Checkout payment on a hosted PSP page only
+- Employee self-service (web and mobile): profile, leave, attendance, pa
+- WPS salary file (SIF) basic export
+- UAE-ready out of the box (AED, 5% VAT, Arabic RTL, visa reminders, WPS
+
+Verdict: still **not shippable** (must-haves open, no real mail relay, payment provider, native build or load test, no legal or accountant review of the payslip, tax invoice, VAT, WPS and gratuity wording).

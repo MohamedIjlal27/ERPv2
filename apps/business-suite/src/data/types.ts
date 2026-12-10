@@ -7,7 +7,8 @@ import type { ConvertOptions, DuplicateMatch } from '@/core/leads';
 import type { StageDef } from '@/core/pipeline';
 import type { Reason, Suggestion } from '@/core/scoring';
 import type { AuditEntry } from '@/core/audit';
-import type { Company, Consent, EmailLog, Note, Quote, QuoteLine, StageHistory } from '@/core/records';
+import type { AssignmentRule, Company, Consent, EmailLog, Note, Quote, QuoteLine, StageHistory } from '@/core/records';
+export type { AssignmentRule };
 
 export type ObjectName = 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'product' | 'activity';
 export const OBJECTS: ObjectName[] = ['lead', 'account', 'contact', 'opportunity', 'quote', 'product', 'activity'];
@@ -33,7 +34,7 @@ export interface PersonLike { id?: string; first_name: string; last_name: string
 /** The one interface every screen uses. Two implementations: in-browser fake (demo and tests) and Supabase (calls the SQL functions). */
 import type { AutomationRule, AutomationRun, OutboxRow } from '@/core/automation';
 export type { AutomationRule, AutomationRun, OutboxRow };
-export type AttachParent = 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'hr_document' | 'shop_product';
+export type AttachParent = 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'hr_document' | 'shop_product' | 'hr_expense';
 export interface AttachmentRow { id: string; name: string; mime: string; size_bytes: number; uploaded_by: string | null; created_at: string }
 export const ATTACH_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain', 'text/csv', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 export interface FilesApi {
@@ -107,6 +108,11 @@ export interface DataApi {
   deleteStage(id: string): Promise<void>;
   /** move a pipeline stage up (-1) or down (1) */
   reorderStage(id: string, dir: -1 | 1): Promise<void>;
+  /** who new leads go to: the first active rule that matches wins, owners take turns inside a rule; nobody matching falls to the person who creates the lead */
+  assignmentRules(): Promise<AssignmentRule[]>;
+  saveAssignmentRule(id: string | null, patch: Partial<Pick<AssignmentRule, 'field' | 'equals' | 'owner_ids' | 'active'>>): Promise<string>;
+  deleteAssignmentRule(id: string): Promise<void>;
+  moveAssignmentRule(id: string, dir: -1 | 1): Promise<void>;
   permissionSets(): Promise<PermissionSet[]>;
   adminUsers(): Promise<UserRow[]>;
   saveSetGrants(setId: string, grants: Record<string, Grants>, fields: PermissionSet['fields']): Promise<void>;

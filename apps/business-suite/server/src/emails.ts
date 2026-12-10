@@ -11,6 +11,7 @@ export function renderOrderEmail(kind: string, d: OrderMailData): { subject: str
   const hi = `Hello ${d.customer},`; const hiAr = `مرحبًا ${d.customer}،`;
   switch (kind) {
     case 'order_paid': return { subject: `${d.store}: we received your order ${d.number} / تم استلام طلبك`, body: `${hi}\n\nThank you. We received your payment of ${aed(d.total_fils)} for order ${d.number}:\n${items(d)}\n\nWe will email you again when it ships.\n${foot(d)}\n${hiAr}\nشكرًا لك. استلمنا دفعتك البالغة ${aed(d.total_fils)} للطلب ${d.number}.\nسنراسلك عند شحنه.\n` };
+    case 'order_confirmed': return { subject: `${d.store}: we received your order ${d.number} / تم استلام طلبك`, body: `${hi}\n\nThank you. Order ${d.number} is confirmed and you pay ${aed(d.total_fils)} in cash when it arrives:\n${items(d)}\n\nWe will email you again when it ships.\n${foot(d)}\n${hiAr}\nشكرًا لك. تم تأكيد الطلب ${d.number} وستدفع ${aed(d.total_fils)} نقدًا عند الاستلام.\nسنراسلك عند شحنه.\n` };
     case 'order_shipped': return { subject: `${d.store}: order ${d.number} has shipped / تم شحن طلبك`, body: `${hi}\n\nOrder ${d.number} is on its way.${d.carrier ? `\nCarrier: ${d.carrier}` : ''}\nTracking number: ${d.tracking}\n${foot(d)}\n${hiAr}\nطلبك ${d.number} في الطريق.${d.carrier ? `\nشركة الشحن: ${d.carrier}` : ''}\nرقم التتبع: ${d.tracking}\n` };
     case 'order_delivered': return { subject: `${d.store}: order ${d.number} was delivered / تم تسليم طلبك`, body: `${hi}\n\nOrder ${d.number} was marked as delivered. If something is wrong, reply to this message.\n${foot(d)}\n${hiAr}\nتم تسليم الطلب ${d.number}. إن كان هناك أي مشكلة فرد على هذه الرسالة.\n` };
     case 'order_cancelled': return { subject: `${d.store}: order ${d.number} was cancelled / تم إلغاء طلبك`, body: `${hi}\n\nOrder ${d.number} was cancelled.${d.note ? `\nNote: ${d.note}` : ''}\nIf you paid, the money will be returned to your card; the time depends on your bank.\n${foot(d)}\n${hiAr}\nتم إلغاء الطلب ${d.number}. إن كنت قد دفعت فسيُعاد المبلغ إلى بطاقتك، وتعتمد المدة على بنكك.\n` };
@@ -25,6 +26,21 @@ export function renderPayslipNotice(month: string, site: string): { subject: str
   const link = site ? `${site}/hr/payslips` : '';
   return { subject: `Your payslip for ${month} is ready / كشف راتبك لشهر ${month} جاهز`, body: `Hello,\n\nYour payslip for ${month} is ready. Sign in to view or print it${link ? `: ${link}` : '.'}\n\nمرحبًا،\n\nكشف راتبك لشهر ${month} جاهز. سجّل الدخول لعرضه أو طباعته${link ? `: ${link}` : '.'}\n` };
 }
+const DOCS: Record<string, string> = { emirates_id: 'Emirates ID / الهوية الإماراتية', passport: 'Passport / جواز السفر', visa: 'Residence visa / تأشيرة الإقامة', labour_card: 'Labour card / بطاقة العمل' };
+/** names, document type and date only: never a document number */
+export function renderExpiryReminder(p: Record<string, unknown>, site = ''): { subject: string; body: string } {
+  const doc = DOCS[String(p.document)] ?? 'Document / مستند'; const name = String(p.name ?? '').slice(0, 120); const left = Number(p.days_left); const on = String(p.expires_on ?? '').replace(/[^0-9-]/g, '').slice(0, 10);
+  const en = left < 0 ? `${doc.split(' / ')[0]} of ${name} expired on ${on}.` : `${doc.split(' / ')[0]} of ${name} expires on ${on} (${left} days).`;
+  const ar = left < 0 ? `انتهت صلاحية ${doc.split(' / ')[1]} لـ ${name} بتاريخ ${on}.` : `تنتهي صلاحية ${doc.split(' / ')[1]} لـ ${name} بتاريخ ${on} (بعد ${left} يومًا).`;
+  const link = site ? `\n${site}/hr/expiry` : '';
+  return { subject: `Document expiry: ${name} / انتهاء مستند: ${name}`, body: `${en}\n${ar}${link}\n` };
+}
+/** a short list of what is running low: SKU, name, how many are left (up to 50) */
+export function renderLowStock(p: Record<string, unknown>, site = ''): { subject: string; body: string } {
+  const items = (Array.isArray(p.items) ? p.items : []).slice(0, 50) as { sku?: unknown; name?: unknown; left?: unknown }[];
+  const list = items.map((i) => `- ${String(i.sku ?? '').slice(0, 60)}  ${String(i.name ?? '').slice(0, 100)}: ${Number(i.left) || 0}`).join('\n');
+  return { subject: `Low stock: ${items.length} item${items.length === 1 ? '' : 's'} / مخزون منخفض: ${items.length}`, body: `These items are at or below their low-stock level / هذه المنتجات وصلت إلى حد المخزون المنخفض أو أقل:\n\n${list}\n${site ? `\n${site}/shop/inventory\n` : ''}` };
+}
 interface Due { id: number; kind: string; to_email: string; payload: Record<string, unknown>; attempts: number }
 /** Sends what is due (up to 20 at a time, safe with several servers), retries a failure with a growing wait, and gives up after 5 tries. */
 export async function dispatchEmails(db: Db, mailer: Pick<Mailer, 'send'>, site = ''): Promise<string> {
@@ -35,6 +51,8 @@ export async function dispatchEmails(db: Db, mailer: Pick<Mailer, 'send'>, site 
     try {
       let mail: { subject: string; body: string } | null;
       if (e.kind === 'payslip_ready') mail = renderPayslipNotice(String(e.payload.month ?? '').replace(/[^0-9-]/g, '').slice(0, 7), site);
+      else if (e.kind === 'low_stock') mail = renderLowStock(e.payload, site);
+      else if (e.kind === 'expiry_reminder') mail = renderExpiryReminder(e.payload, site);
       else if (e.kind === 'automation' || e.kind === 'report_digest') mail = { subject: String(e.payload.subject ?? ''), body: String(e.payload.body ?? '') };
       else {
         const d = await db.owner(async (q) => {

@@ -9,9 +9,12 @@ const num = (x: unknown) => Number(x ?? 0);
 /** The shop over Supabase: the public storefront calls the open functions; the payment steps go through edge functions (see supabase/functions). */
 export function makeSupabaseShop(ctx: SbCtx): ShopApi {
   const sb = ctx.sb; const rows = <T = R>(table: string, f: (q: ReturnType<typeof sb.from>) => ReturnType<typeof sb.from> = (q) => q) => ctx.q<T[]>(f(sb.from(table).select('*')));
-  const zoneOf = (z: R): Zone => ({ id: z.id as string, name_en: z.name_en as string, name_ar: (z.name_ar as string) ?? '', emirates: z.emirates as Emirate[], rate_fils: num(z.rate_fils), free_over_fils: z.free_over_fils === null || z.free_over_fils === undefined ? null : num(z.free_over_fils), eta_min: num(z.eta_days_min ?? z.eta_min), eta_max: num(z.eta_days_max ?? z.eta_max), active: z.active === undefined ? true : (z.active as boolean) });
+  const zoneOf = (z: R): Zone => ({ id: z.id as string, name_en: z.name_en as string, name_ar: (z.name_ar as string) ?? '', emirates: z.emirates as Emirate[], rate_fils: num(z.rate_fils), free_over_fils: z.free_over_fils === null || z.free_over_fils === undefined ? null : num(z.free_over_fils), eta_min: num(z.eta_days_min ?? z.eta_min), eta_max: num(z.eta_days_max ?? z.eta_max), active: z.active === undefined ? true : (z.active as boolean),
+    weight_tiers: ((z.weight_tiers as { up_to_g: number; rate_fils: number }[] | null) ?? []).map((t) => ({ up_to_g: num(t.up_to_g), rate_fils: num(t.rate_fils) })), express_extra_fils: z.express_extra_fils === null || z.express_extra_fils === undefined ? null : num(z.express_extra_fils),
+    cod_fee_fils: z.cod_fee_fils === null || z.cod_fee_fils === undefined ? null : num(z.cod_fee_fils), cod_max_fils: z.cod_max_fils === null || z.cod_max_fils === undefined ? null : num(z.cod_max_fils) });
   const orderOf = (o: R, codes: Map<string, string>): ShopOrder => ({ id: o.id as string, number: o.number as string, customer_id: o.customer_id as string, status: o.status as ShopOrder['status'], payment_status: o.payment_status as ShopOrder['payment_status'], subtotal_fils: num(o.subtotal_fils), discount_fils: num(o.discount_fils), shipping_fils: num(o.shipping_fils), net_fils: num(o.net_fils), vat_fils: num(o.vat_fils), total_fils: num(o.total_fils),
-    promo_code: o.promo_id ? codes.get(o.promo_id as string) ?? null : null, zone_id: (o.zone_id as string | null) ?? null, ship_to: (o.ship_to as ShopOrder['ship_to']) ?? {}, stock_state: o.stock_state as ShopOrder['stock_state'], refunded_fils: num(o.refunded_fils), note: (o.note as string) ?? '', placed_at: o.placed_at as string, paid_at: (o.paid_at as string | null) ?? null, version: num(o.version) });
+    promo_code: o.promo_id ? codes.get(o.promo_id as string) ?? null : null, zone_id: (o.zone_id as string | null) ?? null, ship_to: (o.ship_to as ShopOrder['ship_to']) ?? {}, stock_state: o.stock_state as ShopOrder['stock_state'], refunded_fils: num(o.refunded_fils), note: (o.note as string) ?? '', placed_at: o.placed_at as string, paid_at: (o.paid_at as string | null) ?? null, version: num(o.version),
+    delivery_method: (o.delivery_method as ShopOrder['delivery_method']) ?? 'standard', payment_method: (o.payment_method as ShopOrder['payment_method']) ?? 'online', cod_fee_fils: num(o.cod_fee_fils) });
   const api: ShopApi = {
     // ------------------------------------------------------------ public storefront
     async catalog(slug) {
@@ -19,10 +22,11 @@ export function makeSupabaseShop(ctx: SbCtx): ShopApi {
       return { store_name: c.store_name, categories: c.categories.map((x) => ({ ...x, active: true }) as unknown as Category), zones: c.zones.map(zoneOf),
         products: c.products.map((p) => ({ tax_class: 'standard', status: 'active', version: 1, ...p, variants: ((p.variants as R[]) ?? []).map((v) => ({ product_id: p.id, active: true, options: {}, ...v, price_fils: num(v.price_fils), compare_at_fils: v.compare_at_fils === null || v.compare_at_fils === undefined ? null : num(v.compare_at_fils), available: num(v.available) })) }) as unknown as ShopProduct) };
     },
-    async quote(slug, lines, code, emirate) { return ctx.rpc('shop_quote', { p_shop: slug, p_lines: lines, p_code: code, p_emirate: emirate }); },
+    async quote(slug, lines, code, emirate, opts = {}) { return ctx.rpc('shop_quote', { p_shop: slug, p_lines: lines, p_code: code, p_emirate: emirate, p_method: opts.method ?? 'standard', p_cod: opts.cod === true }); },
     async checkout(slug, input) {
-      const { idempotency_key, lines, code, customer, ship_to } = input;
-      const r = await ctx.rpc<{ order_id: string; number: string; total_fils: number; payment_ref: string; repeat: boolean }>('checkout_create', { p_shop: slug, p: { lines, code: code ?? '', idempotency_key, customer, ship_to } });
+      const { idempotency_key, lines, code, customer, ship_to, method, payment_method } = input;
+      const r = await ctx.rpc<{ order_id: string; number: string; total_fils: number; payment_ref: string; repeat: boolean; cod?: boolean }>('checkout_create', { p_shop: slug, p: { lines, code: code ?? '', idempotency_key, customer, ship_to, method: method ?? 'standard', payment_method: payment_method ?? 'online' } });
+      if (r.cod || payment_method === 'cod') return { ...r, total_fils: num(r.total_fils), cod: true };
       const s = await ctx.invoke<{ url: string }>('payment-session', { ref: r.payment_ref, order_number: r.number, amount_fils: Number(r.total_fils) }).catch((e: unknown) => { throw new ApiError('PAYMENT_UNAVAILABLE', e instanceof ApiError ? e.detail : undefined); });
       return { ...r, total_fils: num(r.total_fils), payment_url: s.url };
     },
@@ -95,6 +99,8 @@ export function makeSupabaseShop(ctx: SbCtx): ShopApi {
       async addresses() { return ctx.rpc<CustomerAddress[]>('customer_addresses', {}); },
       async saveAddress(id, a) { return ctx.rpc<string>('customer_address_save', { p_id: id, p: a }); },
       async deleteAddress(id) { await ctx.rpc('customer_address_delete', { p_id: id }); },
+      async cart() { return ctx.rpc<{ lines: { variant_id: string; qty: number }[]; code: string }>('customer_cart_get', {}); },
+      async saveCart(lines, code) { await ctx.rpc('customer_cart_save', { p_lines: lines, p_code: code }); },
       async erase() { await ctx.rpc('customer_erase', {}); await sb.auth.signOut(); },
     };
   }

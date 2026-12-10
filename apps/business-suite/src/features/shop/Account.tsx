@@ -28,7 +28,7 @@ export function StoreAccount() {
 function SignIn({ onDone }: { onDone: (p: CustomerProfile) => void }) {
   const { L } = useI18n(); const errText = useErrorText(); const account = shop.account!; const [email, setEmail] = useState(''); const [code, setCode] = useState(''); const [sent, setSent] = useState(false); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const send = async () => { setErr(null); setBusy(true); try { await account.requestCode(SHOP_SLUG, email); setSent(true); } catch (e) { setErr(errText(e)); } finally { setBusy(false); } };
-  const verify = async () => { setErr(null); setBusy(true); try { onDone(await account.verifyCode(SHOP_SLUG, email, code)); } catch (e) { setErr(errText(e)); } finally { setBusy(false); } };
+  const verify = async () => { setErr(null); setBusy(true); try { onDone(await account.verifyCode(SHOP_SLUG, email, code)); if (typeof window !== 'undefined') window.dispatchEvent(new Event('bs:shopper')); } catch (e) { setErr(errText(e)); } finally { setBusy(false); } };
   return (
     <StorePage title={L({ en: 'Sign in or create an account', ar: 'تسجيل الدخول أو إنشاء حساب' })} narrow>
       <Card style={{ gap: 10 }}>
@@ -49,7 +49,7 @@ function Signed({ me, onChange }: { me: CustomerProfile; onChange: (p: CustomerP
   const { L } = useI18n(); const account = shop.account!; const [tab, setTab] = useState<Tab>('orders'); const title = L({ en: 'Your account', ar: 'حسابك' });
   return (
     <StorePage title={title}>
-      <HRow justify="space-between" wrap gap={2}><Text>{me.name} · <Text tone="text-muted" style={{ writingDirection: 'ltr' }}>{me.email}</Text></Text><Button size="sm" variant="secondary" label={L({ en: 'Sign out', ar: 'خروج' })} onPress={async () => { await account.signOut(); onChange(null); }} testID="customer-signout" /></HRow>
+      <HRow justify="space-between" wrap gap={2}><Text>{me.name} · <Text tone="text-muted" style={{ writingDirection: 'ltr' }}>{me.email}</Text></Text><Button size="sm" variant="secondary" label={L({ en: 'Sign out', ar: 'خروج' })} onPress={async () => { await account.signOut(); onChange(null); if (typeof window !== 'undefined') window.dispatchEvent(new Event('bs:shopper')); }} testID="customer-signout" /></HRow>
       <Tabs label={title} value={tab} onChange={setTab} options={[{ value: 'orders', label: L({ en: 'Orders', ar: 'الطلبات' }) }, { value: 'details', label: L({ en: 'My details', ar: 'بياناتي' }) }, { value: 'addresses', label: L({ en: 'Addresses', ar: 'العناوين' }) }, { value: 'privacy', label: L({ en: 'Privacy', ar: 'الخصوصية' }) }]} />
       {tab === 'orders' ? <Orders /> : tab === 'details' ? <Details me={me} onChange={onChange} /> : tab === 'addresses' ? <Addresses /> : <Privacy onChange={onChange} />}
     </StorePage>
@@ -62,7 +62,7 @@ function Orders() {
     <Stack gap={3}>
       <DataTable caption={L({ en: 'Your orders', ar: 'طلباتك' })} rows={list.data ?? []} rowKey={(o) => o.id} loading={list.loading} onRowPress={setOpen} rowLabel={(o) => o.number} empty={L({ en: 'No orders yet.', ar: 'لا توجد طلبات بعد.' })} columns={[
         { key: 'n', label: L({ en: 'Order', ar: 'الطلب' }), primary: true, render: (o) => <Text weight="600" style={{ writingDirection: 'ltr' }}>{o.number}</Text> }, { key: 'd', label: L({ en: 'Placed', ar: 'التاريخ' }), hideOnPhone: true, render: (o) => <Text>{dateTime(o.placed_at)}</Text> },
-        { key: 's', label: L({ en: 'Status', ar: 'الحالة' }), render: (o) => { const st = OSTATUS[o.status as keyof typeof OSTATUS]; return st ? <Badge tone={st.tone} label={L(st.l)} /> : <Badge label={o.status} />; } }, { key: 't', label: L({ en: 'Total', ar: 'الإجمالي' }), align: 'end', render: (o) => <Amount fils={o.total_fils} /> }]} />
+        { key: 's', label: L({ en: 'Status', ar: 'الحالة' }), render: (o) => { const st = o.status === 'paid' && o.payment_status === 'cod_pending' ? { l: { en: 'Confirmed (pay on delivery)', ar: 'مؤكد (الدفع عند الاستلام)' }, tone: 'info' as const } : OSTATUS[o.status as keyof typeof OSTATUS]; return st ? <Badge tone={st.tone} label={L(st.l)} /> : <Badge label={o.status} />; } }, { key: 't', label: L({ en: 'Total', ar: 'الإجمالي' }), align: 'end', render: (o) => <Amount fils={o.total_fils} /> }]} />
       {open ? <Dialog title={open.number} size="sm" onClose={() => setOpen(null)} footer={<Button variant="ghost" label={L({ en: 'Close', ar: 'إغلاق' })} onPress={() => setOpen(null)} />}>
         {(lines.data ?? []).map((l) => <HRow key={l.sku} justify="space-between" gap={2}><Text style={{ flexShrink: 1 }}>{l.qty} × {l.name_en}</Text><Amount fils={l.line_net_fils} /></HRow>)}
         {open.tracking ? <Text>{L({ en: 'Tracking', ar: 'التتبع' })}: <Text style={{ writingDirection: 'ltr' }}>{open.carrier ?? ''} {open.tracking}</Text></Text> : null}

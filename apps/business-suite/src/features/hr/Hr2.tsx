@@ -5,6 +5,7 @@ import { filsToInput, parseAmount } from '@/core/money';
 import { hr, type AttendanceRow, type ExpenseClaim, type ExpenseLine } from '@/data';
 import { useI18n, type Pair } from '@/i18n';
 import { Amount, Badge, Banner, Button, Card, DataTable, DeniedState, Dialog, Row as HRow, Select, Stack, Text, TextField } from '@/ui';
+import { Attachments } from '../Attachments';
 import { Page, useErrorText, useLoad } from '../common';
 import { Ltr, useStaff } from './Hr1';
 
@@ -78,7 +79,7 @@ export function Attendance() {
       {err ? <Banner tone="danger" body={err} /> : null}{ok ? <Banner tone="success" body={ok} /> : null}
       {mine ? <Card style={{ gap: 8 }}><Text variant="h3" level={2}>{open ? L({ en: 'You are checked in', ar: 'أنت مسجّل الحضور' }) : L({ en: 'You are not checked in', ar: 'أنت غير مسجّل الحضور' })}</Text>{open ? <Text tone="text-muted">{L({ en: 'Since', ar: 'منذ' })} {dateTime(open.check_in)}</Text> : null}
         <HRow>{open ? <Button label={L({ en: 'Check out', ar: 'تسجيل الانصراف' })} variant="secondary" onPress={() => void act(() => hr.checkOut())} testID="att-out" /> : <Button label={L({ en: 'Check in', ar: 'تسجيل الحضور' })} onPress={() => void act(() => hr.checkIn('web'))} testID="att-in" />}</HRow>
-        <Text variant="caption" tone="text-muted">{L({ en: 'Only the time and where you checked in from are recorded. Location is not collected unless your company switches it on.', ar: 'يُسجَّل الوقت ومصدر التسجيل فقط. لا يُجمع الموقع ما لم تفعّله شركتك.' })}</Text></Card> : null}
+        <Text variant="caption" tone="text-muted">{L({ en: 'The time and where you checked in from are recorded. Your location is recorded only if your company switches that on, and only if you allow it on your device.', ar: 'يُسجَّل الوقت ومصدر التسجيل. لا يُسجَّل موقعك إلا إذا فعّلت شركتك ذلك وسمحت به على جهازك.' })}</Text></Card> : null}
       <DataTable caption={L({ en: 'Attendance log', ar: 'سجل الحضور' })} rows={(att.data ?? []).slice(0, 60)} rowKey={(a) => a.id} loading={att.loading} columns={[
         { key: 'p', label: L({ en: 'Person', ar: 'الشخص' }), primary: true, render: (a) => <Text weight="600">{staff.name(a.employee_id, locale === 'ar')}</Text> }, { key: 'i', label: L({ en: 'In', ar: 'دخول' }), render: (a) => <Text>{dateTime(a.check_in)}</Text> },
         { key: 'o', label: L({ en: 'Out', ar: 'خروج' }), render: (a) => <Text>{a.check_out ? dateTime(a.check_out) : '–'}</Text> }, { key: 'h', label: L({ en: 'Hours', ar: 'الساعات' }), align: 'end', render: (a) => <Ltr>{hours(a)}</Ltr> },
@@ -138,7 +139,8 @@ function ClaimDialog({ claim, mine, isHr, onClose, onChanged }: { claim: Expense
       {editable ? <Button size="sm" variant="secondary" label={L({ en: 'Add a line', ar: 'إضافة بند' })} onPress={() => setLines([...rows, blank()])} /> : null}
       <HRow justify="space-between"><Text variant="h3" level={2}>{L({ en: 'Total', ar: 'الإجمالي' })}</Text><Amount fils={bad && editable ? 0 : claim && !editable ? claim.total_fils : total} variant="h3" /></HRow>
       <Text variant="caption" tone="text-muted">{L({ en: 'Receipts: this demo records a receipt name only. Keep the paper or photo; file upload arrives with your Supabase storage.', ar: 'الإيصالات: يسجل هذا العرض اسم الإيصال فقط. احتفظ بالورقة أو الصورة؛ رفع الملفات يصل مع تخزين Supabase الخاص بك.' })}</Text>
-      {rejecting ? <Dialog title={L({ en: 'Decline this claim', ar: 'رفض هذه المطالبة' })} size="sm" onClose={() => setRejecting(false)} footer={<><Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={() => setRejecting(false)} /><Button label={L({ en: 'Decline', ar: 'رفض' })} disabled={!why.trim()} onPress={() => void decide('reject')} /></>}><TextField label={L({ en: 'Reason', ar: 'السبب' })} value={why} onChangeText={setWhy} required /></Dialog> : null}
+      {rejecting ? <Dialog title={L({ en: 'Decline this claim', ar: 'رفض هذه المطالبة' })} size="sm" onClose={() => setRejecting(false)} footer={<><Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={() => setRejecting(false)} /><Button label={L({ en: 'Decline', ar: 'رفض' })} disabled={!why.trim()} onPress={() => void decide('reject')} /></>}><TextField label={L({ en: 'Reason', ar: 'السبب' })} value={why} onChangeText={setWhy} required />{claim ? <Attachments parent="hr_expense" id={claim.id} canAdd={claim.employee_id === mine || isHr} /> : <Text variant="caption" tone="text-muted">{L({ en: 'Save the claim as a draft to attach receipts.', ar: 'احفظ المطالبة كمسودة لإرفاق الإيصالات.' })}</Text>}
+    </Dialog> : null}
     </Dialog>
   );
 }

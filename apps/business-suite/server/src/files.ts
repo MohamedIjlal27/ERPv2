@@ -48,6 +48,13 @@ export async function upload(db: Db, cat: Catalog, store: FileStore, actor: Acto
   try { await store.put(key, body); } catch (e) { await runRpc(db, cat, actor, 'attachment_remove', { p_id: id }).catch(() => undefined); throw e; }
   return id;
 }
+/** a product photo anyone may see: the first image of an active product in an open shop (the database decides; nothing else is reachable this way) */
+export async function openProductImage(db: Db, cat: Catalog, store: FileStore, slug: string, productId: string) {
+  if (!/^[a-z0-9-]{3,40}$/.test(slug) || !/^[0-9a-f-]{36}$/.test(productId)) throw new HttpError(404, 'NOT_FOUND');
+  const row = asRows(await runRpc(db, cat, { role: 'anon' }, 'shop_product_image', { p_shop: slug, p_product: productId }).catch(() => []))[0];   // a closed or unknown shop is just "not found" here
+  if (!row || !store.has(row.storage_key)) throw new HttpError(404, 'NOT_FOUND');
+  return { mime: String(row.mime), size: Number(row.size_bytes), stream: store.stream(row.storage_key) };
+}
 export async function open(db: Db, cat: Catalog, store: FileStore, actor: Actor, id: string) {
   const row = asRows(await runRpc(db, cat, actor, 'attachment_get', { p_id: id }))[0]; if (!row || !store.has(row.storage_key)) throw new HttpError(404, 'NOT_FOUND');
   return { name: String(row.name), mime: String(row.mime), size: Number(row.size_bytes), stream: store.stream(row.storage_key) };

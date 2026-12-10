@@ -6,14 +6,16 @@ import { filsToInput, parseAmount } from '@/core/money';
 import { shop, type InventoryRow, type ShopProduct } from '@/data';
 import { useI18n, type Pair } from '@/i18n';
 import { Amount, Badge, Banner, BarChart, Button, Card, Checkbox, DataTable, DeniedState, Dialog, EmptyState, Row as HRow, Select, Stack, Text, TextField } from '@/ui';
-import { Page, useErrorText, useLoad } from '../common';
+import { Attachments } from '../Attachments';
+import { download, Page, useErrorText, useLoad } from '../common';
+import { inventoryCsv, planStockImport } from '@/core/inventoryCsv';
 import { Ltr } from '../hr/Hr1';
 import { SHOP_SLUG } from './Store';
 
 const PSTATUS: Record<string, { l: Pair; tone: 'neutral' | 'success' | 'warning' }> = { draft: { l: { en: 'Draft', ar: 'مسودة' }, tone: 'neutral' }, active: { l: { en: 'On sale', ar: 'معروض للبيع' }, tone: 'success' }, archived: { l: { en: 'Archived', ar: 'مؤرشف' }, tone: 'warning' } };
 
 // ---------------------------------------------------------------- products
-interface VForm { id?: string; sku: string; price: string; compare: string; cost: string; option: string; active: boolean }
+interface VForm { id?: string; sku: string; price: string; compare: string; cost: string; option: string; active: boolean; weight?: string }
 export function Products() {
   const { L, locale, money } = useI18n(); const me = useLoad(() => shop.me(), []); const list = useLoad(() => shop.products(), []); const cats = useLoad(() => shop.categories().catch(() => []), []); const [edit, setEdit] = useState<ShopProduct | 'new' | null>(null); const [catDlg, setCatDlg] = useState(false); const [q, setQ] = useState('');
   if (list.error === 'FORBIDDEN') return <Page title={L({ en: 'Products', ar: 'المنتجات' })}><DeniedState /></Page>;
@@ -30,18 +32,18 @@ export function Products() {
         { key: 's', label: L({ en: 'Status', ar: 'الحالة' }), render: (p) => <Badge tone={PSTATUS[p.status]!.tone} label={L(PSTATUS[p.status]!.l)} /> }]} />
       {edit ? <ProductDialog product={edit === 'new' ? null : edit} canCost={!!me.data?.canCost} canEdit={!!me.data?.canEditCatalog} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); list.reload(); }} /> : null}
       {catDlg ? <CategoryDialog onClose={() => { setCatDlg(false); cats.reload(); }} /> : null}
-      <Text variant="caption" tone="text-muted">{L({ en: 'Prices exclude the 5% VAT; VAT is added at checkout. Photos: this demo shows a letter in place of a picture (file storage needs your Supabase storage).', ar: 'الأسعار بدون ضريبة 5% وتُضاف عند الدفع. الصور: يعرض هذا العرض حرفًا بدل الصورة (يحتاج تخزين الملفات إلى Supabase الخاص بك).' })}</Text>
+      <Text variant="caption" tone="text-muted">{L({ en: 'Prices exclude the 5% VAT; VAT is added at checkout. The first image you attach to a product (PNG, JPEG or WebP) is its photo in the shop; other files stay private.', ar: 'الأسعار بدون ضريبة 5% وتُضاف عند الدفع. أول صورة ترفقها بالمنتج (PNG أو JPEG أو WebP) تصبح صورته في المتجر؛ وتبقى الملفات الأخرى خاصة.' })}</Text>
     </Page>
   );
 }
 function ProductDialog({ product, canCost, canEdit, onClose, onSaved }: { product: ShopProduct | null; canCost: boolean; canEdit: boolean; onClose: () => void; onSaved: () => void }) {
   const { L, locale } = useI18n(); const errText = useErrorText(); const cats = useLoad(() => shop.categories().catch(() => []), []); const [err, setErr] = useState<string | null>(null);
   const [v, setV] = useState({ name_en: product?.name_en ?? '', name_ar: product?.name_ar ?? '', description_en: product?.description_en ?? '', description_ar: product?.description_ar ?? '', category_id: product?.category_id ?? '', tags: (product?.tags ?? []).join(', '), tax_class: product?.tax_class ?? 'standard', status: product?.status ?? 'draft' });
-  const [vars, setVars] = useState<VForm[]>(() => (product?.variants.length ? product.variants.filter((x) => x.active).map((x) => ({ id: x.id, sku: x.sku, price: filsToInput(x.price_fils), compare: x.compare_at_fils ? filsToInput(x.compare_at_fils) : '', cost: x.cost_fils != null ? filsToInput(x.cost_fils) : '', option: Object.values(x.options).join(' / '), active: x.active })) : [{ sku: '', price: '', compare: '', cost: '', option: '', active: true }]));
+  const [vars, setVars] = useState<VForm[]>(() => (product?.variants.length ? product.variants.filter((x) => x.active).map((x) => ({ id: x.id, sku: x.sku, price: filsToInput(x.price_fils), compare: x.compare_at_fils ? filsToInput(x.compare_at_fils) : '', cost: x.cost_fils != null ? filsToInput(x.cost_fils) : '', option: Object.values(x.options).join(' / '), active: x.active, weight: x.weight_g ? String(x.weight_g) : '' })) : [{ sku: '', price: '', compare: '', cost: '', option: '', active: true }]));
   const set = (k: keyof typeof v) => (x: string) => setV((o) => ({ ...o, [k]: x })); const setVar = (i: number, p: Partial<VForm>) => setVars((x) => x.map((r, k) => (k === i ? { ...r, ...p } : r)));
   const bad = vars.some((x) => !x.sku.trim() || !parseAmount(x.price) || (x.compare && !parseAmount(x.compare)) || (x.cost && canCost && parseAmount(x.cost) === null)) || !v.name_en.trim();
   const save = async () => { setErr(null); try { await shop.saveProduct(product?.id ?? null, { name_en: v.name_en, name_ar: v.name_ar, description_en: v.description_en, description_ar: v.description_ar, category_id: v.category_id || null, tags: v.tags.split(',').map((t) => t.trim()).filter(Boolean), tax_class: v.tax_class as 'standard' | 'zero', status: v.status as 'draft' | 'active' | 'archived',
-    variants: vars.map((x) => ({ id: x.id, sku: x.sku, price_fils: parseAmount(x.price)!, compare_at_fils: x.compare ? parseAmount(x.compare) : null, ...(canCost ? { cost_fils: x.cost ? parseAmount(x.cost) : null } : {}), options: (x.option ? { option: x.option } : {}) as Record<string, string>, active: true })) }, product?.version); onSaved(); } catch (e) { setErr(errText(e)); } };
+    variants: vars.map((x) => ({ id: x.id, sku: x.sku, price_fils: parseAmount(x.price)!, compare_at_fils: x.compare ? parseAmount(x.compare) : null, ...(canCost ? { cost_fils: x.cost ? parseAmount(x.cost) : null } : {}), options: (x.option ? { option: x.option } : {}) as Record<string, string>, active: true, weight_g: x.weight ? Number(x.weight) : 0 })) }, product?.version); onSaved(); } catch (e) { setErr(errText(e)); } };
   return (
     <Dialog title={product ? product.name_en : L({ en: 'New product', ar: 'منتج جديد' })} size="lg" onClose={onClose} footer={<><Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={onClose} />{canEdit ? <Button label={L({ en: 'Save product', ar: 'حفظ المنتج' })} onPress={save} disabled={bad} testID="save-product" /> : null}</>}>
       {err ? <Banner tone="danger" body={err} /> : null}
@@ -59,10 +61,12 @@ function ProductDialog({ product, canCost, canEdit, onClose, onSaved }: { produc
           <View style={{ flexBasis: 140, flexGrow: 1 }}><TextField label={`SKU ${i + 1}`} value={x.sku} onChangeText={(t) => setVar(i, { sku: t })} ltr readOnly={!canEdit} /></View><View style={{ flexBasis: 140, flexGrow: 1 }}><TextField label={`${L({ en: 'Option', ar: 'الخيار' })} ${i + 1}`} value={x.option} onChangeText={(t) => setVar(i, { option: t })} readOnly={!canEdit} /></View>
           <View style={{ flexBasis: 120 }}><TextField label={`${L({ en: 'Price (AED)', ar: 'السعر (درهم)' })} ${i + 1}`} value={x.price} onChangeText={(t) => setVar(i, { price: t })} ltr inputMode="decimal" readOnly={!canEdit} /></View>
           <View style={{ flexBasis: 120 }}><TextField label={`${L({ en: 'Was (AED)', ar: 'كان (درهم)' })} ${i + 1}`} value={x.compare} onChangeText={(t) => setVar(i, { compare: t })} ltr inputMode="decimal" readOnly={!canEdit} /></View>
+          <View style={{ flexBasis: 120 }}><TextField label={`${L({ en: 'Weight (g)', ar: 'الوزن (جرام)' })} ${i + 1}`} value={x.weight ?? ''} onChangeText={(t) => setVar(i, { weight: t })} ltr inputMode="numeric" readOnly={!canEdit} /></View>
           {canCost ? <View style={{ flexBasis: 120 }}><TextField label={`${L({ en: 'Cost (AED)', ar: 'التكلفة (درهم)' })} ${i + 1}`} value={x.cost} onChangeText={(t) => setVar(i, { cost: t })} ltr inputMode="decimal" readOnly={!canEdit} /></View> : null}</View>
         {canEdit && vars.length > 1 ? <HRow><Button size="sm" variant="ghost" label={L({ en: 'Remove', ar: 'حذف' })} accessibilityLabel={`${L({ en: 'Remove variant', ar: 'حذف المتغير' })} ${i + 1}`} onPress={() => setVars(vars.filter((_, k) => k !== i))} /></HRow> : null}</View>)}
       {canEdit ? <Button size="sm" variant="secondary" label={L({ en: 'Add a variant', ar: 'إضافة متغير' })} onPress={() => setVars([...vars, { sku: '', price: '', compare: '', cost: '', option: '', active: true }])} /> : null}
       {!canCost ? <Text variant="caption" tone="text-muted">{L({ en: 'Cost prices are hidden from your role.', ar: 'أسعار التكلفة مخفية عن دورك.' })}</Text> : null}
+    {product ? <Attachments parent="shop_product" id={product.id} canAdd={canEdit} /> : null}
     </Dialog>
   );
 }
@@ -77,17 +81,18 @@ function CategoryDialog({ onClose }: { onClose: () => void }) {
 
 // ---------------------------------------------------------------- inventory
 export function Inventory() {
-  const { L, dateTime } = useI18n(); const me = useLoad(() => shop.me(), []); const inv = useLoad(() => shop.inventory(), []); const [sel, setSel] = useState<InventoryRow | null>(null);
+  const { L, dateTime } = useI18n(); const me = useLoad(() => shop.me(), []); const inv = useLoad(() => shop.inventory(), []); const [sel, setSel] = useState<InventoryRow | null>(null); const [imp, setImp] = useState(false);
   if (inv.error === 'FORBIDDEN') return <Page title={L({ en: 'Inventory', ar: 'المخزون' })}><DeniedState /></Page>;
   void dateTime;
   return (
-    <Page title={L({ en: 'Inventory', ar: 'المخزون' })}>
+    <Page title={L({ en: 'Inventory', ar: 'المخزون' })} actions={<><Button variant="secondary" label={L({ en: 'Export CSV', ar: 'تصدير CSV' })} onPress={() => download('inventory.csv', inventoryCsv(inv.data ?? []))} testID="inv-export" />{me.data?.canInventory ? <Button variant="secondary" label={L({ en: 'Import a count sheet', ar: 'استيراد ورقة جرد' })} onPress={() => setImp(true)} testID="inv-import" /> : null}</>}>
       <Banner tone="info" body={L({ en: 'Stock is held (reserved) while a customer is paying and taken only when the payment is confirmed. If they do not pay in time, it goes back on the shelf.', ar: 'يُحجز المخزون أثناء دفع العميل ولا يُخصم إلا بعد تأكيد الدفع. وإن لم يدفع في الوقت المحدد يعود إلى الرف.' })} />
       <DataTable caption={L({ en: 'Stock levels', ar: 'مستويات المخزون' })} rows={inv.data ?? []} rowKey={(r) => r.variant_id} loading={inv.loading} onRowPress={me.data?.canInventory ? setSel : undefined} rowLabel={(r) => `${L({ en: 'Adjust stock for', ar: 'تعديل مخزون' })} ${r.sku}`} columns={[
         { key: 's', label: 'SKU', primary: true, render: (r) => <View><Text weight="600" tone="accent"><Ltr>{r.sku}</Ltr></Text><Text variant="caption" tone="text-muted">{r.product}</Text></View>, sort: (r) => r.sku },
         { key: 'h', label: L({ en: 'On hand', ar: 'في المخزن' }), align: 'end', render: (r) => <Ltr>{r.on_hand}</Ltr>, sort: (r) => r.on_hand }, { key: 'r', label: L({ en: 'Reserved', ar: 'محجوز' }), align: 'end', hideOnPhone: true, render: (r) => <Ltr>{r.reserved}</Ltr> },
         { key: 'a', label: L({ en: 'Available', ar: 'المتاح' }), align: 'end', render: (r) => <Ltr weight="600">{r.on_hand - r.reserved}</Ltr>, sort: (r) => r.on_hand - r.reserved },
         { key: 'st', label: L({ en: 'State', ar: 'الحالة' }), render: (r) => { const s = stockState(r.on_hand - r.reserved, r.low_stock_at); return s === 'out' ? <Badge tone="danger" label={L({ en: 'Out of stock', ar: 'نفد' })} /> : s === 'low' ? <Badge tone="warning" label={L({ en: 'Low', ar: 'منخفض' })} /> : <Badge tone="success" label="OK" />; } }]} />
+      {imp ? <ImportStock rows={inv.data ?? []} onClose={() => setImp(false)} onDone={() => { setImp(false); inv.reload(); }} /> : null}
       {sel ? <StockDialog row={sel} onClose={() => setSel(null)} onDone={() => { setSel(null); inv.reload(); }} /> : null}
     </Page>
   );
@@ -106,7 +111,7 @@ function StockDialog({ row, onClose, onDone }: { row: InventoryRow; onClose: () 
 export function Promotions() {
   const { L, money } = useI18n(); const list = useLoad(() => shop.promotions(), []); const [edit, setEdit] = useState<Promo | 'new' | null>(null);
   if (list.error === 'FORBIDDEN') return <Page title={L({ en: 'Promotions', ar: 'العروض' })}><DeniedState /></Page>;
-  const desc = (p: Promo) => p.kind === 'percent' ? `${p.value / 100}% ${L({ en: 'off', ar: 'خصم' })}` : p.kind === 'fixed' ? `${money(p.value)} ${L({ en: 'off', ar: 'خصم' })}` : L({ en: 'Free delivery', ar: 'توصيل مجاني' });
+  const desc = (p: Promo) => p.kind === 'bogo' ? `${L({ en: 'Buy', ar: 'اشترِ' })} ${p.buy_qty}, ${L({ en: 'get', ar: 'واحصل على' })} ${p.get_qty} ${L({ en: 'free', ar: 'مجانًا' })}` : p.kind === 'percent' ? `${p.value / 100}% ${L({ en: 'off', ar: 'خصم' })}` : p.kind === 'fixed' ? `${money(p.value)} ${L({ en: 'off', ar: 'خصم' })}` : L({ en: 'Free delivery', ar: 'توصيل مجاني' });
   return (
     <Page title={L({ en: 'Promotions', ar: 'العروض' })} actions={<Button label={L({ en: 'New code', ar: 'رمز جديد' })} onPress={() => setEdit('new')} testID="new-promo" />}>
       <DataTable caption={L({ en: 'Promotion codes', ar: 'رموز العروض' })} rows={list.data ?? []} rowKey={(p) => p.id} loading={list.loading} onRowPress={setEdit} rowLabel={(p) => `${L({ en: 'Edit', ar: 'تعديل' })} ${p.code ?? ''}`} columns={[
@@ -119,13 +124,18 @@ export function Promotions() {
 }
 function PromoDialog({ promo, onClose, onSaved }: { promo: Promo | null; onClose: () => void; onSaved: () => void }) {
   const { L } = useI18n(); const errText = useErrorText(); const [err, setErr] = useState<string | null>(null);
-  const [v, setV] = useState({ code: promo?.code ?? '', kind: promo?.kind ?? 'percent', value: promo ? (promo.kind === 'percent' ? String(promo.value / 100) : promo.kind === 'fixed' ? filsToInput(promo.value) : '') : '', min: promo?.min_subtotal_fils ? filsToInput(promo.min_subtotal_fils) : '', limit: promo?.usage_limit ? String(promo.usage_limit) : '', per: promo?.per_customer_limit ? String(promo.per_customer_limit) : '', active: promo?.active ?? true });
-  const save = async () => { setErr(null); try { const value = v.kind === 'percent' ? Math.round(Number(v.value) * 100) : v.kind === 'fixed' ? parseAmount(v.value) ?? 0 : 0; await shop.savePromotion(promo?.id ?? null, { code: v.code.trim(), kind: v.kind as Promo['kind'], value, min_subtotal_fils: v.min ? parseAmount(v.min) ?? 0 : 0, usage_limit: v.limit ? Number(v.limit) : null, per_customer_limit: v.per ? Number(v.per) : null, active: v.active }); onSaved(); } catch (e) { setErr(errText(e)); } };
+  const [v, setV] = useState({ code: promo?.code ?? '', kind: promo?.kind ?? 'percent', value: promo ? (promo.kind === 'percent' ? String(promo.value / 100) : promo.kind === 'fixed' ? filsToInput(promo.value) : '') : '', min: promo?.min_subtotal_fils ? filsToInput(promo.min_subtotal_fils) : '', limit: promo?.usage_limit ? String(promo.usage_limit) : '', per: promo?.per_customer_limit ? String(promo.per_customer_limit) : '', active: promo?.active ?? true, stack: promo?.stackable ?? false, buy: promo?.buy_qty ? String(promo.buy_qty) : '2', get: promo?.get_qty ? String(promo.get_qty) : '1', variant: promo?.variant_id ?? '' });
+  const prods = useLoad(() => shop.products().catch(() => []), []);
+  const save = async () => { setErr(null); try { const value = v.kind === 'percent' ? Math.round(Number(v.value) * 100) : v.kind === 'fixed' ? parseAmount(v.value) ?? 0 : 0; await shop.savePromotion(promo?.id ?? null, { code: v.code.trim(), kind: v.kind as Promo['kind'], value, min_subtotal_fils: v.min ? parseAmount(v.min) ?? 0 : 0, usage_limit: v.limit ? Number(v.limit) : null, per_customer_limit: v.per ? Number(v.per) : null, active: v.active, stackable: v.stack, ...(v.kind === 'bogo' ? { buy_qty: Number(v.buy), get_qty: Number(v.get), variant_id: v.variant || null } : {}) }); onSaved(); } catch (e) { setErr(errText(e)); } };
   return <Dialog title={promo ? promo.code ?? '' : L({ en: 'New promotion code', ar: 'رمز عرض جديد' })} onClose={onClose} footer={<><Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={onClose} /><Button label={L({ en: 'Save', ar: 'حفظ' })} onPress={save} disabled={!v.code.trim()} testID="save-promo" /></>}>
     {err ? <Banner tone="danger" body={err} /> : null}<TextField label={L({ en: 'Code (letters, digits, - and _)', ar: 'الرمز (حروف وأرقام و - و _)' })} value={v.code} onChangeText={(x) => setV({ ...v, code: x })} ltr required />
-    <Select label={L({ en: 'Type', ar: 'النوع' })} value={v.kind} onChange={(x) => setV({ ...v, kind: x as Promo['kind'] })} options={[{ value: 'percent', label: L({ en: 'Percent off', ar: 'نسبة خصم' }) }, { value: 'fixed', label: L({ en: 'Amount off (AED)', ar: 'مبلغ خصم (درهم)' }) }, { value: 'free_shipping', label: L({ en: 'Free delivery', ar: 'توصيل مجاني' }) }]} />
-    {v.kind !== 'free_shipping' ? <TextField label={v.kind === 'percent' ? L({ en: 'Percent (1 to 100)', ar: 'النسبة (1 إلى 100)' }) : L({ en: 'Amount (AED)', ar: 'المبلغ (درهم)' })} value={v.value} onChangeText={(x) => setV({ ...v, value: x })} ltr inputMode="decimal" /> : null}
+    <Select label={L({ en: 'Type', ar: 'النوع' })} value={v.kind} onChange={(x) => setV({ ...v, kind: x as Promo['kind'] })} options={[{ value: 'percent', label: L({ en: 'Percent off', ar: 'نسبة خصم' }) }, { value: 'fixed', label: L({ en: 'Amount off (AED)', ar: 'مبلغ خصم (درهم)' }) }, { value: 'bogo', label: L({ en: 'Buy some, get some free', ar: 'اشترِ واحصل على مجانًا' }) }, { value: 'free_shipping', label: L({ en: 'Free delivery', ar: 'توصيل مجاني' }) }]} />
+    {v.kind === 'bogo' ? <>
+      <Select label={L({ en: 'The item', ar: 'المنتج' })} value={v.variant} onChange={(x) => setV({ ...v, variant: x })} placeholder={L({ en: '(choose)', ar: '(اختر)' })} options={(prods.data ?? []).flatMap((p) => p.variants.filter((x) => x.active).map((x) => ({ value: x.id, label: `${x.sku} · ${p.name_en}` })))} />
+      <HRow gap={3}><View style={{ flex: 1 }}><TextField label={L({ en: 'Buy', ar: 'اشترِ' })} value={v.buy} onChangeText={(x) => setV({ ...v, buy: x })} ltr inputMode="numeric" /></View><View style={{ flex: 1 }}><TextField label={L({ en: 'Get free', ar: 'احصل مجانًا' })} value={v.get} onChangeText={(x) => setV({ ...v, get: x })} ltr inputMode="numeric" /></View></HRow></> : null}
+    {v.kind !== 'free_shipping' && v.kind !== 'bogo' ? <TextField label={v.kind === 'percent' ? L({ en: 'Percent (1 to 100)', ar: 'النسبة (1 إلى 100)' }) : L({ en: 'Amount (AED)', ar: 'المبلغ (درهم)' })} value={v.value} onChangeText={(x) => setV({ ...v, value: x })} ltr inputMode="decimal" /> : null}
     <TextField label={L({ en: 'Minimum basket (AED, optional)', ar: 'الحد الأدنى للسلة (درهم، اختياري)' })} value={v.min} onChangeText={(x) => setV({ ...v, min: x })} ltr inputMode="decimal" /><TextField label={L({ en: 'Total uses allowed (optional)', ar: 'عدد الاستخدامات المسموح (اختياري)' })} value={v.limit} onChangeText={(x) => setV({ ...v, limit: x })} ltr inputMode="numeric" /><TextField label={L({ en: 'Uses per customer (optional)', ar: 'الاستخدامات لكل عميل (اختياري)' })} value={v.per} onChangeText={(x) => setV({ ...v, per: x })} ltr inputMode="numeric" hint={L({ en: 'Counted by the customer\'s email, so one person cannot reuse a code.', ar: 'يُحتسب حسب بريد العميل فلا يعيد الشخص استخدام الرمز.' })} />
+    <Checkbox label={L({ en: 'Can be used together with other codes', ar: 'يمكن استخدامه مع رموز أخرى' })} checked={v.stack} onChange={(x) => setV({ ...v, stack: x })} hint={L({ en: 'Shoppers can type several codes separated by commas. Codes apply in alphabetical order; every code must allow it.', ar: 'يمكن للمتسوق كتابة عدة رموز مفصولة بفواصل. تُطبَّق الرموز بالترتيب الأبجدي؛ ويجب أن يسمح بذلك كل رمز.' })} />
     <Checkbox label={L({ en: 'Active', ar: 'مفعّل' })} checked={v.active} onChange={(x) => setV({ ...v, active: x })} /></Dialog>;
 }
 
@@ -159,12 +169,17 @@ export function ShopSettings() {
 }
 function ZoneDialog({ zone, onClose, onSaved }: { zone: Zone | null; onClose: () => void; onSaved: () => void }) {
   const { L } = useI18n(); const errText = useErrorText(); const [err, setErr] = useState<string | null>(null);
-  const [v, setV] = useState({ en: zone?.name_en ?? '', ar: zone?.name_ar ?? '', em: new Set<Emirate>(zone?.emirates ?? []), rate: zone ? filsToInput(zone.rate_fils) : '', free: zone?.free_over_fils ? filsToInput(zone.free_over_fils) : '', min: String(zone?.eta_min ?? 1), max: String(zone?.eta_max ?? 3), active: zone?.active ?? true });
-  const save = async () => { setErr(null); try { await shop.saveZone(zone?.id ?? null, { name_en: v.en, name_ar: v.ar, emirates: [...v.em], rate_fils: parseAmount(v.rate) ?? -1, free_over_fils: v.free ? parseAmount(v.free) : null, eta_min: Number(v.min), eta_max: Number(v.max), active: v.active }); onSaved(); } catch (e) { setErr(errText(e)); } };
+  const [v, setV] = useState({ en: zone?.name_en ?? '', ar: zone?.name_ar ?? '', em: new Set<Emirate>(zone?.emirates ?? []), rate: zone ? filsToInput(zone.rate_fils) : '', free: zone?.free_over_fils ? filsToInput(zone.free_over_fils) : '', min: String(zone?.eta_min ?? 1), max: String(zone?.eta_max ?? 3), active: zone?.active ?? true,
+    tiers: (zone?.weight_tiers ?? []).map((t) => `${t.up_to_g} ${filsToInput(t.rate_fils)}`).join('\n'), express: zone?.express_extra_fils != null ? filsToInput(zone.express_extra_fils) : '', cod: zone?.cod_fee_fils != null ? filsToInput(zone.cod_fee_fils) : '', codMax: zone?.cod_max_fils ? filsToInput(zone.cod_max_fils) : '' });
+  const save = async () => { setErr(null); try { await shop.saveZone(zone?.id ?? null, { name_en: v.en, name_ar: v.ar, emirates: [...v.em], rate_fils: parseAmount(v.rate) ?? -1, free_over_fils: v.free ? parseAmount(v.free) : null, eta_min: Number(v.min), eta_max: Number(v.max), active: v.active,
+      weight_tiers: v.tiers.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [g, r] = l.split(/\s+/); return { up_to_g: Number(g), rate_fils: parseAmount(r ?? '') ?? -1 }; }), express_extra_fils: v.express ? parseAmount(v.express) : null, cod_fee_fils: v.cod ? parseAmount(v.cod) : null, cod_max_fils: v.codMax ? parseAmount(v.codMax) : null }); onSaved(); } catch (e) { setErr(errText(e)); } };
   return <Dialog title={zone ? zone.name_en : L({ en: 'New delivery zone', ar: 'منطقة توصيل جديدة' })} onClose={onClose} footer={<><Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={onClose} /><Button label={L({ en: 'Save zone', ar: 'حفظ المنطقة' })} onPress={save} disabled={!v.en.trim() || !v.em.size || !v.rate} testID="save-zone" /></>}>
     {err ? <Banner tone="danger" body={err} /> : null}<TextField label={L({ en: 'Name (English)', ar: 'الاسم (إنجليزي)' })} value={v.en} onChangeText={(x) => setV({ ...v, en: x })} required /><TextField label={L({ en: 'Name (Arabic)', ar: 'الاسم (عربي)' })} value={v.ar} onChangeText={(x) => setV({ ...v, ar: x })} />
     <View role="group" aria-label={L({ en: 'Emirates in this zone', ar: 'الإمارات في هذه المنطقة' })} style={{ gap: 2 }}><Text variant="label">{L({ en: 'Emirates in this zone', ar: 'الإمارات في هذه المنطقة' })}</Text>{EMIRATES.map((e) => <Checkbox key={e} label={L(EMIRATE_LABEL[e])} checked={v.em.has(e)} onChange={(on) => { const n = new Set(v.em); if (on) n.add(e); else n.delete(e); setV({ ...v, em: n }); }} />)}</View>
     <TextField label={L({ en: 'Delivery fee (AED)', ar: 'رسوم التوصيل (درهم)' })} value={v.rate} onChangeText={(x) => setV({ ...v, rate: x })} ltr inputMode="decimal" /><TextField label={L({ en: 'Free delivery over (AED, optional)', ar: 'توصيل مجاني فوق (درهم، اختياري)' })} value={v.free} onChangeText={(x) => setV({ ...v, free: x })} ltr inputMode="decimal" />
+    <TextField label={L({ en: 'Delivery fee by weight (optional)', ar: 'رسوم التوصيل حسب الوزن (اختياري)' })} value={v.tiers} onChangeText={(x) => setV({ ...v, tiers: x })} multiline ltr hint={L({ en: 'One line per step: the weight limit in grams, then the fee in AED, for example "1000 10.00". Baskets heavier than the last step pay the last fee. Items with no weight set use the delivery fee above.', ar: 'سطر لكل مرحلة: حد الوزن بالجرام ثم الرسوم بالدرهم، مثال "1000 10.00". السلة الأثقل من آخر مرحلة تدفع رسومها. المنتجات بلا وزن تستخدم رسوم التوصيل أعلاه.' })} />
+    <TextField label={L({ en: 'Express delivery extra charge (AED, empty: not offered)', ar: 'رسوم إضافية للتوصيل السريع (درهم، فارغ: غير متاح)' })} value={v.express} onChangeText={(x) => setV({ ...v, express: x })} ltr inputMode="decimal" />
+    <HRow gap={3}><View style={{ flex: 1 }}><TextField label={L({ en: 'Cash on delivery fee (AED, empty: not offered)', ar: 'رسوم الدفع عند الاستلام (درهم، فارغ: غير متاح)' })} value={v.cod} onChangeText={(x) => setV({ ...v, cod: x })} ltr inputMode="decimal" /></View><View style={{ flex: 1 }}><TextField label={L({ en: 'Cash on delivery up to (AED, optional)', ar: 'الدفع عند الاستلام حتى (درهم، اختياري)' })} value={v.codMax} onChangeText={(x) => setV({ ...v, codMax: x })} ltr inputMode="decimal" /></View></HRow>
     <HRow gap={3}><View style={{ flex: 1 }}><TextField label={L({ en: 'Fastest (days)', ar: 'الأسرع (أيام)' })} value={v.min} onChangeText={(x) => setV({ ...v, min: x })} ltr inputMode="numeric" /></View><View style={{ flex: 1 }}><TextField label={L({ en: 'Slowest (days)', ar: 'الأبطأ (أيام)' })} value={v.max} onChangeText={(x) => setV({ ...v, max: x })} ltr inputMode="numeric" /></View></HRow>
     <Checkbox label={L({ en: 'Active', ar: 'مفعّلة' })} checked={v.active} onChange={(x) => setV({ ...v, active: x })} /></Dialog>;
 }
@@ -195,3 +210,27 @@ export function ShopReports() {
   );
 }
 void EmptyState; void Stack;
+
+const IMPORT_PROBLEM = { unknown_sku: { en: 'unknown SKU or missing columns', ar: 'رمز غير معروف أو أعمدة ناقصة' }, bad_number: { en: 'not a whole number', ar: 'ليس عددًا صحيحًا' }, duplicate: { en: 'SKU repeated', ar: 'رمز مكرر' } } as const;
+/** A count sheet (sku, on_hand): shows what would change and what is wrong, and applies it only when you confirm. Each change is a stock move marked as an adjustment. */
+function ImportStock({ rows, onClose, onDone }: { rows: InventoryRow[]; onClose: () => void; onDone: () => void }) {
+  const { L } = useI18n(); const errText = useErrorText(); const [csv, setCsv] = useState(''); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const plan = csv.trim() ? planStockImport(csv, rows) : null;
+  const apply = async () => { if (!plan) return; setBusy(true); setErr(null); try { for (const c of plan.changes) await shop.adjustStock(c.variant_id, c.delta, 'adjust', 'CSV count sheet'); onDone(); } catch (e) { setErr(errText(e)); onDone(); } finally { setBusy(false); } };
+  const pick = (f: File | undefined) => { if (f) void f.text().then(setCsv); };
+  return (
+    <Dialog title={L({ en: 'Import a count sheet', ar: 'استيراد ورقة جرد' })} size="lg" onClose={onClose} footer={<><Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={onClose} /><Button label={L({ en: 'Apply changes', ar: 'تطبيق التغييرات' })} onPress={() => void apply()} loading={busy} disabled={!plan || plan.changes.length === 0 || plan.problems.length > 0} testID="inv-apply" /></>}>
+      <Stack gap={3}>
+        {err ? <Banner tone="danger" body={err} /> : null}
+        <Text tone="text-muted">{L({ en: 'Columns: sku and on_hand (the count you made). Export first to get a sheet in the right shape.', ar: 'الأعمدة: sku و on_hand (العدد الذي أجريته). صدّر أولًا للحصول على ورقة بالشكل الصحيح.' })}</Text>
+        {typeof document !== 'undefined' ? <input type="file" accept=".csv,text/csv" aria-label={L({ en: 'Choose a CSV file', ar: 'اختر ملف CSV' })} data-testid="inv-file" onChange={(e) => pick(e.target.files?.[0])} /> : null}
+        <TextField label={L({ en: 'Or paste it here', ar: 'أو الصقه هنا' })} value={csv} onChangeText={setCsv} multiline testID="inv-paste" />
+        {plan ? <Stack gap={1}>
+          <Text weight="600">{plan.changes.length} {L({ en: 'to change', ar: 'للتغيير' })} · {plan.unchanged} {L({ en: 'unchanged', ar: 'دون تغيير' })} · {plan.problems.length} {L({ en: 'problems', ar: 'مشكلات' })}</Text>
+          {plan.problems.slice(0, 10).map((p) => <Text key={`${p.line}${p.problem}`} tone="danger">{L({ en: 'Line', ar: 'السطر' })} {p.line}: {L(IMPORT_PROBLEM[p.problem])}</Text>)}
+          {plan.changes.slice(0, 20).map((c) => <Text key={c.variant_id}><Ltr>{c.sku}</Ltr>: {c.from} → {c.to}</Text>)}
+        </Stack> : null}
+      </Stack>
+    </Dialog>
+  );
+}

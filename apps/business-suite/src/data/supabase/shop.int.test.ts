@@ -91,4 +91,21 @@ describe.skipIf(!port)('Supabase adapter (shop and payments) against the real da
   it('another company sees none of our shop', async () => {
     await k.as('bea@other.ae'); expect(await k.shop.orders().catch(() => [])).toEqual([]); expect((await k.shop.products().catch(() => [])).length).toBe(0); k.anon(); expect(await k.code(k.shop.catalog('shop-nothere'))).toBe('SHOP_CLOSED');
   });
+
+  it('weight tiers, express, cash on delivery and stacking work through the adapter', async () => {
+    await k.as('karim@demo.ae'); await k.shop.saveZone(null, { name_en: 'Tiered', emirates: ['fujairah'], rate_fils: 100, free_over_fils: null, eta_min: 1, eta_max: 2, active: true, weight_tiers: [{ up_to_g: 1000, rate_fils: 1000 }, { up_to_g: 5000, rate_fils: 2000 }], express_extra_fils: 2500, cod_fee_fils: 1000, cod_max_fils: 60000 });
+    const pid = await k.shop.saveProduct(null, { name_en: 'Weighed beans', status: 'active', variants: [{ sku: 'WB-1', price_fils: 10_000, weight_g: 500 }] }); void pid;
+    const wb = (await k.shop.products()).flatMap((p) => p.variants).find((x) => x.sku === 'WB-1')!; await k.shop.adjustStock(wb.id, 20, 'receive');
+    const line = [{ variant_id: wb.id, qty: 1 }]; k.anon();
+    expect((await k.shop.quote(SLUG, line, '', 'fujairah')).shipping_fils).toBe(1000); expect((await k.shop.quote(SLUG, [{ variant_id: wb.id, qty: 4 }], '', 'fujairah')).shipping_fils).toBe(2000);
+    expect((await k.shop.quote(SLUG, line, '', 'fujairah', { method: 'express' })).shipping_fils).toBe(3500); expect((await k.shop.quote(SLUG, line, '', 'fujairah', { cod: true })).total_fils).toBe(12600);
+    expect(await k.code(k.shop.quote(SLUG, line, '', 'fujairah', { method: 'teleport' as never }))).toBe('INVALID_INPUT');
+    const r = await k.shop.checkout(SLUG, input(line, 'cod-int-0001', { payment_method: 'cod', method: 'express', ship_to: { emirate: 'fujairah', line1: 'Villa 4' } })); expect(r.cod).toBe(true);
+    await k.as('karim@demo.ae'); let o = (await k.shop.orders()).find((x) => x.id === r.order_id)!; expect([o.status, o.payment_status, o.payment_method, o.delivery_method, o.cod_fee_fils]).toEqual(['paid', 'cod_pending', 'cod', 'express', 1000]);
+    await k.shop.setStatus(o.id, 'packed', o.version); o = (await k.shop.orders()).find((x) => x.id === o.id)!; await k.shop.setStatus(o.id, 'shipped', o.version, { tracking: 'T-1', carrier: 'Aramex' }); o = (await k.shop.orders()).find((x) => x.id === o.id)!; await k.shop.setStatus(o.id, 'delivered', o.version);
+    o = (await k.shop.orders()).find((x) => x.id === o.id)!; expect(o.payment_status).toBe('paid'); expect(o.paid_at).not.toBeNull();
+    await k.shop.savePromotion(null, { code: 'ST-A', kind: 'percent', value: 1000, stackable: true }); await k.shop.savePromotion(null, { code: 'ST-B', kind: 'fixed', value: 500, stackable: true }); k.anon();
+    expect((await k.shop.quote(SLUG, [{ variant_id: wb.id, qty: 2 }], 'st-a, st-b', 'fujairah')).discount_fils).toBe(2000 + 500); expect(await k.code(k.shop.quote(SLUG, line, 'st-a,save10', 'fujairah'))).toBe('PROMO_NOT_STACKABLE');
+    await k.as('karim@demo.ae'); await k.shop.saveProduct(pid, { name_en: 'Weighed beans', status: 'draft' });   // leave the shared catalogue as it was
+  });
 });

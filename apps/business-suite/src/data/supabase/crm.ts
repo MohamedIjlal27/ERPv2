@@ -9,6 +9,7 @@ import { leadFeatures, opportunitySummary, type LlmAdapter, fakeLlm } from '@/co
 import type { ForecastRow } from '@/core/forecast';
 import type { AutomationRule, AutomationRun, OutboxRow } from '@/core/automation';
 import type { ReportResult } from '@/core/reports';
+import type { AssignmentRule } from '@/core/records';
 import { ApiError, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
 import { SbCtx, sbError } from './ctx';
 
@@ -156,6 +157,10 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
     async deleteRole(id) { await ctx.write(() => ctx.rpc('role_delete', { p_id: id })); },
     async saveStage(id, patch) { const { name, ...rest } = patch; return ctx.write(() => ctx.rpc<string>('stage_save', { p_id: id, p: { ...rest, ...(name ? { name_en: name.en, name_ar: name.ar } : {}) } })); },
     async deleteStage(id) { await ctx.write(() => ctx.rpc('stage_delete', { p_id: id })); },
+    async assignmentRules() { ctx.need('lead', 'read'); if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); return ctx.q<AssignmentRule[]>(sb.from('assignment_rule').select('*').order('position')); },
+    async saveAssignmentRule(id, patch) { return ctx.write(() => ctx.rpc<string>('assignment_rule_save', { p_id: id, p: patch })); },
+    async deleteAssignmentRule(id) { await ctx.write(() => ctx.rpc('assignment_rule_delete', { p_id: id })); },
+    async moveAssignmentRule(id, dir) { await ctx.write(() => ctx.rpc('assignment_rule_move', { p_id: id, p_dir: dir })); },
     async reorderStage(id, dir) { await ctx.write(() => ctx.rpc('stage_move', { p_id: id, p_dir: dir })); },
     async roles() { ctx.me(); const rows = await ctx.q<R[]>(sb.from('app_role').select('*').order('name')); return rows.map((r) => ({ id: r.id as string, name: r.name as string, parentId: (r.parent_id as string | null) ?? null }) satisfies Role); },
     async permissionSets() {
