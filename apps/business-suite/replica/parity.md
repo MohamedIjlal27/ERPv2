@@ -177,3 +177,9 @@ Still open must-haves (12), none of them buildable here without your accounts or
 - UAE-ready out of the box (AED, 5% VAT, Arabic RTL, visa reminders, WPS
 
 Verdict: still **not shippable** (must-haves open, no real mail relay, payment provider, native build or load test, no legal or accountant review of the payslip, tax invoice, VAT, WPS and gratuity wording).
+
+## Round 5 (2026-12-10): purchasing, accounting, manufacturing
+
+Three new modules (suppliers and purchase orders, a double-entry ledger with reports and a VAT summary, bills of materials and production orders). Feature score **87.5%**; must-haves done **86 of 98** (the 11 new rows are all done; the 12 still open are the same ones as before). Verdict unchanged: **not shippable** (your accounts, devices, and accountant or legal review are still needed; accounting figures in particular must be reviewed by your accountant before any VAT return or accounts rely on them).
+
+Not started: projects and time tracking, marketing campaigns and email lists, a customer help portal for the service desk, warehouse locations and transfers, bank reconciliation, fixed assets and depreciation, payroll postings to the ledger.

@@ -1,0 +1,74 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { fakeAccounting as acct, fakePurchasing as buy, resetBooks } from './books';
+import { fakeApi, resetDb } from './index';
+import { resetHr } from './hr';
+import { fakeShop as shop, resetShop } from './shop';
+
+const NOW = new Date('2026-12-05T08:00:00Z'); const SLUG = 'gulf-trading';
+const as = async (u: string) => { await fakeApi.signIn(u); };
+const code = async (p: Promise<unknown>) => { try { await p; return 'OK'; } catch (e) { return (e as { code?: string }).code ?? String(e); } };
+const mem = () => { const m = new Map<string, string>(); (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
+beforeEach(() => { mem(); resetDb(NOW); resetHr(NOW); resetShop(NOW); resetBooks(NOW); });
+const today = () => new Date().toISOString().slice(0, 10);
+
+describe('purchasing (demo)', () => {
+  it('separate rights, totals with VAT, receiving adds stock, paying only what was received', async () => {
+    await as('u-karim'); const sid = (await buy.suppliers())[0]!.id; const v = (await buy.variants()).find((x) => x.sku === 'HB-250')!;
+    expect(await code(buy.saveSupplier(null, { name: ' gulf beans trading ' }))).toBe('DUPLICATE_NAME'); expect(await code(buy.saveSupplier(null, { name: 'Bad', trn: '123' }))).toBe('INVALID_INPUT');
+    const id = await buy.saveOrder(null, { supplier_id: sid, lines: [{ variant_id: v.id, qty: 10, unit_cost_fils: 5000 }] }); let o = (await buy.orders()).find((x) => x.id === id)!; expect([o.subtotal_fils, o.vat_fils, o.total_fils]).toEqual([50000, 2500, 52500]); expect(o.number).toMatch(/^PO-\d{4}-\d{6}$/);
+    expect(await code(buy.saveOrder(null, { supplier_id: sid, lines: [{ variant_id: v.id, qty: 0, unit_cost_fils: 5 }] }))).toBe('INVALID_INPUT'); expect(await code(buy.setStatus(id, 'sent', 99))).toBe('STALE_VERSION');
+    await buy.setStatus(id, 'sent', o.version); expect(await code(buy.saveOrder(id, { note: 'x' }))).toBe('LOCKED'); const line = (await buy.lines(id))[0]!;
+    expect(await code(buy.receive(id, [{ line_id: line.id, qty: 4 }]))).toBe('FORBIDDEN'); await as('u-reem'); expect(await code(buy.saveSupplier(null, { name: 'Nope' }))).toBe('FORBIDDEN'); expect(await code(buy.pay(id, 100, 'bank', ''))).toBe('FORBIDDEN');
+    const before = (await shop.inventory()).find((i) => i.sku === 'HB-250')!.on_hand; expect(await code(buy.receive(id, [{ line_id: line.id, qty: 11 }]))).toBe('INVALID_INPUT');
+    await buy.receive(id, [{ line_id: line.id, qty: 4 }]); o = (await buy.orders()).find((x) => x.id === id)!; expect([o.status, o.received_value_fils]).toEqual(['partial', 21000]);
+    await as('u-sami'); expect(await code(buy.pay(id, 21001, 'bank', ''))).toBe('INVALID_AMOUNT'); await buy.pay(id, 10000, 'bank', 'TRX-1'); await as('u-reem'); await buy.receive(id, [{ line_id: line.id, qty: 6 }]); await as('u-sami');
+    o = (await buy.orders()).find((x) => x.id === id)!; expect([o.status, o.paid_fils]).toEqual(['received', 10000]); expect((await shop.inventory()).find((i) => i.sku === 'HB-250')!.on_hand).toBe(before + 10); expect((await buy.payments(id)).length).toBe(1);
+    const id2 = await buy.saveOrder(null, { supplier_id: sid, lines: [{ variant_id: v.id, qty: 1, unit_cost_fils: 100 }] }); expect(await code(buy.pay(id2, 1, 'bank', ''))).toBe('NOTHING_RECEIVED');
+    await as('u-sana'); expect(await code(buy.suppliers())).toBe('FORBIDDEN');
+  });
+});
+
+describe('accounting (demo)', () => {
+  it('purchases post themselves, balance, and a manual journal is checked, locked, reversed once', async () => {
+    await as('u-sami'); const sid = (await buy.suppliers())[0]!.id; const v = (await buy.variants()).find((x) => x.sku === 'HB-250')!;
+    const id = await buy.saveOrder(null, { supplier_id: sid, lines: [{ variant_id: v.id, qty: 10, unit_cost_fils: 5000 }] }); const o = (await buy.orders()).find((x) => x.id === id)!; await buy.setStatus(id, 'sent', o.version); const line = (await buy.lines(id))[0]!; await buy.receive(id, [{ line_id: line.id, qty: 10 }]); await buy.pay(id, 20000, 'bank', '');
+    const t = await acct.trialBalance(today()); expect(t.reduce((s, r) => s + r.debit_fils, 0)).toBe(t.reduce((s, r) => s + r.credit_fils, 0)); const bs = await acct.balanceSheet(today()); expect(bs.balanced).toBe(true); expect(bs.liabilities.find((x) => x.code === '2000')!.amount_fils).toBe(52500 - 20000);
+    const vat = await acct.vatSummary(today(), today()); expect([vat.input_vat_fils, vat.purchases_fils]).toEqual([2500, 50000]);
+    const entries = await acct.entries(); expect(entries.filter((e) => e.source === 'receipt').length).toBe(1); expect(entries.filter((e) => e.source === 'supplier_payment').length).toBe(1); expect(entries[0]!.number).toMatch(/^JE-\d{4}-\d{6}$/);
+    await as('u-hamad'); const bank = (await acct.accounts()).find((a) => a.system_key === 'bank')!; const eq = (await acct.accounts()).find((a) => a.system_key === 'equity')!;
+    expect(await code(acct.postJournal(today(), 'bad', [{ account_id: bank.id, debit_fils: 100 }, { account_id: eq.id, credit_fils: 90 }]))).toBe('UNBALANCED'); expect(await code(acct.postJournal(today(), 'x', [{ account_id: bank.id, debit_fils: 100 }]))).toBe('INVALID_INPUT');
+    expect(await code(acct.postJournal(today(), 'both', [{ account_id: bank.id, debit_fils: 100, credit_fils: 100 }, { account_id: eq.id, credit_fils: 0 }]))).toBe('INVALID_INPUT');
+    const je = await acct.postJournal(today(), 'Opening capital', [{ account_id: bank.id, debit_fils: 10_000_000 }, { account_id: eq.id, credit_fils: 10_000_000 }]); const rev = await acct.reverse(je); expect(await code(acct.reverse(je))).toBe('ALREADY_REVERSED'); expect(await code(acct.reverse(rev))).toBe('INVALID_STATE');
+    expect((await acct.ledger(bank.id, today(), today())).lines.length).toBeGreaterThan(2);
+    await acct.lock(new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)); expect(await code(acct.postJournal(new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10), 'old', [{ account_id: bank.id, debit_fils: 1 }, { account_id: eq.id, credit_fils: 1 }]))).toBe('PERIOD_LOCKED'); await acct.lock(null);
+    await as('u-sami'); expect(await code(acct.postJournal(today(), 'x', []))).toBe('FORBIDDEN'); expect((await acct.entries()).length).toBeGreaterThan(0); expect(await code(acct.lock(null))).toBe('FORBIDDEN');
+    await as('u-sana'); expect(await code(acct.entries())).toBe('FORBIDDEN');
+  });
+  it('a paid shop order posts sales, VAT and cost; a refund posts the return', async () => {
+    const q = await shop.checkout(SLUG, { lines: [{ variant_id: 'sv-hb1', qty: 1 }], idempotency_key: 'acct-key-0001', customer: { name: 'A B', email: 'ab@mail.example' }, ship_to: { emirate: 'dubai', line1: 'x' } }); await shop.simulateProvider(q.payment_ref, 'succeeded');
+    await as('u-hamad'); const p = await acct.profitAndLoss(today(), today()); expect(p.income_fils).toBe(10000 + 1500); expect(p.expenses_fils).toBe(6000); const v = await acct.vatSummary(today(), today()); expect(v.output_vat_fils).toBe(575);
+    await as('u-sami'); const o = (await shop.orders()).find((x) => x.id === q.order_id)!; await shop.refundPartial(o.id, 6000, [], 'goodwill'); await as('u-hamad'); const v2 = await acct.vatSummary(today(), today()); expect(v2.output_vat_fils).toBeLessThan(575); expect((await acct.balanceSheet(today())).balanced).toBe(true);
+    expect((await acct.entries()).some((e) => e.source === 'refund')).toBe(true);
+  });
+  it('chart of accounts: codes unique, system accounts protected, used accounts keep their type', async () => {
+    await as('u-hamad'); const id = await acct.saveAccount(null, { code: '6200', name_en: 'Rent', type: 'expense' }); expect(await code(acct.saveAccount(null, { code: '6200', name_en: 'Dup', type: 'expense' }))).toBe('DUPLICATE_CODE'); expect(await code(acct.saveAccount(null, { code: 'x', name_en: 'Bad', type: 'expense' }))).toBe('INVALID_INPUT');
+    const bank = (await acct.accounts()).find((a) => a.system_key === 'bank')!; expect(await code(acct.saveAccount(bank.id, { active: false }))).toBe('SYSTEM_ACCOUNT'); await acct.saveAccount(bank.id, { name_en: 'Main bank' });
+    await acct.postJournal(today(), 'Rent', [{ account_id: id, debit_fils: 100 }, { account_id: bank.id, credit_fils: 100 }]); expect(await code(acct.saveAccount(id, { type: 'asset' }))).toBe('ACCOUNT_IN_USE');
+  });
+});
+
+import { fakeManufacturing as mfg } from './books';
+describe('manufacturing (demo)', () => {
+  it('recipe, production order, separate rights; finishing takes components out and finished goods in at the right cost', async () => {
+    await as('u-sami'); const vs = await mfg.variants(); const bean = vs.find((v) => v.sku === 'HB-250')!; const mug = vs.find((v) => v.sku === 'MUG-WH')!; const box = vs.find((v) => v.sku === 'GC-200')!;
+    expect(await code(mfg.saveBom(null, { variant_id: box.id, lines: [{ variant_id: box.id, qty: 1 }] }))).toBe('INVALID_INPUT'); expect(await code(mfg.saveBom(null, { variant_id: box.id, lines: [] }))).toBe('INVALID_INPUT');
+    const bid = await mfg.saveBom(null, { variant_id: box.id, yield_qty: 2, lines: [{ variant_id: bean.id, qty: 3 }, { variant_id: mug.id, qty: 1 }] }); expect(await code(mfg.saveBom(null, { variant_id: box.id, lines: [{ variant_id: bean.id, qty: 1 }] }))).toBe('DUPLICATE_BOM');
+    const oid = await mfg.saveOrder(null, { bom_id: bid, runs: 5 }); let o = (await mfg.orders()).find((x) => x.id === oid)!; expect(o.number).toMatch(/^MO-\d{4}-\d{6}$/); await mfg.setStatus(oid, 'released', o.version); expect(await code(mfg.saveBom(bid, { lines: [{ variant_id: bean.id, qty: 2 }] }))).toBe('IN_USE');
+    await as('u-reem'); expect(await code(mfg.saveBom(null, {}))).toBe('FORBIDDEN'); const before = (await mfg.variants()).reduce<Record<string, number>>((m, v) => ({ ...m, [v.id]: v.free }), {});
+    await mfg.complete(oid); o = (await mfg.orders()).find((x) => x.id === oid)!; expect([o.status, o.produced_qty]).toEqual(['done', 10]); const after = await mfg.variants();
+    expect(after.find((v) => v.id === bean.id)!.free).toBe(before[bean.id]! - 15); expect(after.find((v) => v.id === mug.id)!.free).toBe(before[mug.id]! - 5); expect(after.find((v) => v.id === box.id)!.free).toBe(before[box.id]! + 10);
+    expect(await code(mfg.complete(oid))).toBe('INVALID_STATE');
+    await as('u-sami'); const big = await mfg.saveOrder(null, { bom_id: bid, runs: 5000 }); const ob = (await mfg.orders()).find((x) => x.id === big)!; await mfg.setStatus(big, 'released', ob.version); await as('u-reem'); expect(await code(mfg.complete(big))).toBe('SHORT_OF_STOCK');
+    await as('u-sana'); expect(await code(mfg.boms())).toBe('FORBIDDEN');
+  });
+});

@@ -324,3 +324,22 @@ export const fakeShop: ShopApi = {
 };
 
 fileGuards.shop_product = (id, write) => { const h = who(); return db.products.some((p) => p.id === id) && (h.isAdmin || h.can('shop_catalog', write ? 'edit' : 'read')); };
+
+// ---------------------------------------------------------------- what purchasing and accounting need from the shop (the demo's equivalent of reading the shop tables)
+/** every variant with its product name and last cost */
+export const shopVariants = () => db.variants.map((v) => ({ id: v.id, sku: v.sku, product: db.products.find((p) => p.id === v.product_id)?.name_en ?? '', cost_fils: v.cost_fils ?? null }));
+/** goods received: stock goes up and the variant's cost follows the last price paid */
+export function receiveStock(variantId: string, qty: number, ref: string, costFils: number) {
+  const v = db.variants.find((x) => x.id === variantId); const i = db.inv.find((x) => x.variant_id === variantId); if (!v || !i) return;
+  i.on_hand += qty; v.cost_fils = costFils; db.moves.push({ id: nid('m'), variant_id: variantId, delta: qty, kind: 'receive', ref, note: 'purchase order', at: new Date().toISOString() }); save();
+}
+/** what the ledger is built from: paid orders with the cost of their lines, and the refund events */
+export function ledgerFeed() {
+  const cost = (variantId: string | null) => db.variants.find((v) => v.id === variantId)?.cost_fils ?? 0;
+  return clone({ orders: db.orders.map((o) => ({ ...o, cost_fils: db.lines.filter((l) => l.order_id === o.id).reduce((s, l) => s + l.qty * cost(l.variant_id), 0), cod: o.payment_method === 'cod' })), events: db.events.filter((e) => e.kind === 'refunded' || e.kind === 'partial_refund') });
+}
+/** free stock (on hand less what shoppers have reserved) */
+export const freeStock = (variantId: string) => { const i = db.inv.find((x) => x.variant_id === variantId); return i ? i.on_hand - i.reserved : 0; };
+/** a stock move made by production: negative takes components out, positive brings finished goods in */
+export function moveStock(variantId: string, delta: number, kind: 'receive' | 'adjust', ref: string, note: string) { const i = db.inv.find((x) => x.variant_id === variantId); if (!i) return; i.on_hand += delta; db.moves.push({ id: nid('m'), variant_id: variantId, delta, kind, ref, note, at: new Date().toISOString() }); save(); }
+export function setVariantCost(variantId: string, cost: number) { const v = db.variants.find((x) => x.id === variantId); if (v) { v.cost_fils = cost; save(); } }

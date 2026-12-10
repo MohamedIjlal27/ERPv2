@@ -10,8 +10,8 @@ run "unit tests (business-suite)"            npm run suite:test
 run "database tests (RLS, roles, audit)"     bash apps/business-suite/supabase/tests/run.sh
 run "existing apps and shared packages"      npx vitest run
 run "web export (npm run build equivalent)"  npm run export -w business-suite
-run "adapter against a real database (49 tests)" bash apps/business-suite/supabase/tests/integration.sh
-run "same tests through the Node server, plus server tests (70)" env SUITE_KIT=http bash apps/business-suite/supabase/tests/integration.sh
+run "adapter against a real database (52 tests)" bash apps/business-suite/supabase/tests/integration.sh
+run "same tests through the Node server, plus server tests (73)" env SUITE_KIT=http bash apps/business-suite/supabase/tests/integration.sh
 run "end to end + axe (390 and 1440)"        bash -c 'cd apps/business-suite && npx playwright test'
 run "live-mode build, sign-in in a browser (network mocked)" bash -c 'cd apps/business-suite && npm run e2e:live'
 run "edge function shared file in sync" bash -c 'cd apps/business-suite && node scripts/sync-functions.mjs >/dev/null && git diff --quiet --no-index supabase/functions/_shared/crypto.ts ../../packages/crypto/src/index.ts'

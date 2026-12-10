@@ -199,3 +199,13 @@ Also fixed: the module switch overflowed in the sidebar with five tabs; it now w
 | Through the real database | 49 pass (adapters); through the Node server 70 pass (adds product photos, expiry and low-stock email text, cash-on-delivery email) |
 | Browser at 390 and 1440 with axe | kiosk, print documents and inventory CSV, cash on delivery and express, saved cart, product photo, search, assignment rules |
 Found and fixed on the way: the SQL and TypeScript price functions disagreed on the order of stacked codes (now alphabetical in both), and views written as `select x.*` did not show new columns.
+
+## Purchasing, accounting and manufacturing
+
+| Layer | Result |
+| --- | --- |
+| Unit | posting rules and reports (`core/ledger.test.ts`, same numbers as the database), demo store tests for all three modules |
+| Database | `76_purchasing` (24), `77_accounting` (about 40), `78_manufacturing` (20); the whole suite passes (entries stay balanced across every earlier test) |
+| Through the real database | 52 pass; through the Node server 73 pass (adds purchasing, accounting and manufacturing flows with every permission case) |
+| Browser at 390 and 1440 with axe | purchase order through receiving, payment, journal and reports; manual entry that must balance, reversal, chart; recipe, production order, floor confirmation |
+Found and fixed on the way: the balance check at commit must run as the table owner (it was refused for normal users), and an explicit null date must fall back to today.
