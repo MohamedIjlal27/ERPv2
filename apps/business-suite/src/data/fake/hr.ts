@@ -3,7 +3,7 @@ import { dubaiDate } from '@kit/dates';
 import { addDaysIso, buildSif, canApproveFor, canSeeEmployee, checkLeaveRequest, daysBetween, EXPIRY_DOCS, expiryThreshold, gratuityStub, isValidIsoDate, ledgerBalance, monthlyAccrual, monthStart, UAE_WEEKEND, validateSif, wouldCycle,
   type Calendar, type Employee, type ExpiryDoc, type LeaveRequest, type LeaveType, type LedgerEntry } from '@/core/hr';
 import { ApiError } from '../types';
-import type { Application, AttendanceRow, Candidate, Department, ExpenseCategory, ExpenseClaim, ExpenseLine, Holiday, HrApi, HrDocument, HrMe, HrNotification, Opening, PayLine, PaySheet, Position, PrivateDates, PrivateValues, Stage } from '../hrTypes';
+import type { Application, AttendanceRow, Candidate, Department, ExpenseCategory, ExpenseClaim, ExpenseLine, Holiday, HrApi, HrDocument, HrMe, HrNotification, Opening, PayLine, PaySheet, Payslip, Position, PrivateDates, PrivateValues, Stage } from '../hrTypes';
 import { hrHost, notifyChange } from './index';
 
 const KEY = 'bs:fake:hr:v1';
@@ -397,7 +397,20 @@ export const fakeHr: HrApi = {
       db.sheetLines.push({ sheet_id: s.id, employee_id: l.employee_id, name: e.name_en, basic_fils: l.basic_fils, allowances_fils: l.allowances_fils ?? 0, deductions_fils: l.deductions_fils ?? 0, unpaid_days: l.unpaid_days ?? 0, bank_routing: l.bank_routing ?? '' }); }
     w.h.audit('update', 'pay_sheet', s.id, 'lines saved (amounts not logged)'); save(); return s.id;
   },
-  async finalizePaySheet(id) { await init(); need(who().h.can('payroll', 'edit')); const s = db.sheets.find((x) => x.id === id); if (!s || s.status !== 'draft') throw new ApiError('INVALID_STATE'); s.status = 'final'; save(); },
+  async finalizePaySheet(id) {
+    await init(); need(who().h.can('payroll', 'edit')); const s = db.sheets.find((x) => x.id === id); if (!s || s.status !== 'draft') throw new ApiError('INVALID_STATE'); s.status = 'final';
+    for (const l of db.sheetLines.filter((x) => x.sheet_id === id)) { const e = db.employees.find((x) => x.id === l.employee_id); if (e && e.status !== 'left' && !e.anonymised_at) notify(e.user_id, 'hr_payslip', `payslip:${id}:${e.id}`, { month: s.month.slice(0, 7), line_id: `${id}:${e.id}` }); }
+    save();
+  },
+  async myPayslips() { await init(); const w = who(); if (!w.mineId) return []; return db.sheets.filter((s) => s.status === 'final' && db.sheetLines.some((l) => l.sheet_id === s.id && l.employee_id === w.mineId)).sort((a, b) => b.month.localeCompare(a.month)).map((s) => ({ id: `${s.id}:${w.mineId}`, month: s.month })); },
+  async payslipsOfSheet(sid) { await init(); need(who().h.can('payroll', 'read')); if (!db.sheets.some((s) => s.id === sid)) throw new ApiError('NOT_FOUND'); return db.sheetLines.filter((l) => l.sheet_id === sid).map((l) => ({ id: `${sid}:${l.employee_id}`, employee_id: l.employee_id, name: db.employees.find((e) => e.id === l.employee_id)?.name_en ?? '' })).sort((a, b) => a.name.localeCompare(b.name)); },
+  async payslip(lineId): Promise<Payslip> {
+    await init(); const w = who(); const [sid, eid] = lineId.split(':'); const s = db.sheets.find((x) => x.id === sid); const l = db.sheetLines.find((x) => x.sheet_id === sid && x.employee_id === eid); const e = db.employees.find((x) => x.id === eid);
+    if (!s || !l || !e) throw new ApiError('NOT_FOUND'); const payroll = w.h.can('payroll', 'read'); if (!(payroll || (e.id === w.mineId && s.status === 'final'))) throw new ApiError('NOT_FOUND');
+    w.h.audit('read', 'payslip', lineId, 'pay');
+    return { line_id: lineId, month: s.month, status: s.status, company: w.h.companyName, employee: { name_en: e.name_en, name_ar: e.name_ar, number: e.number, hire_date: e.hire_date, department: db.departments.find((d) => d.id === e.department_id)?.name_en ?? null, position: db.positions.find((p) => p.id === e.position_id)?.title_en ?? null },
+      basic_fils: l.basic_fils, allowances_fils: l.allowances_fils, deductions_fils: l.deductions_fils, unpaid_days: l.unpaid_days, net_fils: l.basic_fils + l.allowances_fils - l.deductions_fils };
+  },
   async wpsFile(id) {
     await init(); const w = who(); need(w.h.can('payroll', 'read')); const s = db.sheets.find((x) => x.id === id); if (!s) throw new ApiError('NOT_FOUND'); if (s.status !== 'final') throw new ApiError('INVALID_STATE', 'sheet must be final');
     const lines = []; for (const l of db.sheetLines.filter((x) => x.sheet_id === id)) { const p = await readForPayroll(l.employee_id);

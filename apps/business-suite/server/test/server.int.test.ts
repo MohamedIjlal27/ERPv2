@@ -1,0 +1,72 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { makeHttpKit, type HttpKit } from '../../src/data/server/testkit';
+import { Auth } from '../src/auth.ts';
+import { createApp } from '../src/http.ts';
+import { Scheduler, standardJobs } from '../src/jobs.ts';
+
+const port = Number(process.env.SUITE_PGPORT ?? 0);
+describe.skipIf(!port || process.env.SUITE_KIT !== 'http')('the Node server against a real database', () => {
+  let k: HttpKit; let base = '';
+  const call = async (path: string, body: unknown = {}, headers: Record<string, string> = {}, method = 'POST') => { const r = await fetch(`${base}${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined }); let j: Record<string, any> = {}; try { j = await r.json(); } catch { /* */ } return { status: r.status, j, headers: r.headers }; };
+  const login = async (email: string) => { await k.db.owner((q) => q('delete from server.login_code where email = $1', [email])); await call('/auth/otp', { email }); const r = await call('/auth/verify', { email, token: k.sent.get(email) }); return r.j.access_token as string; };
+  beforeAll(async () => { k = makeHttpKit(port); base = await k.base(); });
+  afterAll(async () => { await k.close(); });
+
+  it('sign-in: unknown people are refused, one code a minute, five wrong tries lock the code, a code works once and expires', async () => {
+    expect((await call('/auth/otp', { email: 'nobody@nowhere.example' })).status).toBe(400); expect((await call('/auth/otp', { email: 'not an email' })).status).toBe(400);
+    await k.db.owner((q) => q("delete from server.login_code where email = 'sana@demo.ae'")); expect((await call('/auth/otp', { email: 'sana@demo.ae' })).status).toBe(200); expect((await call('/auth/otp', { email: 'sana@demo.ae' })).status).toBe(429);
+    for (let i = 0; i < 5; i++) expect((await call('/auth/verify', { email: 'sana@demo.ae', token: '000000' })).status).toBe(400);
+    expect((await call('/auth/verify', { email: 'sana@demo.ae', token: k.sent.get('sana@demo.ae') })).status).toBe(400);   // locked even with the right code
+    const t = await login('omar@demo.ae'); expect(t).toBeTruthy(); expect((await call('/auth/verify', { email: 'omar@demo.ae', token: k.sent.get('omar@demo.ae') })).status).toBe(400);   // replay
+    await k.db.owner((q) => q("delete from server.login_code where email = 'omar@demo.ae'")); await call('/auth/otp', { email: 'omar@demo.ae' }); await k.db.owner((q) => q("update server.login_code set expires_at = now() - interval '1 minute' where email = 'omar@demo.ae'"));
+    expect((await call('/auth/verify', { email: 'omar@demo.ae', token: k.sent.get('omar@demo.ae') })).status).toBe(400);
+    const stored = (await k.db.owner((q) => q("select code_hash from server.login_code limit 1"))).rows[0] as { code_hash?: string } | undefined; if (stored) expect(stored.code_hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('a token works until sign-out, then never again; tampered tokens and deactivated people are refused', async () => {
+    const t = await login('karim@demo.ae'); expect((await call('/rpc/session_info', {}, { authorization: `Bearer ${t}` })).j.data.user.name).toBe('Karim');
+    expect((await call('/rpc/session_info', {}, { authorization: `Bearer ${t.slice(0, -2)}xx` })).status).toBe(401);
+    await call('/auth/logout', {}, { authorization: `Bearer ${t}` }); k.cfg.jwtTtlSeconds; expect((await call('/rpc/session_info', {}, { authorization: `Bearer ${t}` })).status).toBe(401);
+    const t2 = await login('maya@demo.ae'); await k.db.owner((q) => q("update user_profile set active = false where email = 'maya@demo.ae'")); expect((await call('/rpc/session_info', {}, { authorization: `Bearer ${t2}` })).status).toBe(401);
+    await k.db.owner((q) => q("update user_profile set active = true where email = 'maya@demo.ae'"));
+    const all = await login('dana@demo.ae'); const other = await login('dana@demo.ae'); await call('/auth/logout-all', {}, { authorization: `Bearer ${all}` }); expect((await call('/auth/session', {}, { authorization: `Bearer ${other}` })).j.user).toBeNull();
+  });
+
+  it('the database decides: anonymous callers see nothing private, staff cannot call set-up functions, odd queries are refused', async () => {
+    expect((await call('/rest', { table: 'user_profile', mode: 'select' })).j.data).toEqual([]); expect((await call('/rest', { table: 'login_code', mode: 'select' })).status).not.toBe(200);
+    const t = await login('karim@demo.ae'); const auth = { authorization: `Bearer ${t}` };
+    expect((await call('/rpc/bootstrap_company', { args: { p_name: 'Evil' } }, auth)).status).toBe(403);
+    expect((await call('/rest', { table: 'user_profile', mode: 'delete' }, auth)).status).toBe(400); expect((await call('/rest', { table: 'user_profile; drop table x', mode: 'select' }, auth)).status).not.toBe(200);
+    expect((await call('/rest', { table: 'company', mode: 'select', filters: [{ op: 'eq', col: "id' or '1'='1", val: 1 }] }, auth)).status).toBe(400);
+    expect((await call('/rpc/pg_sleep', { args: { seconds: 5 } }, auth)).status).toBe(404); expect((await call('/rest', { table: 'pg_shadow', mode: 'select' }, auth)).status).not.toBe(200);
+    expect(((await call('/rest', { table: 'company', mode: 'select' }, auth)).j.data as unknown[]).length).toBe(1);   // only their own company
+  });
+
+  it('functions: signed-in ones refuse anonymous callers; the payment callback takes a signed raw body in headers', async () => {
+    expect((await call('/functions/hr-private', { op: 'read', employee_id: 'x' })).status).toBe(401); expect((await call('/functions/unknown', {})).status).toBe(404);
+    const body = JSON.stringify({ id: 'evt-h', ref: 'nope', result: 'succeeded', amount_fils: 1 }); const ts = String(Math.floor(Date.now() / 1000));
+    expect((await call('/functions/payment-webhook', body, { 'x-signature': 'bad', 'x-timestamp': ts })).status).toBe(401); expect((await call('/functions/payment-webhook', body)).status).toBe(401);
+    const { signEvent } = await import('../../src/core/psp'); const sig = await signEvent(body, Number(ts), 'test-secret'); const ok = await call('/functions/payment-webhook', body, { 'x-signature': sig, 'x-timestamp': ts }); expect(ok.status).toBe(200); expect(typeof ok.j.data.result).toBe('string');
+  });
+
+  it('limits and headers: big bodies are refused, no CORS without an allow list, security headers are set, health works', async () => {
+    expect((await call('/rest', 'x'.repeat(1_100_000))).status).toBe(413); const r = await fetch(`${base}/healthz`, { headers: { origin: 'https://evil.example' } });
+    expect(r.status).toBe(200); expect(r.headers.get('access-control-allow-origin')).toBeNull(); expect(r.headers.get('x-frame-options')).toBe('DENY'); expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  });
+
+  it('serves the built app from a folder, falls back to index.html, and never leaves the folder', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'suite-static-')); writeFileSync(join(dir, 'index.html'), '<h1>app</h1>'); writeFileSync(join(dir, 'secret-outside.txt'), 'no');
+    const app = createApp({ ...k.cfg, staticDir: dir }, k.db, k.cat, new Auth(k.db, k.cfg, { send: async () => undefined } as never), () => undefined); await new Promise<void>((ok) => app.listen(0, '127.0.0.1', ok)); const p = (app.address() as { port: number }).port;
+    expect(await (await fetch(`http://127.0.0.1:${p}/crm/leads`)).text()).toContain('<h1>app</h1>'); const t = await fetch(`http://127.0.0.1:${p}/..%2F..%2Fetc%2Fpasswd`); expect(await t.text()).toContain('<h1>app</h1>');
+    await new Promise<void>((ok) => app.close(() => ok())); void createServer;
+  });
+
+  it('scheduled jobs run once at a time and are recorded', async () => {
+    const jobs = standardJobs(k.db, k.cat); const sch = new Scheduler(k.db, jobs, () => undefined); for (const j of jobs) await sch.runOnce(j);
+    const runs = (await k.db.owner((q) => q('select job, ok, detail from server.job_run order by id'))).rows as { job: string; ok: boolean; detail: string }[]; expect(runs.map((r) => r.job)).toEqual(jobs.map((j) => j.name)); expect(runs.every((r) => r.ok)).toBe(true);
+  });
+});

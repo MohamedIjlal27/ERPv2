@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Link, usePathname, useRouter } from 'expo-router';
-import { BarChart3, BookUser, Building2, CalendarCheck, ClipboardList, FileText, Gauge, Home, KeyRound, LayoutDashboard, Menu, Moon, Package, Settings, ShieldCheck, Sun, Target, TrendingUp, Upload, UserRound, Users, Workflow, Briefcase, CalendarDays, Clock, Network, Receipt, ShieldAlert, Wallet, ShoppingBag, Boxes, Tag, Truck } from 'lucide-react-native';
+import { BarChart3, BookUser, Building2, CalendarCheck, ClipboardList, FileText, Gauge, Home, KeyRound, LayoutDashboard, Menu, Moon, Package, Settings, ShieldCheck, Sun, Target, TrendingUp, Upload, UserRound, Users, Workflow, Briefcase, CalendarDays, Clock, Network, Receipt, ShieldAlert, Wallet, ShoppingBag, Boxes, Tag, Truck, LifeBuoy } from 'lucide-react-native';
 import { api, hr, shop } from '@/data';
 import { BRAND } from '@/brand';
 import { useI18n, type Pair } from '@/i18n';
@@ -20,7 +20,7 @@ const CRM: Item[] = [
   { href: '/crm/dashboards', label: { en: 'Dashboards', ar: 'لوحات المعلومات' }, icon: LayoutDashboard }, { href: '/crm/import', label: { en: 'Import and export', ar: 'الاستيراد والتصدير' }, icon: Upload },
 ];
 const ADMIN: Item[] = [
-  { href: '/admin/setup', label: { en: 'Setup guide', ar: 'دليل الإعداد' }, icon: ClipboardList, admin: true }, { href: '/admin/stages', label: { en: 'Pipeline stages', ar: 'مراحل المسار' }, icon: Workflow, admin: true },
+  { href: '/admin/setup', label: { en: 'Setup guide', ar: 'دليل الإعداد' }, icon: ClipboardList, admin: true }, { href: '/admin/automation', label: { en: 'Automation', ar: 'الأتمتة' }, icon: Workflow, admin: true }, { href: '/admin/email', label: { en: 'Email outbox', ar: 'البريد الصادر' }, icon: FileText, admin: true }, { href: '/admin/stages', label: { en: 'Pipeline stages', ar: 'مراحل المسار' }, icon: Workflow, admin: true },
   { href: '/admin/users', label: { en: 'Users and roles', ar: 'المستخدمون والأدوار' }, icon: Users, admin: true }, { href: '/admin/permissions', label: { en: 'Permission sets', ar: 'مجموعات الصلاحيات' }, icon: KeyRound, admin: true },
   { href: '/admin/fields', label: { en: 'Custom fields', ar: 'الحقول المخصصة' }, icon: ClipboardList, admin: true }, { href: '/admin/audit', label: { en: 'Audit log', ar: 'سجل التدقيق' }, icon: ShieldCheck, admin: true },
   { href: '/admin/privacy', label: { en: 'Privacy centre', ar: 'مركز الخصوصية' }, icon: UserRound, admin: true }, { href: '/admin/settings', label: { en: 'Settings', ar: 'الإعدادات' }, icon: Settings, admin: true },
@@ -29,31 +29,35 @@ const HR: Item[] = [
   { href: '/hr', label: { en: 'My day', ar: 'يومي' }, icon: Home }, { href: '/hr/employees', label: { en: 'People', ar: 'الموظفون' }, icon: Users }, { href: '/hr/org', label: { en: 'Org chart', ar: 'الهيكل التنظيمي' }, icon: Network },
   { href: '/hr/leave', label: { en: 'Time off', ar: 'الإجازات' }, icon: CalendarDays }, { href: '/hr/attendance', label: { en: 'Attendance', ar: 'الحضور' }, icon: Clock },
   { href: '/hr/expenses', label: { en: 'Expenses', ar: 'المصروفات' }, icon: Receipt }, { href: '/hr/recruitment', label: { en: 'Recruitment', ar: 'التوظيف' }, icon: Briefcase, hrRight: 'recruit' },
-  { href: '/hr/expiry', label: { en: 'Documents and expiry', ar: 'المستندات والانتهاء' }, icon: ShieldAlert }, { href: '/hr/setup', label: { en: 'HR setup', ar: 'إعداد الموارد' }, icon: Settings, hrRight: 'setup' }, { href: '/hr/payroll', label: { en: 'Pay sheet and WPS', ar: 'كشف الرواتب وWPS' }, icon: Wallet, hrRight: 'payroll' },
+  { href: '/hr/expiry', label: { en: 'Documents and expiry', ar: 'المستندات والانتهاء' }, icon: ShieldAlert }, { href: '/hr/reports', label: { en: 'People reports', ar: 'تقارير الموظفين' }, icon: BarChart3 }, { href: '/hr/setup', label: { en: 'HR setup', ar: 'إعداد الموارد' }, icon: Settings, hrRight: 'setup' }, { href: '/hr/payslips', label: { en: 'Payslips', ar: 'كشوف الرواتب' }, icon: FileText }, { href: '/hr/payroll', label: { en: 'Pay sheet and WPS', ar: 'كشف الرواتب وWPS' }, icon: Wallet, hrRight: 'payroll' },
 ];
 const SHOP: Item[] = [
   { href: '/shop', label: { en: 'Orders', ar: 'الطلبات' }, icon: ShoppingBag, shopRight: 'orders' }, { href: '/shop/products', label: { en: 'Products', ar: 'المنتجات' }, icon: Tag, shopRight: 'catalog' }, { href: '/shop/inventory', label: { en: 'Inventory', ar: 'المخزون' }, icon: Boxes, shopRight: 'inventory' },
-  { href: '/shop/customers', label: { en: 'Customers', ar: 'العملاء' }, icon: Users, shopRight: 'customers' }, { href: '/shop/promotions', label: { en: 'Promotions', ar: 'العروض' }, icon: Target, shopRight: 'promo' }, { href: '/shop/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: BarChart3, shopRight: 'reports' },
+  { href: '/shop/customers', label: { en: 'Customers', ar: 'العملاء' }, icon: Users, shopRight: 'customers' }, { href: '/shop/price-books', label: { en: 'Price books', ar: 'قوائم الأسعار' }, icon: Tag, shopRight: 'catalog' }, { href: '/shop/promotions', label: { en: 'Promotions', ar: 'العروض' }, icon: Target, shopRight: 'promo' }, { href: '/shop/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: BarChart3, shopRight: 'reports' },
   { href: '/shop/settings', label: { en: 'Shop settings', ar: 'إعدادات المتجر' }, icon: Truck, shopRight: 'settings' }, { href: '/store', label: { en: 'View storefront', ar: 'عرض المتجر' }, icon: Home },
 ];
-const PHONE_SHOP: Item[] = [SHOP[0]!, SHOP[1]!, SHOP[2]!, SHOP[6]!];
+const DESK: Item[] = [
+  { href: '/desk', label: { en: 'Tickets', ar: 'التذاكر' }, icon: LifeBuoy }, { href: '/desk/settings', label: { en: 'Reply times', ar: 'مواعيد الرد' }, icon: Settings, admin: true },
+];
+const PHONE_SHOP: Item[] = [SHOP[0]!, SHOP[1]!, SHOP[2]!, SHOP[7]!];
 const PHONE: Item[] = [CRM[0]!, CRM[2]!, CRM[6]!, CRM[1]!];
+const PHONE_DESK: Item[] = [DESK[0]!];
 const PHONE_HR: Item[] = [HR[0]!, HR[3]!, HR[4]!, HR[5]!];
 
 function useItems() {
-  const { session } = useSession(); const path = usePathname(); const module = path.startsWith('/hr') ? 'hr' as const : path.startsWith('/shop') ? 'shop' as const : 'crm' as const;
+  const { session } = useSession(); const path = usePathname(); const module = path.startsWith('/overview') ? 'overview' as const : path.startsWith('/hr') ? 'hr' as const : path.startsWith('/shop') ? 'shop' as const : path.startsWith('/desk') ? 'desk' as const : 'crm' as const;
   const [rights, setRights] = useState({ recruit: false, payroll: false, setup: false }); const [sr, setSr] = useState({ orders: false, catalog: false, inventory: false, customers: false, promo: false, reports: false, settings: false });
   useEffect(() => { let alive = true; void hr.me().then((m) => { if (alive) setRights({ recruit: m.canRecruit, payroll: m.canPayroll, setup: m.canEditEmployees }); }).catch(() => undefined); void shop.me().then((m) => { if (alive) setSr({ orders: m.canOrders, catalog: m.canCatalog, inventory: m.canInventory, customers: m.canCustomers, promo: m.canPromo, reports: m.canReports, settings: m.canSettings }); }).catch(() => undefined); return () => { alive = false; }; }, [session?.user.id]);
-  const can = (i: Item) => (!i.object || session?.can[i.object]?.read) && (!i.hrRight || rights[i.hrRight]) && (!i.shopRight || sr[i.shopRight]);
-  const nav = module === 'hr' ? HR : module === 'shop' ? SHOP : CRM; const ph = module === 'hr' ? PHONE_HR : module === 'shop' ? PHONE_SHOP : PHONE;
+  const can = (i: Item) => (!i.admin || session?.isAdmin) && (!i.object || session?.can[i.object]?.read) && (!i.hrRight || rights[i.hrRight]) && (!i.shopRight || sr[i.shopRight]);
+  const nav = module === 'hr' ? HR : module === 'shop' ? SHOP : module === 'desk' ? DESK : CRM; const ph = module === 'hr' ? PHONE_HR : module === 'shop' ? PHONE_SHOP : module === 'desk' ? PHONE_DESK : PHONE;
   return { module, crm: nav.filter(can), admin: session?.isAdmin ? ADMIN : [], phone: ph.filter(can) };
 }
-function ModuleSwitch({ module }: { module: 'crm' | 'hr' | 'shop' }) {
+function ModuleSwitch({ module }: { module: 'crm' | 'hr' | 'shop' | 'desk' | 'overview' }) {
   const { L } = useI18n(); const { c } = useTheme();
   return (
-    <View role="group" aria-label={L({ en: 'Module', ar: 'الوحدة' })} style={{ flexDirection: 'row', backgroundColor: c['surface-2'], borderRadius: radius.md, padding: 2 }}>
-      {([['crm', '/crm', { en: 'CRM', ar: 'العملاء' }], ['hr', '/hr', { en: 'HR', ar: 'الموارد' }], ['shop', '/shop', { en: 'Shop', ar: 'المتجر' }]] as const).map(([m, href, label]) => (
-        <Link key={m} href={href as never} asChild><Pressable role="link" aria-current={module === m ? 'page' : undefined} style={{ flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm + 2, backgroundColor: module === m ? c.surface : 'transparent' }}><Text variant="label" weight={module === m ? '600' : '500'} tone={module === m ? 'text' : 'text-muted'}>{L(label)}</Text></Pressable></Link>
+    <View role="group" aria-label={L({ en: 'Module', ar: 'الوحدة' })} style={{ flexDirection: 'row', flexWrap: 'wrap', backgroundColor: c['surface-2'], borderRadius: radius.md, padding: 2 }}>
+      {([['overview', '/overview', { en: 'Overview', ar: 'نظرة' }], ['crm', '/crm', { en: 'CRM', ar: 'العملاء' }], ['hr', '/hr', { en: 'HR', ar: 'الموارد' }], ['shop', '/shop', { en: 'Shop', ar: 'المتجر' }], ['desk', '/desk', { en: 'Support', ar: 'الدعم' }]] as const).map(([m, href, label]) => (
+        <Link key={m} href={href as never} asChild><Pressable role="link" aria-current={module === m ? 'page' : undefined} style={{ flexGrow: 1, flexBasis: 64, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm + 2, backgroundColor: module === m ? c.surface : 'transparent' }}><Text variant="label" weight={module === m ? '600' : '500'} tone={module === m ? 'text' : 'text-muted'}>{L(label)}</Text></Pressable></Link>
       ))}
     </View>
   );
@@ -109,7 +113,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}>
         {skip}
         <View role="navigation" aria-label={L({ en: 'Main', ar: 'الرئيسية' })} style={{ width: layout.sidebar, borderEndWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: space[3], gap: space[3] }}>
-          <Row gap={2}><View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" tone="on-accent" weight="600">S</Text></View><Text variant="h3">{L(BRAND.name)}</Text><Badge label={module === 'hr' ? 'HR' : module === 'shop' ? 'Shop' : 'CRM'} tone="accent" /></Row>
+          <Row gap={2}><View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" tone="on-accent" weight="600">S</Text></View><Text variant="h3">{L(BRAND.name)}</Text><Badge label={module === 'hr' ? 'HR' : module === 'desk' ? L({ en: 'Support', ar: 'الدعم' }) : module === 'shop' ? 'Shop' : 'CRM'} tone="accent" /></Row>
           <ModuleSwitch module={module} />
           <ScrollView contentContainerStyle={{ gap: space[4] }}>
             <NavList items={crm} />

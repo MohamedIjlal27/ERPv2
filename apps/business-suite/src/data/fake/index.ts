@@ -3,6 +3,7 @@ import { diffRecords, type AuditEntry } from '@/core/audit';
 import { autoMap, IMPORT_FIELDS, parseCsv, toCsv, validateImport } from '@/core/csv';
 import { canChangeType, validateCustom, validKey, type CustomFieldDef } from '@/core/customFields';
 import { forecast } from '@/core/forecast';
+import { conditionsMatch, renderTemplate, validateRule, type AutoTrigger, type AutomationRule, type AutomationRun, type OutboxRow } from '@/core/automation';
 import { assignOwner, findAccountDuplicates, findPersonDuplicates, normalizeEmail, planConversion } from '@/core/leads';
 import { expectedRevenue, moveStage as coreMove } from '@/core/pipeline';
 import { can, type Action, canDeleteRecord, canEditRecord, canSeeRecord, fieldAccess, forbiddenWrites, maskRecord, roleSubtree, SECURABLE, withCustomSecurable, type AccessContext, type Principal } from '@/core/permissions';
@@ -11,7 +12,7 @@ import { canMoveQuote, quoteEditable, quoteNumber, quoteTotals, validateQuote } 
 import type { Account, Activity, Contact, Lead, Opportunity, Quote, QuoteLine } from '@/core/records';
 import { runReport as coreRun, validateReport, REPORT_FIELDS } from '@/core/reports';
 import { fakeLlm, leadFeatures, opportunitySummary, type LlmAdapter } from '@/core/scoring';
-import { ApiError, OBJECTS, type DataApi, type ObjectName, type Row, type SessionInfo, type UserRow } from '../types';
+import { ApiError, ATTACH_TYPES, OBJECTS, type AttachParent, type DataApi, type FilesApi, type ObjectName, type Row, type SessionInfo, type UserRow } from '../types';
 import { seed, type Db } from './seed';
 
 const KEY = 'bs:fake:v4';
@@ -132,8 +133,75 @@ function blank(o: ObjectName, owner: string, v: Record<string, unknown>): AnyRow
 const find = (o: ObjectName, rid: string): AnyRow => { const r = coll(o).find((x) => x.id === rid && (x as { company_id?: string }).company_id === db.company.id); if (!r) throw new ApiError('NOT_FOUND'); return r; };
 const relatedVisible = (type: string, rid: string): boolean => { const o = type as ObjectName; if (!OBJECTS.includes(o)) return false; const r = coll(o).find((x) => x.id === rid); return !!r && visible(o, r); };
 
+// ---------------------------------------------------------------- demo file store (the browser's storage; the Node server has the real one)
+interface FileRec { id: string; parent_type: AttachParent; parent_id: string; name: string; mime: string; size_bytes: number; uploaded_by: string | null; created_at: string; data: string }
+const FILES_KEY = 'bs:fake:files:v1'; const DEMO_FILE_MAX = 700_000;
+const loadFiles = (): FileRec[] => { try { return JSON.parse(globalThis.localStorage?.getItem(FILES_KEY) ?? '[]') as FileRec[]; } catch { return []; } };
+const saveFiles = (f: FileRec[]) => { try { globalThis.localStorage?.setItem(FILES_KEY, JSON.stringify(f)); } catch { throw new ApiError('STORAGE_FULL'); } };
+const toB64 = (b: ArrayBuffer) => { let s = ''; const u = new Uint8Array(b); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+const fakeFiles: FilesApi = {
+  async list(type, rid) { await wait(); me(); if ((OBJECTS as readonly string[]).includes(type) && !relatedVisible(type, rid)) return []; return loadFiles().filter((f) => f.parent_type === type && f.parent_id === rid).map(({ data: _d, parent_type: _t, parent_id: _p, ...row }) => row).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
+  async add(type, rid, f) {
+    await wait(); const { user, p, ctx } = me(); if ((OBJECTS as readonly string[]).includes(type)) { if (!relatedVisible(type, rid)) throw new ApiError('NOT_FOUND'); if (!user.is_admin && !can(p, ctx, type as ObjectName, 'edit')) throw new ApiError('FORBIDDEN'); }
+    if (!ATTACH_TYPES.includes(f.type)) throw new ApiError('FILE_TYPE_NOT_ALLOWED'); if (f.data.byteLength < 1) throw new ApiError('INVALID_INPUT', 'file'); if (f.data.byteLength > DEMO_FILE_MAX) throw new ApiError('TOO_LARGE', 'the demo keeps files in the browser: up to 700 KB');
+    const all = loadFiles(); if (all.filter((x) => x.parent_type === type && x.parent_id === rid).length >= 50) throw new ApiError('TOO_MANY_FILES');
+    const rec: FileRec = { id: id('fl'), parent_type: type, parent_id: rid, name: f.name.replace(/[\\/]/g, '_').slice(0, 200) || 'file', mime: f.type, size_bytes: f.data.byteLength, uploaded_by: user.id, created_at: nowIso(), data: toB64(f.data) }; saveFiles([...all, rec]); save(); return rec.id;
+  },
+  async download(fid) { await wait(); me(); const f = loadFiles().find((x) => x.id === fid); if (!f || ((OBJECTS as readonly string[]).includes(f.parent_type) && !relatedVisible(f.parent_type, f.parent_id))) throw new ApiError('NOT_FOUND'); const bin = atob(f.data); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { name: f.name, blob: new Blob([u], { type: f.mime }) }; },
+  async remove(fid) { await wait(); const { user } = me(); const all = loadFiles(); const f = all.find((x) => x.id === fid); if (!f || ((OBJECTS as readonly string[]).includes(f.parent_type) && !relatedVisible(f.parent_type, f.parent_id))) throw new ApiError('NOT_FOUND'); if (!user.is_admin && f.uploaded_by !== user.id) throw new ApiError('FORBIDDEN'); saveFiles(all.filter((x) => x.id !== fid)); save(); },
+};
+
+// ---------------------------------------------------------------- automation rules (demo): same behaviour as the database triggers
+interface AutoState { rules: AutomationRule[]; runs: AutomationRun[]; outbox: OutboxRow[]; subs?: { id: string; user_id: string; report_id: string; frequency: 'weekly' | 'monthly'; last_sent_on: string | null }[] }
+const AUTO_KEY = 'bs:fake:auto:v1';
+const loadAuto = (): AutoState => { try { return JSON.parse(globalThis.localStorage?.getItem(AUTO_KEY) ?? '') as AutoState; } catch { return { rules: [], runs: [], outbox: [] }; } };
+const saveAuto = (a: AutoState) => { try { globalThis.localStorage?.setItem(AUTO_KEY, JSON.stringify(a)); } catch { /* demo only */ } };
+let autoBusy = false;
+function fireAutomation(trigger: AutoTrigger, type: 'lead' | 'opportunity', row: AnyRow) {
+  if (autoBusy) return; const st = loadAuto(); const rec = { ...row } as Record<string, unknown>; if (type === 'opportunity') rec.stage_name = db.stages.find((x) => x.id === row.stage_id)?.name.en ?? '';
+  for (const r of st.rules.filter((x) => x.active && x.trigger === trigger)) {
+    if (!conditionsMatch(rec, r.conditions)) continue;
+    const log = (ok: boolean, detail: string) => st.runs.unshift({ id: id('ar'), rule_name: r.name, record_type: type, record_id: row.id, ok, detail, at: nowIso() });
+    try {
+      if (r.action === 'create_task') {
+        const key = `auto:${r.id}:${row.id}:${String(rec.stage_id ?? '')}`; if (db.activities.some((a) => a.idempotency_key === key)) continue;
+        const due = addDays(dubaiDate(new Date()), Number(r.params.due_in_days ?? 0));
+        db.activities.push({ id: id('ac'), company_id: db.company.id, owner_id: (row.owner_id as string) ?? null, kind: String(r.params.kind ?? 'task') as 'task', subject: renderTemplate(String(r.params.subject), rec).slice(0, 200), due_date: due, done_at: null, related_type: type, related_id: row.id, description: `Created by the rule: ${r.name}`, idempotency_key: key, custom: {}, version: 1, created_at: nowIso(), updated_at: nowIso() } as never);
+        log(true, 'task created');
+      } else if (r.action === 'set_field') {
+        const f = String(r.params.field); const v = String(r.params.value); autoBusy = true;
+        if (type === 'lead' && f === 'status' && !['new', 'working', 'nurturing', 'qualified', 'unqualified', 'converted'].includes(v)) throw new Error('value not allowed');
+        if (type === 'lead' && f === 'rating' && !['hot', 'warm', 'cold'].includes(v)) throw new Error('value not allowed');
+        row[f] = v; log(true, `${f} set to ${v}`);
+      } else {
+        const to = r.params.to === 'owner' ? db.users.find((u) => u.id === row.owner_id && u.active)?.email : String(r.params.address); if (!to) throw new Error('no recipient');
+        st.outbox.unshift({ id: id('em'), kind: 'automation', to_email: to, status: 'sent', attempts: 1, last_error: null, created_at: nowIso(), sent_at: nowIso() }); log(true, 'email queued');
+      }
+    } catch (e) { log(false, (e as Error).message.slice(0, 200)); } finally { autoBusy = false; }
+  }
+  saveAuto(st);
+}
+const needAdmin = () => { const m = me(); if (!m.user.is_admin) throw new ApiError('FORBIDDEN'); return m; };
+
 export const fakeApi: DataApi = {
-  mode: 'fake',
+  mode: 'fake', files: fakeFiles,
+  async reportSubscriptions() { await wait(); const { user } = me(); return (loadAuto().subs ?? []).filter((x) => x.user_id === user.id).map(({ user_id: _u, ...r }) => r); },
+  async subscribeReport(rid, frequency) {
+    await wait(); const { user } = me(); if (!['weekly', 'monthly'].includes(frequency)) throw new ApiError('INVALID_INPUT', 'frequency'); const rep = db.reports.find((r) => r.id === rid && (r.owner_id === user.id || r.shared || user.is_admin)); if (!rep) throw new ApiError('NOT_FOUND');
+    const st = loadAuto(); st.subs ??= []; const cur = st.subs.find((x) => x.user_id === user.id && x.report_id === rid); if (!cur && st.subs.filter((x) => x.user_id === user.id).length >= 20) throw new ApiError('TOO_MANY_SUBSCRIPTIONS');
+    if (cur) cur.frequency = frequency; else st.subs.push({ id: id('rs'), user_id: user.id, report_id: rid, frequency, last_sent_on: null }); saveAuto(st); return (cur ?? st.subs.at(-1)!).id;
+  },
+  async unsubscribeReport(sid) { await wait(); const { user } = me(); const st = loadAuto(); if (!(st.subs ?? []).some((x) => x.id === sid && x.user_id === user.id)) throw new ApiError('NOT_FOUND'); st.subs = st.subs!.filter((x) => x.id !== sid); saveAuto(st); },
+  async automationRules() { await wait(); needAdmin(); return loadAuto().rules; },
+  async saveAutomationRule(rid, patch) {
+    await wait(); needAdmin(); const st = loadAuto(); const cur = rid ? st.rules.find((x) => x.id === rid) : undefined; if (rid && !cur) throw new ApiError('NOT_FOUND');
+    const next = { id: cur?.id ?? id('au'), name: '', active: true, trigger: 'lead_created', conditions: [], action: 'create_task', params: {}, version: 1, ...cur, ...patch } as AutomationRule; next.name = next.name.trim();
+    if (!rid && st.rules.length >= 50) throw new ApiError('TOO_MANY_RULES'); const bad = validateRule(next); if (bad) throw new ApiError('INVALID_INPUT', bad);
+    if (cur) Object.assign(cur, next, { version: cur.version + 1 }); else st.rules.push(next); saveAuto(st); save(); return next.id;
+  },
+  async deleteAutomationRule(rid) { await wait(); needAdmin(); const st = loadAuto(); if (!st.rules.some((x) => x.id === rid)) throw new ApiError('NOT_FOUND'); st.rules = st.rules.filter((x) => x.id !== rid); saveAuto(st); save(); },
+  async automationRuns() { await wait(); needAdmin(); return loadAuto().runs.slice(0, 200); },
+  async outbox() { await wait(); needAdmin(); return loadAuto().outbox.slice(0, 200); },
   // ------------------------------------------------------------ session
   demoUsers: () => db.users.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name, roleName: db.roles.find((r) => r.id === u.role_id)?.name ?? '', isAdmin: u.is_admin })),
   async signIn(userId) {
@@ -203,6 +271,7 @@ export const fakeApi: DataApi = {
     coll(o).push(row);
     if (o === 'opportunity') db.history.push({ id: id('sh'), company_id: db.company.id, opportunity_id: row.id, from_stage_id: null, to_stage_id: row.stage_id as string, amount: row.amount as number, close_date: row.close_date as string, at: nowIso(), by: user.id });
     audit('create', o, row.id, null, row); save();
+    if (o === 'lead' || o === 'opportunity') fireAutomation(o === 'lead' ? 'lead_created' : 'opportunity_created', o, row as unknown as AnyRow);
     return row.id;
   },
   async update(o, rid, patch, version) {
@@ -280,6 +349,7 @@ export const fakeApi: DataApi = {
     Object.assign(opp, r.result.patch, { updated_at: nowIso() });
     db.history.push({ id: id('sh'), company_id: db.company.id, opportunity_id: oid, ...r.result.history, at: nowIso(), by: user.id });
     audit('move_stage', 'opportunity', oid, { stage_id: before.stage_id }, { stage_id: stageId }); save();
+    fireAutomation('opportunity_stage_changed', 'opportunity', opp as unknown as AnyRow);
     return mask('opportunity', opp as unknown as AnyRow);
   },
   async saveQuote(qid, input, version) {

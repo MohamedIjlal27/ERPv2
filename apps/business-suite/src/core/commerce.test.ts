@@ -73,3 +73,17 @@ describe('payment adapter and signed webhooks', () => {
     expect(await verifyEvent(body, sig.slice(2), ts, 'secret', ts * 1000)).toBe(false); expect(await verifyEvent(body, sig, ts, 'secret', (ts + 3600) * 1000)).toBe(false); expect(await verifyEvent(body, sig, Number.NaN, 'secret')).toBe(false);
   });
 });
+
+import { bookApplies, bookPrice, type PriceBook } from './commerce';
+describe('price books', () => {
+  const book: PriceBook = { id: 'b', name: 'Wholesale', active: true, starts_on: '2026-12-01', ends_on: '2026-12-31', note: '', version: 1, entries: 1, customers: 0 };
+  const entries = [{ variant_id: 'v1', price_fils: 7000 }];
+  it('applies only while on and inside its dates (both ends included)', () => {
+    expect(bookApplies(book, '2026-12-01')).toBe(true); expect(bookApplies(book, '2026-12-31')).toBe(true); expect(bookApplies(book, '2026-11-30')).toBe(false); expect(bookApplies(book, '2027-01-01')).toBe(false);
+    expect(bookApplies({ ...book, active: false }, '2026-12-05')).toBe(false); expect(bookApplies({ ...book, starts_on: null, ends_on: null }, '2030-01-01')).toBe(true);
+  });
+  it('gives the book price for listed variants and the normal price for the rest', () => {
+    expect(bookPrice(book, entries, 'v1', 10000, '2026-12-05')).toBe(7000); expect(bookPrice(book, entries, 'v2', 5000, '2026-12-05')).toBe(5000);
+    expect(bookPrice(null, entries, 'v1', 10000, '2026-12-05')).toBe(10000); expect(bookPrice(book, entries, 'v1', 10000, '2027-02-01')).toBe(10000);
+  });
+});

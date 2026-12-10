@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from '../src/config.ts';
+import { sign, verify } from '../src/jwt.ts';
+import { toSql } from '../src/query.ts';
+
+describe('tokens', () => {
+  const S = 'a-secret-of-sufficient-length-1234567890';
+  it('round-trips and rejects tampering, wrong secret, expiry and the none algorithm', () => {
+    const { token } = sign({ sub: 'u1', role: 'authenticated', sid: 's1' }, S, 60, 1_000_000); expect(verify(token, S, 1_000_000)?.sub).toBe('u1');
+    expect(verify(token, 'other-secret-other-secret-other-secret', 1_000_000)).toBeNull(); expect(verify(token, S, 1_000_000 + 61_000)).toBeNull();
+    const [h, b, g] = token.split('.'); const forged = Buffer.from(JSON.stringify({ sub: 'admin', role: 'authenticated', sid: 's1', exp: 9_999_999_999 })).toString('base64url'); expect(verify(`${h}.${forged}.${g}`, S, 1_000_000)).toBeNull();
+    const none = Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url'); expect(verify(`${none}.${b}.`, S, 1_000_000)).toBeNull(); expect(verify('garbage', S)).toBeNull();
+  });
+});
+describe('query builder', () => {
+  it('puts every value in a parameter and refuses odd identifiers', () => {
+    const params: unknown[] = []; const sql = toSql({ table: 'lead', mode: 'select', filters: [{ op: 'eq', col: 'name', val: "x'; drop table lead; --" }, { op: 'in', col: 'id', val: ['a', 'b'] }], order: { col: 'created_at', asc: false }, limit: 5 }, params);
+    expect(sql).not.toContain('drop'); expect(params).toEqual(["x'; drop table lead; --", ['a', 'b']]); expect(sql).toContain('limit 5');
+    expect(() => toSql({ table: 'lead; drop table x', mode: 'select' }, [])).toThrow(); expect(() => toSql({ table: 'lead', mode: 'select', cols: 'id, (select 1)' }, [])).toThrow(); expect(() => toSql({ table: 'lead', mode: 'select', order: { col: 'a desc; --', asc: true } }, [])).toThrow();
+  });
+  it('caps the number of rows and handles an empty list', () => {
+    expect(toSql({ table: 'lead', mode: 'select', limit: 999_999 }, [])).toContain('limit 10000'); expect(toSql({ table: 'lead', mode: 'select', filters: [{ op: 'in', col: 'id', val: [] }] }, [])).toContain('false');
+  });
+});
+describe('settings', () => {
+  it('needs real secrets in production and refuses the console mailer there', () => {
+    expect(() => loadConfig({ NODE_ENV: 'production', DATABASE_URL: 'x' })).toThrow(/JWT_SECRET/);
+    expect(() => loadConfig({ NODE_ENV: 'production', DATABASE_URL: 'x', JWT_SECRET: 'short' })).toThrow(/32/);
+    const ok = { NODE_ENV: 'production', DATABASE_URL: 'x', JWT_SECRET: 'x'.repeat(40), FIELD_MASTER_KEY: 'k', PSP_WEBHOOK_SECRET: 's', CRON_SECRET: 'c', FILES_DIR: '/data/files', SITE_URL: 'https://app.example.com' };
+    expect(() => loadConfig({ ...ok, SITE_URL: 'http://x' })).toThrow(/SITE_URL/); expect(() => loadConfig({ ...ok })).toThrow(/MAIL_MODE/); expect(loadConfig({ ...ok, MAIL_MODE: 'webhook', MAIL_WEBHOOK_URL: 'https://relay.example' }).mailMode).toBe('webhook');
+    expect(loadConfig({ DATABASE_URL: 'x' }).port).toBe(8787);
+  });
+});
+
+import { checkType, sniff } from '../src/files.ts';
+describe('file checks', () => {
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(20)]);
+  it('recognises real documents by their bytes and refuses programs, pages and SVG whatever they are called', () => {
+    expect(sniff(Buffer.from('%PDF-1.7 rest'))).toBe('application/pdf'); expect(sniff(png)).toBe('image/png'); expect(sniff(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]))).toBe('image/jpeg');
+    expect(sniff(Buffer.from('name,qty\nTea,2\n'))).toBe('text/plain'); expect(sniff(Buffer.from('MZ\u0090\u0000\u0003\u0000\u0000\u0000'))).toBeNull();
+    expect(sniff(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'))).toBeNull(); expect(sniff(Buffer.from('<!DOCTYPE html><script>x</script>'))).toBeNull();
+  });
+  it('the declared type must match the bytes', () => {
+    expect(() => checkType('application/pdf', png)).toThrow(/MISMATCH/); expect(() => checkType('image/svg+xml', Buffer.from('<svg/>'))).toThrow(/NOT_ALLOWED/);
+    expect(() => checkType('image/png', png)).not.toThrow(); expect(() => checkType('text/csv', Buffer.from('a,b\n1,2\n'))).not.toThrow();
+    const zip = Buffer.concat([Buffer.from([0x50, 0x4b, 3, 4]), Buffer.from('word/document.xml')]); expect(() => checkType('application/vnd.openxmlformats-officedocument.wordprocessingml.document', zip)).not.toThrow(); expect(() => checkType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', zip)).toThrow(/MISMATCH/);
+  });
+});
+
+import { MONEY_FIELDS, renderDigest } from '../src/digest.ts';
+import { REPORT_FIELDS } from '../../src/core/reports.ts';
+describe('report digests', () => {
+  it('lists the money columns the same way as the report fields', () => {
+    const fromFields = new Set(Object.values(REPORT_FIELDS).flatMap((f) => Object.entries(f).filter(([, t]) => t === 'money').map(([k]) => k))); expect([...MONEY_FIELDS].sort()).toEqual([...fromFields].sort());
+  });
+  it('summarises groups and rows in plain text, formats money, cuts long lists and never includes line breaks from data', () => {
+    const g = renderDigest('Pipeline', { object: 'opportunity', columns: [], group_by: 'stage_id', aggregate: { fn: 'sum', field: 'amount' } }, { groups: Array.from({ length: 22 }, (_, i) => ({ key: `s${i}`, count: i + 1, value: 123_456 })) }, { s0: 'Qualify' }, 'https://app.example.com');
+    expect(g.subject).toBe('Your report: Pipeline'); expect(g.body).toContain('Qualify: 1 record(s), AED 1,234.56'); expect(g.body).toContain('… and 2 more group(s)'); expect(g.body).toContain('https://app.example.com/crm/reports'); expect(g.body).toContain('Unsubscribe');
+    const r = renderDigest('Leads', { object: 'lead', columns: ['last_name', 'annual_revenue'] }, { rows: [{ last_name: 'Ali\nInjected: x', annual_revenue: 500_000 }, ...Array.from({ length: 20 }, () => ({ last_name: 'N', annual_revenue: null }))] }, {}, '');
+    expect(r.body).toContain('Ali Injected: x | AED 5,000.00'); expect(r.body).toContain('… and 6 more row(s)'); expect(renderDigest('E', { object: 'lead', columns: ['x'] }, { rows: [] }, {}, '').body).toContain('No records match');
+  });
+});

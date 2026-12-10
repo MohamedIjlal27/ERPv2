@@ -1,3 +1,4 @@
+import { Attachments } from '../Attachments';
 import { ContactOrders } from '../shop/ContactOrders';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -6,7 +7,7 @@ import { Sparkles } from 'lucide-react-native';
 import { addDays, dubaiDate } from '@kit/dates';
 import type { ConvertOptions } from '@/core/leads';
 import type { Reason, Suggestion } from '@/core/scoring';
-import { api, ApiError, type ObjectName, type Row } from '@/data';
+import { api, ApiError, type AttachParent, type ObjectName, type Row } from '@/data';
 import { useI18n, type Pair } from '@/i18n';
 import { Amount, Badge, Banner, Button, Card, Checkbox, DeniedState, Dialog, Path, Row as HRow, Select, Skeleton, Stack, Tabs, Text, TextField, useTheme } from '@/ui';
 import { download, display, Page, RecordForm, useErrorText, useLoad, useLookups } from '../common';
@@ -82,6 +83,7 @@ export function RecordDetail({ object, id }: { object: ObjectName; id: string })
           {(defs.data ?? []).map((d) => <View key={d.id} style={{ flexBasis: 260, flexGrow: 1, gap: 2 }}><Text variant="caption" tone="text-muted">{locale === 'ar' ? d.label.ar : d.label.en}</Text><Text>{row.custom[d.key] === undefined || row.custom[d.key] === null || row.custom[d.key] === '' ? '–' : d.type === 'currency' ? money(row.custom[d.key] as number) : String(row.custom[d.key])}</Text></View>)}
         </View></Card>
       ) : null}
+      {tab === 'details' && !editing && ['lead', 'account', 'contact', 'opportunity', 'quote'].includes(object) ? <Attachments parent={object as AttachParent} id={id} canAdd={can.edit} /> : null}
       {tab === 'activity' && object !== 'product' && object !== 'activity' ? <Timeline type={object} id={id} /> : null}
       {tab === 'related' ? <Related object={object} row={row} /> : null}
       {tab === 'related' && object === 'contact' ? <ContactOrders contactId={row.id} /> : null}

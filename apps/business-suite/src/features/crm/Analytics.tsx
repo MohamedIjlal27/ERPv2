@@ -3,11 +3,12 @@ import { Linking, View } from 'react-native';
 import { Link, useRouter } from 'expo-router';
 import { addDays, dubaiDate, quarterOf } from '@kit/dates';
 import type { ForecastRow } from '@/core/forecast';
+import { toCsv } from '@/core/csv';
 import { REPORT_FIELDS, type Filter, type Op, type ReportDef, type ReportResult } from '@/core/reports';
 import { api, ApiError, type Row } from '@/data';
 import { useI18n } from '@/i18n';
 import { Amount, Badge, Banner, BarChart, Button, Card, Checkbox, DataTable, Row as HRow, Select, Skeleton, Stack, Text, TextField, type Column } from '@/ui';
-import { Page, useErrorText, useLoad, useLookups } from '../common';
+import { download, Page, useErrorText, useLoad, useLookups } from '../common';
 import { useSession } from '../session';
 import { bandTone } from './RecordList';
 
@@ -95,7 +96,7 @@ const FIELD_LABEL = (f: string) => f.replace(/_/g, ' ');
 
 export function Reports() {
   const { L, money } = useI18n(); const errText = useErrorText(); const { session } = useSession();
-  const saved = useLoad(() => api.reports(), []);
+  const saved = useLoad(() => api.reports(), []); const subs = useLoad(() => api.reportSubscriptions().catch(() => []), []);
   const [object, setObject] = useState('opportunity'); const [mode, setMode] = useState<'list' | 'summary'>('summary'); const [cols, setCols] = useState<string[]>(['name', 'amount']);
   const [filters, setFilters] = useState<{ field: string; op: Op; value: string }[]>([]); const [group, setGroup] = useState('stage_id'); const [agg, setAgg] = useState('count'); const [aggField, setAggField] = useState('amount');
   const [result, setResult] = useState<ReportResult | null>(null); const [err, setErr] = useState<string | null>(null); const [name, setName] = useState(''); const [dash, setDash] = useState(false); const [busy, setBusy] = useState(false);
@@ -104,6 +105,8 @@ export function Reports() {
   const def = (): ReportDef => ({ object, columns: mode === 'list' ? cols : [], filters: filters.filter((f) => f.field).map((f): Filter => ({ field: f.field, op: f.op, value: REPORT_FIELDS[object]?.[f.field] === 'money' ? Math.round(Number(f.value) * 100) : REPORT_FIELDS[object]?.[f.field] === 'number' ? Number(f.value) : f.value })), ...(mode === 'summary' ? { group_by: group, aggregate: agg === 'count' ? { fn: 'count' as const } : { fn: agg as 'sum', field: aggField } } : {}), chart: 'bar' });
   const run = async () => { setBusy(true); setErr(null); try { setResult(await api.runReport(def())); } catch (e) { setResult(null); setErr(errText(e) + (e instanceof ApiError && e.detail ? ` (${e.detail})` : '')); } finally { setBusy(false); } };
   const load = (r: { definition: ReportDef }) => { const d = r.definition; setObject(d.object); setMode(d.group_by ? 'summary' : 'list'); setCols(d.columns); setGroup(d.group_by ?? 'stage_id'); setFilters(d.filters.map((f) => ({ field: f.field, op: f.op, value: String(f.value ?? '') }))); if (d.aggregate) { setAgg(d.aggregate.fn); if ('field' in d.aggregate) setAggField(d.aggregate.field); } setResult(null); };
+  const sub = async (rid: string, v: string) => { setErr(null); try { const cur = (subs.data ?? []).find((x) => x.report_id === rid); if (!v && cur) await api.unsubscribeReport(cur.id); else if (v) await api.subscribeReport(rid, v as 'weekly'); subs.reload(); } catch (e) { setErr(errText(e)); } };
+  const exportCsv = () => { if (!result) return; const money = (c: string) => REPORT_FIELDS[object]?.[c] === 'money'; const rows = mode === 'summary' ? [['group', 'count', 'value'], ...result.groups.map((g) => [fmtGroup(g.key), g.count, isMoney ? g.value / 100 : g.value])] : [result.columns, ...result.rows.map((r) => result.columns.map((c) => (money(c) && typeof r[c] === 'number' ? (r[c] as number) / 100 : r[c] ?? '')))]; download(`report-${object}-${dubaiDate(new Date())}.csv`, toCsv(rows)); };
   const save = async () => { try { await api.saveReport({ name: name.trim() || FIELD_LABEL(object), definition: def(), shared: true, on_dashboard: dash }); setName(''); saved.reload(); } catch (e) { setErr(errText(e)); } };
   const fmtGroup = (k: string) => (group === 'stage_id' ? (lk.stage(k)?.name[session ? (L({ en: 'en', ar: 'ar' }) as 'en') : 'en'] ?? k) : group.endsWith('_id') && group.startsWith('owner') ? lk.user(k) || k : k || '–');
   const isMoney = mode === 'summary' && agg !== 'count' && REPORT_FIELDS[object]?.[aggField] === 'money';
@@ -111,7 +114,7 @@ export function Reports() {
     <Page title={L({ en: 'Reports', ar: 'التقارير' })}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' }}>
         <Card style={{ flexBasis: 280, flexGrow: 1, gap: 8 }}><Text variant="h3" level={2}>{L({ en: 'Saved reports', ar: 'التقارير المحفوظة' })}</Text>
-          {(saved.data ?? []).map((r) => <HRow key={r.id} justify="space-between" gap={2}><Button size="sm" variant="ghost" label={r.name} onPress={() => load(r)} /><Badge tone="neutral" label={r.on_dashboard ? L({ en: 'On dashboard', ar: 'على اللوحة' }) : r.shared ? L({ en: 'Shared', ar: 'مشترك' }) : L({ en: 'Private', ar: 'خاص' })} /></HRow>)}
+          {(saved.data ?? []).map((r) => <HRow key={r.id} justify="space-between" gap={2} wrap><Button size="sm" variant="ghost" label={r.name} onPress={() => load(r)} /><Select hideLabel label={`${L({ en: 'Email me', ar: 'أرسل لي' })} ${r.name}`} value={(subs.data ?? []).find((x) => x.report_id === r.id)?.frequency ?? ''} onChange={(v) => void sub(r.id, v)} placeholder={L({ en: 'No email', ar: 'بدون بريد' })} options={[{ value: 'weekly', label: L({ en: 'Email me weekly', ar: 'أرسل لي أسبوعيًا' }) }, { value: 'monthly', label: L({ en: 'Email me monthly', ar: 'أرسل لي شهريًا' }) }]} /><Badge tone="neutral" label={r.on_dashboard ? L({ en: 'On dashboard', ar: 'على اللوحة' }) : r.shared ? L({ en: 'Shared', ar: 'مشترك' }) : L({ en: 'Private', ar: 'خاص' })} /></HRow>)}
           {(saved.data ?? []).length === 0 ? <Text tone="text-muted">{L({ en: 'None yet.', ar: 'لا يوجد بعد.' })}</Text> : null}</Card>
         <Card style={{ flexBasis: 480, flexGrow: 3, gap: 12 }}>
           <Text variant="h3" level={2}>{L({ en: 'Build a report', ar: 'إنشاء تقرير' })}</Text>
@@ -142,6 +145,7 @@ export function Reports() {
           {mode === 'summary' ? <BarChart title={L({ en: 'Report chart', ar: 'رسم التقرير' })} data={result.groups.map((g) => ({ label: fmtGroup(g.key), value: g.value }))} display={isMoney ? money : undefined} /> : (
             <DataTable caption={L({ en: 'Report rows', ar: 'صفوف التقرير' })} rows={result.rows.map((r, i) => ({ ...r, __i: i }))} rowKey={(r) => String(r.__i)} columns={result.columns.map((c): Column<Record<string, unknown>> => ({ key: c, label: FIELD_LABEL(c), render: (r) => <Text>{REPORT_FIELDS[object]?.[c] === 'money' && typeof r[c] === 'number' ? money(r[c] as number) : r[c] === null || r[c] === undefined ? '–' : String(r[c])}</Text> }))} />
           )}
+          <HRow gap={2} wrap><Button size="sm" variant="secondary" label={L({ en: 'Download CSV', ar: 'تنزيل CSV' })} onPress={exportCsv} testID="report-csv" /></HRow>
           <HRow gap={2} wrap align="flex-end"><View style={{ flexBasis: 220, flexGrow: 1 }}><TextField label={L({ en: 'Save as', ar: 'حفظ باسم' })} value={name} onChangeText={setName} /></View><Checkbox label={L({ en: 'Show on dashboard', ar: 'عرض على اللوحة' })} checked={dash} onChange={setDash} /><Button size="sm" variant="secondary" label={L({ en: 'Save report', ar: 'حفظ التقرير' })} onPress={save} /></HRow>
         </Card>
       ) : null}

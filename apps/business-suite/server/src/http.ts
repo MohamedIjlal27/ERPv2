@@ -1,0 +1,113 @@
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { extname, join, normalize } from 'node:path';
+import { HttpError } from '../../supabase/functions/_shared/handlers.ts';
+import { Auth, AuthError } from './auth.ts';
+import type { Config } from './config.ts';
+import { Db, DbError } from './db.ts';
+import { FUNCTIONS, depsFor } from './functions.ts';
+import { Catalog, runRpc, runSpec, type Spec } from './query.ts';
+import { MAX_FILE, open as openFile, remove as removeFile, upload, type FileStore } from './files.ts';
+
+const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.map': 'application/json', '.txt': 'text/plain' };
+
+class Limiter {
+  private hits = new Map<string, { n: number; reset: number }>();
+  allow(key: string, max: number, windowMs: number, now = Date.now()): boolean { const h = this.hits.get(key); if (!h || h.reset < now) { this.hits.set(key, { n: 1, reset: now + windowMs }); if (this.hits.size > 20_000) this.hits.clear(); return true; } h.n++; return h.n <= max; }
+}
+const statusOf = (e: DbError) => (e.code === '42501' || /^FORBIDDEN$|permission denied/.test(e.message) ? 403 : e.code === '42P01' || e.code === '42883' ? 404 : e.code?.startsWith('23') || e.code === 'P0001' || e.code === 'INVALID' ? 400 : 400);
+
+export function createApp(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: (level: 'debug' | 'info' | 'warn' | 'error', m: string) => void, files?: FileStore): Server {
+  const limiter = new Limiter();
+  const cors = (req: IncomingMessage, res: ServerResponse) => {
+    const o = req.headers.origin; const allowed = cfg.allowedOrigins.includes('*') || (o && cfg.allowedOrigins.includes(o));
+    if (o && allowed) { res.setHeader('access-control-allow-origin', o); res.setHeader('vary', 'origin'); }
+    res.setHeader('access-control-allow-headers', 'authorization, content-type, x-signature, x-timestamp, x-cron-secret'); res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS'); res.setHeader('access-control-max-age', '600');
+  };
+  const send = (res: ServerResponse, status: number, body: unknown) => { const s = JSON.stringify(body); res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...(status === 413 ? { connection: 'close' } : {}) }); res.end(s); };
+  const readBuffer = (req: IncomingMessage, limit: number): Promise<Buffer> => new Promise((ok, no) => {
+    const parts: Buffer[] = []; let n = 0; let failed = false;
+    req.on('data', (c: Buffer) => { n += c.length; if (n > limit) { if (!failed) { failed = true; no(new HttpError(413, 'TOO_LARGE')); req.pause(); } } else parts.push(c); });
+    req.on('end', () => ok(Buffer.concat(parts))); req.on('error', no);
+  });
+  const readBody = async (req: IncomingMessage): Promise<string> => (await readBuffer(req, cfg.bodyLimit)).toString('utf8');
+  const json = <T,>(raw: string): T => { try { return (raw ? JSON.parse(raw) : {}) as T; } catch { throw new HttpError(400, 'INVALID_INPUT', 'json'); } };
+  const bearer = (req: IncomingMessage) => { const h = req.headers.authorization; return h?.startsWith('Bearer ') ? h.slice(7) : undefined; };
+
+  async function api(req: IncomingMessage, res: ServerResponse, path: string, ip: string, url: URL) {
+    if (path.startsWith('/files')) return fileRoute(req, res, path, url);
+    const raw = req.method === 'POST' ? await readBody(req) : '';
+    if (path.startsWith('/auth/')) {
+      if (!limiter.allow(`auth:${ip}`, cfg.authRatePerMin, 60_000)) throw new AuthError(429, 'RATE_LIMITED');
+      if (path === '/auth/customer/otp') { const b = json<{ slug: string; email: string }>(raw); await auth.requestCustomerCode(b.slug, b.email); return send(res, 200, { ok: true }); }
+      if (path === '/auth/customer/verify') { const b = json<{ slug: string; email: string; token: string }>(raw); return send(res, 200, await auth.verifyCustomerCode(b.slug, b.email, b.token, String(req.headers['user-agent'] ?? ''))); }
+      if (path === '/auth/otp') { await auth.requestCode(json<{ email: string }>(raw).email); return send(res, 200, { ok: true }); }
+      if (path === '/auth/verify') { const b = json<{ email: string; token: string }>(raw); return send(res, 200, await auth.verifyCode(b.email, b.token, String(req.headers['user-agent'] ?? ''))); }
+      const c = await auth.check(bearer(req));
+      if (path === '/auth/session') return send(res, 200, c ? { user: { id: c.sub }, expires_at: c.exp } : { user: null });
+      if (path === '/auth/logout') { if (c) await auth.logout(c); return send(res, 200, { ok: true }); }
+      if (path === '/auth/logout-all') { if (c) await auth.logoutEverywhere(c); return send(res, 200, { ok: true }); }
+      throw new HttpError(404, 'NOT_FOUND');
+    }
+    const token = bearer(req); const claims = token ? await auth.check(token) : null; if (token && !claims) throw new AuthError(401, 'JWT expired');
+    const actor = claims ? ({ role: 'authenticated', sub: claims.sub } as const) : ({ role: 'anon' } as const);
+    if (path === '/rest') return send(res, 200, { data: await runSpec(db, cat, actor, json<Spec>(raw)) });
+    if (path.startsWith('/rpc/')) return send(res, 200, { data: await runRpc(db, cat, actor, decodeURIComponent(path.slice(5)), json<{ args?: Record<string, unknown> }>(raw).args ?? {}) });
+    if (path.startsWith('/functions/')) {
+      const name = decodeURIComponent(path.slice(11)); const f = FUNCTIONS[name]; if (!f) throw new HttpError(404, 'NOT_FOUND');
+      if (f.needsUser && !claims) throw new HttpError(401, 'NOT_SIGNED_IN');
+      const headers: Record<string, string | undefined> = {}; for (const k of ['x-signature', 'x-timestamp', 'x-cron-secret']) { const v = req.headers[k]; headers[k] = Array.isArray(v) ? v[0] : v; }
+      return send(res, 200, { data: await f.run(json(raw), depsFor(db, cat, cfg, claims?.sub), { sub: claims?.sub, headers, rawBody: raw }) });
+    }
+    throw new HttpError(404, 'NOT_FOUND');
+  }
+
+  async function fileRoute(req: IncomingMessage, res: ServerResponse, path: string, url: URL) {
+    if (!files) throw new HttpError(404, 'FILES_NOT_CONFIGURED');
+    const claims = await auth.check(bearer(req)); if (!claims) throw new AuthError(401, 'JWT expired'); const actor = { role: 'authenticated', sub: claims.sub } as const;
+    if (req.method === 'PUT' && path === '/files') {
+      const q = { type: url.searchParams.get('type') ?? '', id: url.searchParams.get('id') ?? '', name: url.searchParams.get('name') ?? '', mime: String(req.headers['content-type'] ?? '').split(';')[0]!.trim() };
+      return send(res, 200, { data: { id: await upload(db, cat, files, actor, q, await readBuffer(req, MAX_FILE + 1024)) } });
+    }
+    const [, , id, action] = path.split('/'); if (!id) throw new HttpError(404, 'NOT_FOUND');
+    if (req.method === 'POST' && action === 'delete') { await readBuffer(req, 1024); await removeFile(db, cat, files, actor, id); return send(res, 200, { data: { ok: true } }); }
+    if (req.method === 'GET' && !action) {
+      const f = await openFile(db, cat, files, actor, id);
+      res.writeHead(200, { 'content-type': f.mime, 'content-length': f.size, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`, 'cache-control': 'private, no-store', 'content-security-policy': "sandbox; default-src 'none'" }); return void f.stream.pipe(res);
+    }
+    throw new HttpError(404, 'NOT_FOUND');
+  }
+
+  function serveStatic(req: IncomingMessage, res: ServerResponse, path: string) {
+    if (!cfg.staticDir) return send(res, 404, { error: 'NOT_FOUND' });
+    const rel = normalize(decodeURIComponent(path)).replace(/^(\.\.[/\\])+/, ''); let file = join(cfg.staticDir, rel);
+    if (!file.startsWith(cfg.staticDir)) return send(res, 403, { error: 'FORBIDDEN' });
+    if (!existsSync(file) || statSync(file).isDirectory()) { file = existsSync(`${file}.html`) ? `${file}.html` : join(cfg.staticDir, 'index.html'); }
+    const hashed = /\.[0-9a-f]{8,}\./.test(file);
+    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache' }); if (req.method === 'HEAD') return res.end(); createReadStream(file).pipe(res);
+  }
+
+  return createServer((req, res) => {
+    const started = Date.now(); const fwd = cfg.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim() : ''; const ip = fwd || String(req.socket.remoteAddress ?? ''); const url = new URL(req.url ?? '/', 'http://x'); const path = url.pathname;
+    res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer'); res.setHeader('x-frame-options', 'DENY'); if (cfg.https) res.setHeader('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    res.setHeader('content-security-policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'");
+    res.on('finish', () => log('debug', `${req.method} ${path} ${res.statusCode} ${Date.now() - started}ms`));
+    cors(req, res); if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    void (async () => {
+      try {
+        if (path === '/healthz') { await db.owner((q) => q('select 1')); return send(res, 200, { ok: true }); }
+        if (!limiter.allow(`all:${ip}`, 1200, 60_000)) return send(res, 429, { message: 'RATE_LIMITED' });
+        if (req.method === 'POST' && (path === '/rest' || path.startsWith('/rpc/') || path.startsWith('/functions/') || path.startsWith('/auth/') || path.startsWith('/files/'))) return await api(req, res, path, ip, url);
+        if (req.method === 'GET' && (path === '/auth/session' || path.startsWith('/files/'))) return await api(req, res, path, ip, url);
+        if (req.method === 'PUT' && path === '/files') return await api(req, res, path, ip, url);
+        if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, path);
+        send(res, 405, { message: 'METHOD_NOT_ALLOWED' });
+      } catch (e) {
+        if (e instanceof DbError) return send(res, statusOf(e), { message: e.message, details: e.detail, code: e.code });
+        if (e instanceof AuthError) return send(res, e.status, { message: e.message });
+        if (e instanceof HttpError) return send(res, e.status, { error: e.message, detail: e.detail, message: e.message });
+        log('error', `unhandled: ${(e as Error).stack ?? e}`); send(res, 500, { message: 'UNKNOWN' });
+      }
+    })();
+  });
+}

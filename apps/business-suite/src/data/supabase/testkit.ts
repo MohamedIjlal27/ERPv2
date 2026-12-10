@@ -1,11 +1,14 @@
 /** TEST SUPPORT ONLY: one signed-in-able environment (stand-in client, the three adapters, and the edge-function handlers wired to the same database). */
+import { makeHttpKit } from '../server/testkit';
 import { randomKey, b64u } from '@kit/crypto';
 import { hrPrivate, paymentFake, paymentSession, paymentWebhook, shopSweep, wpsExport, type Deps, type Client } from '../../../supabase/functions/_shared/handlers';
 import { ApiError, type DataApi } from '../types';
+import type { DeskApi } from '../deskTypes';
 import type { HrApi } from '../hrTypes';
 import type { ShopApi } from '../shopTypes';
 import { SbCtx } from './ctx';
 import { makeSupabaseApi } from './crm';
+import { makeSupabaseDesk } from './desk';
 import { makeSupabaseHr } from './hr';
 import { makeSupabaseShop } from './shop';
 import { makeStandIn, type StandIn } from './pgStandIn';
@@ -14,15 +17,20 @@ export const USERS: Record<string, string> = {
   'noura@demo.ae': '00000000-0000-0000-0000-000000000a01', 'karim@demo.ae': '00000000-0000-0000-0000-000000000d01', 'dana@demo.ae': '00000000-0000-0000-0000-000000000d02', 'maya@demo.ae': '00000000-0000-0000-0000-000000000e01',
   'omar@demo.ae': '00000000-0000-0000-0000-000000000e02', 'sana@demo.ae': '00000000-0000-0000-0000-000000000f01', 'hamad@demo.ae': '00000000-0000-0000-0000-000000000c01', 'bea@other.ae': '00000000-0000-0000-0000-000000000b01',
 };
-export interface Kit { si: StandIn; svc: StandIn; ctx: SbCtx; api: DataApi; hr: HrApi; shop: ShopApi; env: Record<string, string>; deps: Deps; as(email: string): Promise<void>; anon(): void; code(p: Promise<unknown>): Promise<string> }
+export interface Kit { si: StandIn; svc: StandIn; ctx: SbCtx; api: DataApi; hr: HrApi; shop: ShopApi; desk: DeskApi; env: Record<string, string>; deps: Deps; as(email: string): Promise<void>; anon(): void; code(p: Promise<unknown>): Promise<string> }
 
+/** SUITE_KIT=http runs the same tests through the Node server (server/) instead of the psql stand-in. */
 export function makeKit(port: number): Kit {
+  if (process.env.SUITE_KIT === 'http') return makeHttpKit(port) as unknown as Kit;
+  return makeStandInKit(port);
+}
+function makeStandInKit(port: number): Kit {
   const si = makeStandIn({ port }); const svc = makeStandIn({ port }); svc.as(null, 'service_role'); for (const [e, id] of Object.entries(USERS)) si.emails.set(e, id);
-  const ctx = new SbCtx(si); const api = makeSupabaseApi(ctx); const hr = makeSupabaseHr(ctx); const shop = makeSupabaseShop(ctx);
+  const ctx = new SbCtx(si); const api = makeSupabaseApi(ctx); const hr = makeSupabaseHr(ctx); const shop = makeSupabaseShop(ctx); const desk = makeSupabaseDesk(ctx);
   const env = { FIELD_MASTER_KEY: b64u.encode(randomKey()), PSP_PROVIDER: 'fake', PSP_WEBHOOK_SECRET: 'test-secret', SITE_URL: '', CRON_SECRET: 'cron-secret' };
   const deps: Deps = { user: si as unknown as Client, svc: svc as unknown as Client, env, now: () => new Date() };
   si.fnHandlers['hr-private'] = (b) => hrPrivate(b as never, deps); si.fnHandlers['wps-export'] = (b) => wpsExport(b as never, deps); si.fnHandlers['payment-session'] = (b) => paymentSession(b as never, deps);
   si.fnHandlers['payment-fake'] = (b) => paymentFake(b as never, deps); si.fnHandlers['payment-webhook'] = (b) => paymentWebhook(b as never, deps); si.fnHandlers['shop-sweep'] = () => shopSweep({}, deps);
-  return { si, svc, ctx, api, hr, shop, env, deps, async as(email) { await api.signOut(); await api.auth!.verifyCode(email, '123456'); }, anon() { si.as(null); },
+  return { si, svc, ctx, api, hr, shop, desk, env, deps, async as(email) { await api.signOut(); await api.auth!.verifyCode(email, '123456'); }, anon() { si.as(null); },
     async code(p) { try { await p; return 'OK'; } catch (e) { return e instanceof ApiError ? e.code : String(e); } } };
 }

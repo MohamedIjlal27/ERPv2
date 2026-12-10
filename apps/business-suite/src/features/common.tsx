@@ -37,6 +37,17 @@ export function Page({ title, actions, children, narrow }: { title: string; acti
 }
 
 const ERR: Record<string, Pair> = {
+  TOO_MANY_SUBSCRIPTIONS: { en: 'You already get 20 reports by email. Stop one first.', ar: 'تصلك 20 تقريرًا بالبريد بالفعل. أوقف أحدها أولًا.' },
+  TOO_MANY_ADDRESSES: { en: 'You can keep up to 10 addresses.', ar: 'يمكنك حفظ 10 عناوين كحد أقصى.' },
+  OPEN_ORDERS: { en: 'You still have an order on its way. Try again when it is delivered.', ar: 'لديك طلب قيد التنفيذ. حاول مجددًا بعد تسليمه.' },
+  BAD_CODE: { en: 'That code did not work. Ask for a new one.', ar: 'الرمز غير صالح. اطلب رمزًا جديدًا.' },
+  TOO_MANY_RULES: { en: 'You have 50 rules already. Delete one first.', ar: 'لديك 50 قاعدة بالفعل. احذف واحدة أولًا.' },
+  FILE_TYPE_NOT_ALLOWED: { en: 'That file type is not allowed. Use PDF, PNG, JPEG, WebP, text, CSV, Word or Excel.', ar: 'نوع الملف غير مسموح. استخدم PDF أو PNG أو JPEG أو WebP أو نصًا أو CSV أو Word أو Excel.' },
+  FILE_TYPE_MISMATCH: { en: 'The file does not match its type, so it was refused.', ar: 'الملف لا يطابق نوعه فتم رفضه.' },
+  TOO_LARGE: { en: 'That file is too large (the limit is 10 MB).', ar: 'الملف كبير جدًا (الحد 10 ميغابايت).' },
+  TOO_MANY_FILES: { en: 'This record already has 50 files.', ar: 'لهذا السجل 50 ملفًا بالفعل.' },
+  STORAGE_FULL: { en: 'The browser has no room left for demo files.', ar: 'لا توجد مساحة كافية في المتصفح لملفات العرض.' },
+  RATE_LIMITED: { en: 'Too many tries. Please wait a minute and try again.', ar: 'محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة.' },
   INVALID_AMOUNT: { en: 'That amount is more than what is left to refund.', ar: 'هذا المبلغ أكبر من المتبقي للاسترداد.' },
   PROMO_USED: { en: 'You have already used this code the most times it allows.', ar: 'استخدمت هذا الرمز بالحد الأقصى المسموح.' },
   ACCOUNT_CYCLE: { en: 'That would make an account its own parent. Pick a different parent account.', ar: 'سيجعل ذلك الحساب تابعًا لنفسه. اختر حسابًا أعلى آخر.' },
@@ -65,6 +76,7 @@ const ERR: Record<string, Pair> = {
 
   FORBIDDEN: { en: 'You do not have permission to do that.', ar: 'ليست لديك صلاحية لتنفيذ ذلك.' }, FORBIDDEN_FIELD: { en: 'You cannot change a field you have no access to.', ar: 'لا يمكنك تغيير حقل ليس لديك صلاحية عليه.' },
   FORBIDDEN_OWNER: { en: 'You cannot assign records to that person.', ar: 'لا يمكنك إسناد السجلات إلى هذا الشخص.' }, NOT_FOUND: { en: 'That record was not found, or you cannot see it.', ar: 'السجل غير موجود أو لا يمكنك رؤيته.' },
+  TICKET_CLOSED: { en: 'This ticket is closed. Reopen it to reply.', ar: 'هذه التذكرة مغلقة. أعد فتحها للرد.' },
   STALE_VERSION: { en: 'Someone else changed this record. Reload it and try again.', ar: 'قام شخص آخر بتغيير هذا السجل. أعد تحميله وحاول مجددًا.' }, ALREADY_CONVERTED: { en: 'This lead was already converted.', ar: 'تم تحويل هذا العميل المحتمل مسبقًا.' },
   MISSING_COMPANY: { en: 'Add a company name, or pick an existing account.', ar: 'أضف اسم الشركة أو اختر حسابًا موجودًا.' }, MISSING_LAST_NAME: { en: 'The lead needs a last name.', ar: 'يحتاج العميل المحتمل إلى اسم عائلة.' },
   OPPORTUNITY_NAME_REQUIRED: { en: 'Name the opportunity.', ar: 'سمِّ الفرصة.' }, LOST_REASON_REQUIRED: { en: 'Say why the deal was lost.', ar: 'اذكر سبب خسارة الصفقة.' },

@@ -4,9 +4,9 @@ insert into auth.users select unnest(array['00000000-0000-0000-0000-000000000a01
 create temp table co as select bootstrap_company('Gulf Trading LLC (demo)') as a, bootstrap_company('Other Co') as b;
 select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000a01', 'Noura', 'noura@demo.ae', 'CEO', true, '{}');
 select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000c01', 'Hamad', 'hamad@demo.ae', 'CEO', false, '{"Sales manager","Payroll"}');
-select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000d01', 'Karim', 'karim@demo.ae', 'Sales manager', false, '{"Sales manager","Shop manager"}');
+select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000d01', 'Karim', 'karim@demo.ae', 'Sales manager', false, '{"Sales manager","Shop manager","Support lead"}');
 select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000d02', 'Dana', 'dana@demo.ae', 'Sales manager', false, '{"HR admin","Recruiter"}');
-select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000e01', 'Maya', 'maya@demo.ae', 'Sales rep', false, '{"Sales rep","Shop staff"}');
+select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000e01', 'Maya', 'maya@demo.ae', 'Sales rep', false, '{"Sales rep","Shop staff","Support agent"}');
 select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000e02', 'Omar', 'omar@demo.ae', 'Sales rep', false, '{"Sales rep"}');
 select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000f01', 'Sana', 'sana@demo.ae', 'Sales rep', false, '{"Read only"}');
 select bootstrap_user((select b from co), '00000000-0000-0000-0000-000000000b01', 'Bea', 'bea@other.ae', null, true, '{}');

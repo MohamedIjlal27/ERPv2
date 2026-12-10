@@ -8,6 +8,7 @@ import { Amount, Badge, Banner, Button, Card, Checkbox, EmptyState, Row as HRow,
 import { layout, radius, space } from '@/ui/tokens';
 import { useErrorText, useLoad } from '../common';
 import { Prefs } from '../shell/AppShell';
+import { useShopper } from './Account';
 
 /** One shop for the demo. A real deployment resolves the shop from the web address. */
 export const SHOP_SLUG = 'gulf-trading';
@@ -50,6 +51,7 @@ function StoreHeader() {
       <Link href={'/store' as never} asChild><Pressable role="link" style={{ minHeight: 44, justifyContent: 'center' }}><Text variant="h3">{cat.data?.store_name ?? L({ en: 'Shop', ar: 'المتجر' })}</Text></Pressable></Link>
       <HRow gap={2}>
         <Link href={'/store/order' as never} asChild><Pressable role="link" style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}><Text tone="accent" weight="600">{L({ en: 'Track an order', ar: 'تتبع طلب' })}</Text></Pressable></Link>
+        {shop.account ? <Link href={'/store/account' as never} asChild><Pressable role="link" testID="account-link" style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}><Text tone="accent" weight="600">{L({ en: 'Account', ar: 'حسابي' })}</Text></Pressable></Link> : null}
         <Link href={'/store/cart' as never} asChild><Pressable role="link" aria-label={`${L({ en: 'Cart', ar: 'السلة' })}, ${cart.count} ${L({ en: 'items', ar: 'منتجات' })}`} testID="cart-link" style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}><Text tone="accent" weight="600">{L({ en: 'Cart', ar: 'السلة' })} ({cart.count})</Text></Pressable></Link>
         <Prefs />
       </HRow>
@@ -189,6 +191,8 @@ export function StoreCart() {
 export function StoreCheckout() {
   const { L } = useI18n(); const cart = useCart(); const router = useRouter(); const errText = useErrorText(); const { q, problem } = useQuote(); const key = useRef(`co-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
   const [v, setV] = useState({ name: '', email: '', phone: '', area: '', line1: '', consent: false }); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [tried, setTried] = useState(false);
+  const shopper = useShopper(); const saved = useLoad(() => (shopper.account && shopper.me ? shopper.account.addresses() : Promise.resolve([])), [shopper.me?.id]); const filled = useRef(false);
+  useEffect(() => { if (shopper.me && !filled.current) { filled.current = true; setV((x) => ({ ...x, name: shopper.me!.name, email: shopper.me!.email, phone: shopper.me!.phone })); } }, [shopper.me]);
   const bad = { name: !v.name.trim(), email: !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim()), line1: !v.line1.trim(), phone: !!v.phone && !/^\+?[0-9 ()-]{7,20}$/.test(v.phone) };
   if (!cart.lines.length) return <StorePage title={L({ en: 'Checkout', ar: 'إتمام الشراء' })}><EmptyState title={L({ en: 'Your cart is empty', ar: 'سلتك فارغة' })} action={<Button label={L({ en: 'Keep shopping', ar: 'تابع التسوق' })} onPress={() => router.push('/store' as never)} />} /></StorePage>;
   const go = async () => {
@@ -206,6 +210,7 @@ export function StoreCheckout() {
       <Card style={{ gap: 10 }}><Text variant="h3" level={2}>{L({ en: 'Your details', ar: 'بياناتك' })}</Text>
         {f('name', { en: 'Full name', ar: 'الاسم الكامل' }, { required: true, error: bad.name, msg: { en: 'Enter your name', ar: 'أدخل اسمك' } })}{f('email', { en: 'Email', ar: 'البريد الإلكتروني' }, { ltr: true, required: true, error: bad.email, msg: { en: 'Enter a valid email', ar: 'أدخل بريدًا صحيحًا' } })}{f('phone', { en: 'Mobile (optional)', ar: 'الجوال (اختياري)' }, { ltr: true, error: bad.phone, msg: { en: 'Enter a valid phone number', ar: 'أدخل رقم هاتف صحيحًا' } })}</Card>
       <Card style={{ gap: 10 }}><Text variant="h3" level={2}>{L({ en: 'Delivery address', ar: 'عنوان التوصيل' })}</Text>
+        {(saved.data ?? []).length ? <Select label={L({ en: 'Use a saved address', ar: 'استخدم عنوانًا محفوظًا' })} value="" placeholder={L({ en: '(choose)', ar: '(اختر)' })} onChange={(id) => { const a = (saved.data ?? []).find((x) => x.id === id); if (a) { cart.setEmirate(a.emirate as Emirate); setV((x) => ({ ...x, area: a.area, line1: a.line1, phone: a.phone || x.phone })); } }} options={(saved.data ?? []).map((a) => ({ value: a.id, label: `${a.label || a.line1}` }))} /> : null}
         <Select label={L({ en: 'Emirate', ar: 'الإمارة' })} value={cart.emirate} onChange={(e) => cart.setEmirate(e as Emirate)} options={EMIRATES.map((e) => ({ value: e, label: L(EMIRATE_LABEL[e]) }))} />
         {f('area', { en: 'Area', ar: 'المنطقة' })}{f('line1', { en: 'Street, building, flat', ar: 'الشارع والمبنى والشقة' }, { required: true, error: bad.line1, msg: { en: 'Enter your address', ar: 'أدخل عنوانك' } })}</Card>
       <Card style={{ gap: 10 }}><Text variant="h3" level={2}>{L({ en: 'Order summary', ar: 'ملخص الطلب' })}</Text>{q ? <Totals q={q} /> : problem ? <Banner tone="warning" body={L(PROBLEM[problem] ?? { en: 'Check your cart.', ar: 'تحقق من سلتك.' })} /> : <Skeleton height={80} />}

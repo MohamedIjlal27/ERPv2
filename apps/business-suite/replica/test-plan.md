@@ -146,3 +146,38 @@ Not covered: a real Supabase project, real email delivery, PostgREST, Deno, conc
 | Demo end to end with axe | 154 pass, 3 skipped by design (4 new specs at 390 and 1440 px) |
 
 Not covered: a real Supabase project, a live payment-provider refund, a phone, the Arabic wording by a native reviewer.
+
+# Price books and customer accounts (6 Dec 2026)
+| Layer | Result |
+| --- | --- |
+| Unit | 201 pass (new: price book rules, demo book and account flows) |
+| Database | 46 checks in `90_accounts.sql` (the database suite is now 632 checks) (books, customer isolation from staff data, pricing, checkout on the account, own orders only, addresses, erase) |
+| Adapter and server, through the Node server | 59 pass (5 new: sign-in rules, customer token is not staff, book price end to end, guest order claimed, addresses and erase) |
+| Browser at 390 and 1440 with axe | price book dialog, shopper sign-in, orders, addresses, privacy |
+
+# Reports and dashboards (6 Dec 2026)
+| Layer | Result |
+| --- | --- |
+| Unit | 215 pass (people report maths 8, overview numbers 3, demo subscriptions, digest text in the server group) |
+| Database | `95_report_subscriptions.sql`: 12 checks (the database suite is now 644) |
+| Through the Node server | 60 pass (digests: runs as the subscriber, only the subscriber is emailed, once per period, weekly against monthly, deactivated people skipped) |
+| Browser at 390 and 1440 with axe | overview for an administrator and for a read-only rep, people report tabs, CSV downloads, manager scope, CRM report CSV and subscription |
+
+# Payslips (9 Dec 2026)
+| Layer | Result |
+| --- | --- |
+| Unit | 216 pass (payslip rules in the demo layer) |
+| Database | `98_payslips.sql`: 17 checks |
+| Through the Node server | 62 pass (payslips: draft preview by payroll, final for the person, colleagues and managers refused, notice text without amounts, reads logged) |
+| Browser at 390 and 1440 with axe | payroll opens a payslip, the person opens their own and sees print, a colleague sees none |
+Also fixed: two tests that would have started failing as the calendar moved on (a shop report range and a hard-coded December date).
+
+## Service desk
+
+| Layer | Result |
+| --- | --- |
+| Unit | 225 pass (reply-by and queue rules, the demo layer) |
+| Database | `99_service_desk.sql`: 29 checks (visibility, queue vs owned, reply-by time, first response, closing, stale version, company isolation, reply-time settings) |
+| Through the real database and the Node server | 43 and 65 pass (3 desk tests) |
+| Browser at 390 and 1440 with axe | agent opens a ticket, replies, resolves; a person without the right sees the denied page |
+Also fixed: the module switch overflowed in the sidebar with five tabs; it now wraps.

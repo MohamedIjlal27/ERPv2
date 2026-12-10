@@ -1,0 +1,41 @@
+import type { Db } from './db.ts';
+import { sendDueDigests } from './digest.ts';
+import { dispatchEmails } from './emails.ts';
+import type { Mailer } from './mailer.ts';
+import { runRpc, type Catalog } from './query.ts';
+
+export interface Job { name: string; everyMs: number; run: () => Promise<string> }
+/** Runs the schedule in the server process. A database lock per job means two servers never run the same job at once, and every run is recorded in server.job_run. */
+export class Scheduler {
+  private timers: NodeJS.Timeout[] = [];
+  constructor(private db: Db, private jobs: Job[], private log: (level: 'info' | 'warn' | 'error', m: string) => void) {}
+  async runOnce(j: Job): Promise<void> {
+    const c = await this.db.pool.connect(); let id = 0;
+    try {
+      const got = (await c.query('select pg_try_advisory_lock(hashtext($1)) as ok', [`job:${j.name}`])).rows[0].ok as boolean; if (!got) return;
+      try {
+        id = (await c.query('insert into server.job_run (job) values ($1) returning id', [j.name])).rows[0].id;
+        const detail = await j.run(); await c.query('update server.job_run set finished_at = now(), ok = true, detail = $2 where id = $1', [id, detail]);
+      } catch (e) { this.log('error', `job ${j.name} failed: ${(e as Error).message}`); if (id) await c.query('update server.job_run set finished_at = now(), ok = false, detail = $2 where id = $1', [id, String((e as Error).message).slice(0, 300)]); }
+      finally { await c.query('select pg_advisory_unlock(hashtext($1))', [`job:${j.name}`]); }
+    } finally { c.release(); }
+  }
+  start() { for (const j of this.jobs) { const t = setInterval(() => void this.runOnce(j), j.everyMs); t.unref(); this.timers.push(t); } }
+  stop() { for (const t of this.timers) clearInterval(t); this.timers = []; }
+}
+
+/** Per-company jobs run as that company's first active admin, so the same rights and audit rules apply as for a person pressing the button. */
+export function standardJobs(db: Db, cat: Catalog, mailer?: Pick<Mailer, 'send'>, site = ''): Job[] {
+  const perCompany = async (fn: string, args: Record<string, unknown>) => {
+    const admins = await db.owner(async (q) => (await q('select distinct on (company_id) auth_user_id from user_profile where active and is_admin order by company_id, created_at')).rows as { auth_user_id: string }[]);
+    let total = 0; for (const a of admins) total += Number(await runRpc(db, cat, { role: 'authenticated', sub: a.auth_user_id }, fn, args)) || 0; return `${admins.length} companies, ${total} changes`;
+  };
+  return [
+    ...(mailer ? [{ name: 'email-dispatch', everyMs: 30_000, run: () => dispatchEmails(db, mailer, site) }] : []),
+    { name: 'report-digests', everyMs: 3600_000, run: async () => { const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Dubai' }).format(new Date())); return h >= 6 && h < 10 ? sendDueDigests(db, cat, site) : 'outside the sending hours (06:00 to 10:00 Dubai)'; } },
+    { name: 'stock-sweep', everyMs: 5 * 60_000, run: async () => `${await runRpc(db, cat, { role: 'service_role' }, 'release_stale_reservations', {})} orders released` },
+    { name: 'expiry-reminders', everyMs: 6 * 3600_000, run: () => perCompany('expiry_sweep', {}) },
+    { name: 'attendance-autoclose', everyMs: 3600_000, run: () => perCompany('attendance_autoclose', {}) },
+    { name: 'purge-expired-auth', everyMs: 3600_000, run: async () => db.owner(async (q) => { const a = await q("delete from server.login_code where expires_at < now() - interval '1 day'"); const b = await q("delete from server.session where expires_at < now() - interval '30 days'"); return `${a.rowCount} codes, ${b.rowCount} sessions`; }) },
+  ];
+}

@@ -1,0 +1,57 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream, existsSync, mkdirSync } from 'node:fs';
+import { unlink, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
+import { HttpError } from '../../supabase/functions/_shared/handlers.ts';
+import type { Actor, Db } from './db.ts';
+import { runRpc, type Catalog } from './query.ts';
+
+export const MAX_FILE = 10 * 1024 * 1024;
+const OFFICE = ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+export const ALLOWED = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain', 'text/csv', ...OFFICE];
+
+/** What the bytes really are, whatever the name or the declared type says. Anything else (scripts, pages, SVG, programs) is refused. */
+export function sniff(b: Buffer): string | null {
+  if (b.length < 4) return null;
+  if (b.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  if (b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04) return 'application/zip';        // an Office file is a zip: checked against its parts below
+  if (!b.includes(0) && !/^\s*<(!doctype|html|svg|script|\?xml)/i.test(b.subarray(0, 200).toString('utf8')) && Buffer.from(b.toString('utf8'), 'utf8').equals(b)) return 'text/plain';
+  return null;
+}
+export function checkType(declared: string, b: Buffer): void {
+  if (!ALLOWED.includes(declared)) throw new HttpError(415, 'FILE_TYPE_NOT_ALLOWED');
+  const real = sniff(b); if (!real) throw new HttpError(415, 'FILE_TYPE_NOT_ALLOWED');
+  const ok = real === declared || (real === 'text/plain' && declared === 'text/csv') || (real === 'application/zip' && OFFICE.includes(declared) && b.includes(Buffer.from(declared.includes('word') ? 'word/' : 'xl/')));
+  if (!ok) throw new HttpError(415, 'FILE_TYPE_MISMATCH');
+}
+
+/** Files on local disk under one folder; the database keeps the rules. For several servers or a cloud, replace these two functions with object storage. */
+export class FileStore {
+  readonly root: string;
+  constructor(root: string) { this.root = resolve(root); mkdirSync(this.root, { recursive: true }); }
+  private path(key: string) { const p = resolve(join(this.root, key)); if (!p.startsWith(this.root + sep)) throw new HttpError(400, 'INVALID_INPUT', 'key'); return p; }
+  async put(key: string, b: Buffer) { const p = this.path(key); mkdirSync(dirname(p), { recursive: true }); await writeFile(p, b, { flag: 'wx', mode: 0o600 }); }
+  async remove(key: string) { await unlink(this.path(key)).catch(() => undefined); }
+  has(key: string) { return existsSync(this.path(key)); }
+  stream(key: string) { return createReadStream(this.path(key)); }
+}
+
+const asRows = (x: unknown) => (Array.isArray(x) ? x : []) as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+export async function upload(db: Db, cat: Catalog, store: FileStore, actor: Actor, q: { type: string; id: string; name: string; mime: string }, body: Buffer): Promise<string> {
+  if (!body.length) throw new HttpError(400, 'INVALID_INPUT', 'empty file'); if (body.length > MAX_FILE) throw new HttpError(413, 'TOO_LARGE');
+  checkType(q.mime, body);
+  const key = `${randomUUID().slice(0, 2)}/${randomUUID()}`; const sha = createHash('sha256').update(body).digest('hex');
+  const id = (await runRpc(db, cat, actor, 'attachment_add', { p_type: q.type, p_id: q.id, p_name: q.name.replace(/[\u0000-\u001f\\/]/g, '_').slice(0, 200) || 'file', p_mime: q.mime, p_size: body.length, p_sha: sha, p_key: key })) as string;
+  try { await store.put(key, body); } catch (e) { await runRpc(db, cat, actor, 'attachment_remove', { p_id: id }).catch(() => undefined); throw e; }
+  return id;
+}
+export async function open(db: Db, cat: Catalog, store: FileStore, actor: Actor, id: string) {
+  const row = asRows(await runRpc(db, cat, actor, 'attachment_get', { p_id: id }))[0]; if (!row || !store.has(row.storage_key)) throw new HttpError(404, 'NOT_FOUND');
+  return { name: String(row.name), mime: String(row.mime), size: Number(row.size_bytes), stream: store.stream(row.storage_key) };
+}
+export async function remove(db: Db, cat: Catalog, store: FileStore, actor: Actor, id: string): Promise<void> {
+  const key = (await runRpc(db, cat, actor, 'attachment_remove', { p_id: id })) as string; await store.remove(key);
+}

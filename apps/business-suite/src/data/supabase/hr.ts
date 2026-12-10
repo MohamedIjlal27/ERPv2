@@ -1,5 +1,5 @@
 import { daysBetween, EXPIRY_DOCS, expiryThreshold, gratuityStub, type Employee, type LeaveRequest, type LeaveType, type LedgerEntry } from '@/core/hr';
-import type { Application, AttendanceRow, Candidate, Department, ExpenseCategory, ExpenseClaim, ExpenseLine, Holiday, HrApi, HrDocument, HrNotification, Opening, PayLine, PaySheet, Position, PrivateDates, Stage } from '../hrTypes';
+import type { Application, AttendanceRow, Candidate, Department, ExpenseCategory, ExpenseClaim, ExpenseLine, Holiday, HrApi, HrDocument, HrNotification, Opening, PayLine, PaySheet, Payslip, Position, PrivateDates, Stage } from '../hrTypes';
 import { ApiError } from '../types';
 import type { SbCtx } from './ctx';
 
@@ -93,6 +93,9 @@ export function makeSupabaseHr(ctx: SbCtx): HrApi {
     },
     async savePaySheet(month, lines) { return ctx.write(() => ctx.rpc<string>('pay_sheet_save', { p_month: month, p_lines: lines })); },
     async finalizePaySheet(id) { await ctx.write(() => ctx.rpc('pay_sheet_finalize', { p_id: id })); },
+    async myPayslips() { ctx.me(); return (await ctx.rpc<R[]>('my_payslips', {})).map((r) => ({ id: r.id as string, month: r.month as string })); },
+    async payslipsOfSheet(sheetId) { ctx.need('payroll', 'read'); return (await ctx.rpc<R[]>('payslips_of_sheet', { p_sheet: sheetId })).map((r) => ({ id: r.id as string, employee_id: r.employee_id as string, name: r.name as string })); },
+    async payslip(lineId) { ctx.me(); const p = await ctx.rpc<Payslip>('payslip_read', { p_line: lineId }); return { ...p, basic_fils: Number(p.basic_fils), allowances_fils: Number(p.allowances_fils), deductions_fils: Number(p.deductions_fils), unpaid_days: Number(p.unpaid_days), net_fils: Number(p.net_fils) }; },
     async wpsFile(id) { ctx.need('payroll', 'read'); return ctx.invoke('wps-export', { sheet_id: id }); },
 
     async exportEmployee(id) { return ctx.rpc('employee_export', { p_emp: id }); },

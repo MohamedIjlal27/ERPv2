@@ -1,0 +1,21 @@
+import { Auth } from './auth.ts';
+import { loadConfig } from './config.ts';
+import { Db } from './db.ts';
+import { createApp } from './http.ts';
+import { Scheduler, standardJobs } from './jobs.ts';
+import { Mailer } from './mailer.ts';
+import { migrate } from './migrate.ts';
+import { Catalog } from './query.ts';
+import { FileStore } from './files.ts';
+
+const cfg = loadConfig(); const order = ['debug', 'info', 'warn', 'error'] as const;
+const log = (level: (typeof order)[number], m: string) => { if (order.indexOf(level) >= order.indexOf(cfg.logLevel)) console.log(`${new Date().toISOString()} ${level.toUpperCase()} ${m}`); };
+const db = new Db(cfg.databaseUrl);
+await migrate(db, (m) => log('info', m));
+const cat = new Catalog(db); await cat.load();
+const mailer = new Mailer(db, cfg, log); const auth = new Auth(db, cfg, mailer);
+const server = createApp(cfg, db, cat, auth, log, new FileStore(cfg.filesDir));
+const jobs = new Scheduler(db, standardJobs(db, cat, mailer, cfg.siteUrl), log); if (cfg.jobs) jobs.start();
+server.listen(cfg.port, cfg.host, () => log('info', `business-suite server on http://${cfg.host}:${cfg.port} (jobs ${cfg.jobs ? 'on' : 'off'}, static ${cfg.staticDir || 'none'})`));
+const stop = async () => { log('info', 'shutting down'); jobs.stop(); server.close(); await db.close(); process.exit(0); };
+process.on('SIGINT', stop); process.on('SIGTERM', stop);

@@ -21,7 +21,7 @@ Data export and deletion flow (subject requests),foundation,must,no,yes,PDPL; de
 PSP adapter with fake provider and hosted checkout,foundation,must,no,yes,"no card data in the app; adapter interface, signed webhook check with replay window and a fake hosted page built; a real provider still needs your account"
 LLM adapter with fake provider,foundation,must,no,yes,swappable; the fake is deterministic
 File storage with size and type limits,foundation,should,yes,no,"documents, attachments, product images"
-"Notifications (in-app, email) and reminders",foundation,should,yes,partial,"visa expiry, approvals, tasks due; Today list shows due tasks; no push or email reminders"
+"Notifications (in-app, email) and reminders",foundation,should,yes,partial,"visa expiry, approvals, tasks due; Today list shows due tasks; no push or email reminders; email outbox with retries exists for orders and automation; reminders by email not yet wired"
 Single sign-on (SAML/OIDC),foundation,skip,yes,skip,later: needs per-customer identity setup
 Sandboxes and metadata deployment,foundation,skip,yes,skip,enterprise release tooling; not needed for SMEs
 "Leads list, detail, create, edit",crm,must,yes,yes,"status, source, rating, score"
@@ -37,13 +37,13 @@ Opportunity products (line items) and price lists,crm,must,yes,yes,price list pe
 "Quotes with line items, discount, 5% VAT, validity",crm,must,yes,yes,PDF output; accepted quote syncs to the opportunity
 Quote PDF in Arabic and English,crm,should,yes,partial,bilingual; tax invoice rules need accountant review; printable bilingual page via browser print or save as PDF; no server-made PDF
 "Activities: tasks, calls, meetings, events",crm,must,yes,yes,"due dates, reminders, calendar view"
-Notes and attachments on any record,crm,must,yes,partial,rich text limited; files in storage; notes done; attachments not built
+Notes and attachments on any record,crm,must,yes,yes,"files up to 10 MB (PDF, images, text, CSV, Word, Excel) on leads, accounts, contacts, opportunities and quotes; type checked by content; follows the record's visibility; stored by the Node server (the Supabase adapter has no file storage); no virus scan"
 Email logging (BCC address and manual log),crm,must,yes,partial,inbound parsing behind the email adapter; seeded logged emails visible; BCC address shown but inbound not connected
 "Calendar sync (Google, Microsoft)",crm,skip,yes,skip,later: OAuth and verification reviews
 Products and price lists management,crm,must,yes,yes,"SKU, family, active flag, tiers optional"
 "Reports: tabular, summary, grouped by field",crm,must,yes,yes,"saved, foldered, shareable by role"
 Dashboards with chart widgets,crm,must,yes,yes,"bar, line, funnel, number, table"
-Report export to CSV,crm,should,yes,partial,respects field security; report results can be viewed and saved; CSV export of a report not built
+Report export to CSV,crm,should,yes,yes,"download any report result as CSV (money in AED, text cells guarded against spreadsheet formulas); results already respect field security; also CSV on every people report"
 "Basic forecasting: by period, by owner, by category, quota",crm,must,yes,yes,roll-up through the role hierarchy; no ML
 Forecast adjustments and overrides,crm,could,yes,no,manager override with history
 Roles and permission sets for CRM objects,crm,must,yes,yes,uses foundation
@@ -67,7 +67,7 @@ Einstein-style AI features beyond scoring and next action,crm,skip,yes,skip,AI c
 "Catalog: products, variants (size, colour), options",commerce,must,yes,yes,variation attributes; master product plus variants
 Categories (tree) and product assignment,commerce,must,yes,yes,storefront navigation
 "Product images, descriptions, Arabic and English text",commerce,must,yes,partial,storage with size limits; Arabic and English descriptions done; no image upload (a letter stands in for the photo)
-"Price books (AED, optional sale prices)",commerce,must,yes,partial,prices include or exclude VAT: pick per company; default inclusive; one AED price per variant plus a compare-at price; prices exclude VAT; no separate price books
+"Price books (AED, optional sale prices)",commerce,must,yes,yes,"named price books with a price per product variant, optional start and end dates, on or off; a customer is assigned one and sees and pays its prices after signing in (normal price for anything not listed); no percentage books, no per-quantity tiers, no per-currency books (AED only)"
 "Inventory per location, reservations, low-stock alerts",commerce,must,yes,partial,"reserve at checkout, release on timeout; one stock location; reservation with timeout works; low stock shown in a report and badge, no alert message"
 Inventory import and export (CSV),commerce,should,yes,no,
 "Storefront home, category and search pages",commerce,must,yes,partial,"server-rendered for speed and SEO; home with category filter and search done; the page is built in the browser, not server-rendered, so search engines see less"
@@ -76,13 +76,13 @@ Product detail with variant picker and stock state,commerce,must,yes,yes,
 Cart (guest and signed-in) and mini cart,commerce,must,yes,partial,persists across visits; guest cart kept in the browser; no signed-in carts
 "Checkout: address, shipping method, summary",commerce,must,yes,partial,"guest checkout allowed; address and delivery estimate done; delivery zone chosen from the emirate, no method choice"
 Checkout payment on a hosted PSP page only,commerce,must,yes,partial,"no card fields in our code; PSP adapter with fake provider; payment adapter, signed webhooks and a hosted demo page done; no real provider connected (you choose and create the account)"
-Order confirmation page and email,commerce,must,yes,partial,confirmation and tracking page done; no email (needs your email provider)
+Order confirmation page and email,commerce,must,yes,yes,"confirmation and tracking page; emails to the customer when the order is paid, shipped, delivered, cancelled or refunded (English and Arabic), sent by the Node server through your mail relay with retries; no marketing email"
 "Orders back office: list, detail, status, notes",commerce,must,yes,yes,"placed, paid, packed, shipped, delivered, cancelled, refunded"
 "Fulfilment: pick, pack, ship, tracking number",commerce,must,yes,partial,"manual carrier entry; no carrier API in slice; pack, ship with carrier and tracking, deliver done; no pick list or label printing"
 Refunds and cancellations (full and partial),commerce,should,yes,yes,"full and partial refunds; partial refund takes an amount and optional restock per line, tracked on the order; reports subtract it; the money itself is still returned at your payment provider (no live PSP refund call)"
 "Promotions: percent off, amount off, free shipping, buy X get Y",commerce,must,yes,partial,"rules with priority; stack or exclusive; percent, fixed amount and free delivery done; no buy-X-get-Y or stacking rules"
 "Coupon codes (single use, limited, per customer)",commerce,must,yes,yes,"total-use limit, per-customer limit counted by email, minimum basket, dates; redemptions recorded and released if an unpaid order is cancelled"
-"Customers: accounts, addresses, order history",commerce,must,yes,partial,"guest orders convert to account on sign-up; customers are created from orders, with order history; no customer accounts or saved addresses"
+"Customers: accounts, addresses, order history",commerce,must,yes,yes,"shopper accounts: sign-in by emailed code (no password), guest orders with the same email appear in the account, order history with tracking, up to 10 saved addresses used at checkout, profile, delete my account (refused while an order is open); no wish lists, no saved cards (never stored)"
 Customer groups and group pricing,commerce,could,yes,no,
 Shipping zones for UAE (by emirate) and rate rules,commerce,must,no,partial,"flat, free over amount, weight tiers; cash on delivery flag; flat rate and free-over amount by emirate group done; no weight tiers and no cash on delivery"
 Cash on delivery option,commerce,should,no,no,common in the UAE; fee and order limit
@@ -122,8 +122,8 @@ Careers page and online application,hr,should,yes,no,public page; consent for ca
 Candidate talent pool,hr,could,yes,no,
 "Expense claims: lines, receipts, categories, approval",hr,must,yes,partial,"reimbursement marked paid; no bank payment; lines, categories, approval and reimbursed status done; receipts are names only (no upload)"
 Expense reimbursement via payroll export,hr,could,yes,no,
-Documents per employee with types and expiry,hr,must,yes,partial,"storage with access rules; document names, types and expiry recorded; no file storage yet"
-"Employee self-service (web and mobile): profile, leave, attendance, payslip view, expenses",hr,must,yes,partial,"Expo; profile, leave, attendance and expenses at 390 px; no payslip view; Expo native build not run on a device"
+Documents per employee with types and expiry,hr,must,yes,partial,"storage with access rules; document names, types and expiry recorded; no file storage yet; file upload for these is in the database and server (attachment parent type hr_document) but not yet in the HR screen"
+"Employee self-service (web and mobile): profile, leave, attendance, payslip view, expenses",hr,must,yes,partial,"Expo; profile, leave, attendance and expenses at 390 px; payslips built; Expo native build not run on a device"
 Onboarding and offboarding checklists,hr,should,yes,no,task templates
 Payroll runs and salary rules engine,hr,skip,yes,skip,large and legally exposed; only the export below in slice
 WPS salary file (SIF) basic export,hr,must,no,partial,from a manually entered monthly pay sheet; format to verify against the MOHRE specification; draft EDR/SCR layout built and validated; routing codes entered by hand; layout must be checked against your bank and MOHRE before use
@@ -139,5 +139,11 @@ Arabic and English with RTL; Hijri date display,hr,must,no,yes,"Arabic and RTL t
 Data deletion: leaver anonymisation after retention period,hr,must,no,yes,keeps what the law requires; logged
 "Guided first-run checklist (company, people, delivery zones, first product)",foundation,should,no,no,from the entrepreneur step: complexity and consultant dependence (thin evidence)
 Plain-language help on every field and screen,foundation,should,no,partial,banners and hints exist; no per-field help yet
-Included self-service for every employee (no per-seat add-on),hr,should,no,partial,self-service screens built; payslip view not built; the pricing promise is in launch/pricing.md
+Included self-service for every employee (no per-seat add-on),hr,should,no,partial,self-service screens built; payslips built; the pricing promise is in launch/pricing.md
 "UAE-ready out of the box (AED, 5% VAT, Arabic RTL, visa reminders, WPS file)",foundation,must,no,partial,built with the limits listed in parity.md
+"Automation rules (when X happens, do Y)",foundation,should,yes,yes,"three triggers (lead created, deal created, deal changes stage), conditions, three actions (create task, set a safe field, send email), run log, failures never block the save; no scheduled or time-based rules, no multi-step flows"
+"Cross-module business overview (sales, shop, people)",foundation,should,yes,yes,"one page, each section only for modules the person may use; open and weighted pipeline, wins in 90 days, tasks due, shop sales against the previous 30 days, orders to ship, low stock, leave waiting for me, headcount, documents expiring; read when the page opens (no live push)"
+"People reports (headcount, hires and leavers, turnover, leave, attendance, recruitment, expiring documents)",hr,should,yes,yes,"by department and month for a date range; HR sees everyone, a manager sees their team; attendance is by department never per person; CSV per report; computed in the app from the records the person may see (suits a few thousand staff; a database function is the upgrade)"
+Emailed report digests (weekly or monthly),foundation,could,yes,yes,"a person subscribes to a saved report they may see; the server runs it as them between 06:00 and 10:00 Dubai time and emails a plain-text summary to them only; weekly or every 28 days; needs your mail relay; no attachments, no charts in the email"
+"Payslips (own payslip, print or save as PDF, notice when ready)",hr,must,yes,yes,"each person opens their own payslip once payroll finalises the month; payroll can open any, also drafts; basic + allowances - deductions = net (same net as the salary file), unpaid days shown; printout in English, Arabic or both; every open is logged; the person gets an in-app notice and an email that names the month and never an amount; not a legal wage statement: have your accountant check the wording, and no itemised deductions, overtime or end-of-service lines"
+"Service desk (tickets, replies and internal notes, reply-by times, link to account and contact)",service,should,yes,yes,"staff only: a queue sorted by reply-by time, owner or shared queue, public replies and internal notes, first-reply time, reply-by hours per priority set by an administrator; permission object ticket (read, create, edit, view_all) with Support agent and Support lead sets; no customer help portal, no inbound email, no emailed replies, calendar hours not business hours"

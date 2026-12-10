@@ -21,7 +21,10 @@
     "suite:db": "bash apps/business-suite/supabase/tests/run.sh",
     "suite:preflight": "bash apps/business-suite/deploy/preflight.sh",
     "suite:integration": "bash apps/business-suite/supabase/tests/integration.sh",
-    "suite:e2e:live": "npm run e2e:live -w business-suite"
+    "suite:e2e:live": "npm run e2e:live -w business-suite",
+    "suite:server": "npm run server -w business-suite",
+    "suite:server:db": "npm run server:db -w business-suite",
+    "suite:integration:http": "npm run integration:http -w business-suite"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

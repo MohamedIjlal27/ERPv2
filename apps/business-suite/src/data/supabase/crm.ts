@@ -7,9 +7,10 @@ import type { StageDef } from '@/core/pipeline';
 import type { Consent, EmailLog, Note, QuoteLine, StageHistory } from '@/core/records';
 import { leadFeatures, opportunitySummary, type LlmAdapter, fakeLlm } from '@/core/scoring';
 import type { ForecastRow } from '@/core/forecast';
+import type { AutomationRule, AutomationRun, OutboxRow } from '@/core/automation';
 import type { ReportResult } from '@/core/reports';
-import { ApiError, type DataApi, type ObjectName, type Row, type SavedReport, type UserRow } from '../types';
-import { SbCtx } from './ctx';
+import { ApiError, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
+import { SbCtx, sbError } from './ctx';
 
 const VIEW: Record<ObjectName, string> = { lead: 'lead_v', account: 'account_v', contact: 'contact_v', opportunity: 'opportunity_v', quote: 'quote_v', product: 'product_v', activity: 'activity_v' };
 type R = Record<string, unknown>;
@@ -36,6 +37,22 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
       },
       async restore() { const { data } = await sb.auth.getSession(); return data.session ? ctx.refresh() : null; },
     },
+
+    files: sb.files ? {
+      async list(type, id) { return ctx.rpc<AttachmentRow[]>('attachment_list', { p_type: type, p_id: id }); },
+      async add(type, id, f) { const r = await sb.files!.put({ type, id, name: f.name, mime: f.type }, f.data); if (r.error) throw sbError(r.error); ctx.changed(); return r.data!.id; },
+      async download(id) { const r = await sb.files!.get(id); if (r.error || !r.data) throw sbError(r.error ?? { message: 'NOT_FOUND' }); return r.data; },
+      async remove(id) { const r = await sb.files!.remove(id); if (r.error) throw sbError(r.error); ctx.changed(); },
+    } : undefined,
+
+    async reportSubscriptions() { ctx.me(); return (await ctx.q<R[]>(sb.from('report_subscription_v').select('*'))).map((r) => ({ id: r.id, report_id: r.report_id, frequency: r.frequency, last_sent_on: (r.last_sent_on as string | null) ?? null }) as ReportSubscription); },
+    async subscribeReport(reportId, frequency) { return ctx.write(() => ctx.rpc<string>('report_subscribe', { p_report: reportId, p_frequency: frequency })); },
+    async unsubscribeReport(id) { await ctx.write(() => ctx.rpc('report_unsubscribe', { p_id: id })); },
+    async automationRules() { ctx.me(); return (await ctx.q<R[]>(sb.from('automation_rule_v').select('*').order('created_at'))).map((r) => ({ id: r.id, name: r.name, active: r.active, trigger: r.trigger, conditions: r.conditions, action: r.action, params: r.params, version: r.version }) as AutomationRule); },
+    async saveAutomationRule(id, patch) { return ctx.write(() => ctx.rpc<string>('automation_rule_save', { p_id: id, p: patch })); },
+    async deleteAutomationRule(id) { await ctx.write(() => ctx.rpc('automation_rule_delete', { p_id: id })); },
+    async automationRuns() { ctx.me(); return (await ctx.q<R[]>(sb.from('automation_run_v').select('*').order('at', { ascending: false }).limit(200))).map((r) => ({ id: String(r.id), rule_name: r.rule_name, record_type: r.record_type, record_id: r.record_id, ok: r.ok, detail: r.detail, at: r.at }) as AutomationRun); },
+    async outbox() { ctx.me(); return (await ctx.q<R[]>(sb.from('email_event_v').select('*').order('id', { ascending: false }).limit(200))).map((r) => ({ ...r, id: String(r.id) }) as OutboxRow); },
 
     list, get,
     async users() { ctx.me(); return ctx.q(sb.from('user_profile').select('id,name,role_id').eq('active', true).order('name')); },

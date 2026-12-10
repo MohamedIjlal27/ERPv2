@@ -79,3 +79,11 @@ export function searchProducts(products: (Product & { variants: Variant[] })[], 
   return rows.sort(by);
 }
 export const stockState = (available: number, lowAt = 3): 'out' | 'low' | 'ok' => (available <= 0 ? 'out' : available <= lowAt ? 'low' : 'ok');
+
+// ---------------------------------------------------------------- price books
+export interface PriceBook { id: string; name: string; active: boolean; starts_on: string | null; ends_on: string | null; note: string; version: number; entries: number; customers: number }
+/** a book applies today when it is on and today is inside its dates (both ends included) */
+export const bookApplies = (b: Pick<PriceBook, 'active' | 'starts_on' | 'ends_on'>, today: string): boolean => b.active && (!b.starts_on || b.starts_on <= today) && (!b.ends_on || b.ends_on >= today);
+/** the price a customer pays: the book's price for that variant when the book applies and has one, else the normal price */
+export const bookPrice = (book: PriceBook | null | undefined, entries: { variant_id: string; price_fils: number }[], variantId: string, base: number, today: string): number =>
+  book && bookApplies(book, today) ? entries.find((e) => e.variant_id === variantId)?.price_fils ?? base : base;

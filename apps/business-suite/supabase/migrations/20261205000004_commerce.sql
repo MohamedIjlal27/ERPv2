@@ -237,7 +237,7 @@ begin
         where v.id = v_item.variant_id and v.company_id = p_company and v.active and p.status = 'active' for update of i;
       if not found then perform err('UNKNOWN_VARIANT'); end if;
       if v_item.qty > v_v.available then perform err('OUT_OF_STOCK', v_v.sku); end if;
-      v_line := v_item.qty * v_v.price_fils; v_sub := v_sub + v_line; if v_v.tax_class = 'standard' then v_tax_sub := v_tax_sub + v_line; end if;
+      v_v.price_fils := customer_unit_price(p_company, v_v.id, v_v.price_fils); v_line := v_item.qty * v_v.price_fils; v_sub := v_sub + v_line; if v_v.tax_class = 'standard' then v_tax_sub := v_tax_sub + v_line; end if;
       v_out := v_out || jsonb_build_object('variant_id', v_v.id, 'sku', v_v.sku, 'name_en', v_v.name_en, 'name_ar', v_v.name_ar, 'qty', v_item.qty, 'unit_price_fils', v_v.price_fils, 'line_net_fils', v_line, 'taxable', v_v.tax_class = 'standard');
     end;
   end loop;
@@ -271,7 +271,7 @@ begin
   return jsonb_build_object('store_name', v_name,
     'categories', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'parent_id', c.parent_id, 'name_en', c.name_en, 'name_ar', c.name_ar, 'position', c.position) order by c.position, c.name_en) from shop_category c where c.company_id = v_c and c.active), '[]'),
     'products', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'category_id', p.category_id, 'name_en', p.name_en, 'name_ar', p.name_ar, 'description_en', p.description_en, 'description_ar', p.description_ar, 'image_url', p.image_url, 'tags', p.tags,
-      'variants', (select jsonb_agg(jsonb_build_object('id', v.id, 'sku', v.sku, 'options', v.options, 'price_fils', v.price_fils, 'compare_at_fils', v.compare_at_fils, 'available', greatest(i.on_hand - i.reserved, 0)) order by v.sku)
+      'variants', (select jsonb_agg(jsonb_build_object('id', v.id, 'sku', v.sku, 'options', v.options, 'price_fils', customer_unit_price(v_c, v.id, v.price_fils), 'compare_at_fils', case when customer_unit_price(v_c, v.id, v.price_fils) < v.price_fils then v.price_fils else v.compare_at_fils end, 'available', greatest(i.on_hand - i.reserved, 0)) order by v.sku)
         from shop_variant v join inventory i on i.variant_id = v.id where v.product_id = p.id and v.active)) order by p.name_en) from shop_product p where p.company_id = v_c and p.status = 'active'
         and exists (select 1 from shop_variant v where v.product_id = p.id and v.active)), '[]'),
     'zones', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'name_en', z.name_en, 'name_ar', z.name_ar, 'emirates', z.emirates, 'rate_fils', z.rate_fils, 'free_over_fils', z.free_over_fils, 'eta_min', z.eta_days_min, 'eta_max', z.eta_days_max)) from shipping_zone z where z.company_id = v_c and z.active), '[]'));
@@ -293,9 +293,13 @@ begin
   if coalesce(v_cust ->> 'phone', '') <> '' and (v_cust ->> 'phone') !~ '^\+?[0-9 ()-]{7,20}$' then perform err('INVALID_INPUT', 'customer.phone'); end if;
   if btrim(coalesce(v_ship ->> 'line1', '')) = '' then perform err('INVALID_INPUT', 'ship_to.line1'); end if;
   v_price := shop_price(v_c, p -> 'lines', p ->> 'code', v_ship ->> 'emirate', true);
+  v_cid := customer_account_id(v_c);   -- a signed-in customer orders on their own account
+  if v_cid is not null then update shop_customer set phone = case when coalesce(v_cust ->> 'phone', '') <> '' then v_cust ->> 'phone' else phone end where id = v_cid;
+  else
   insert into shop_customer (company_id, name, email, phone, marketing_consent) values (v_c, btrim(v_cust ->> 'name'), v_email, coalesce(v_cust ->> 'phone', ''), coalesce((v_cust ->> 'marketing_consent')::boolean, false))
     on conflict (company_id, lower(email)) where anonymised_at is null do update set name = excluded.name, phone = case when excluded.phone <> '' then excluded.phone else shop_customer.phone end,
       marketing_consent = shop_customer.marketing_consent or excluded.marketing_consent returning shop_customer.id into v_cid;
+  end if;
   if nullif(v_price ->> 'promo_id', '') is not null and exists (select 1 from promotion pr where pr.id = (v_price ->> 'promo_id')::uuid and pr.per_customer_limit is not null
       and (select count(*) from promotion_redemption x where x.promotion_id = pr.id and x.customer_id = v_cid) >= pr.per_customer_limit) then perform err('PROMO_USED'); end if;
   insert into shop_counter (company_id, year, n) values (v_c, v_year, 1) on conflict (company_id, year) do update set n = shop_counter.n + 1 returning n into v_n;

@@ -1,0 +1,32 @@
+# Application and database together. Put your own values in a file called `.env` next to this one (never commit it); see server/.env.example for what each means.
+# Run from apps/business-suite:  docker compose up -d --build
+# The database is not published on a port: only the app container can reach it.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: suite
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_DB: suite
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U suite"], interval: 10s, timeout: 5s, retries: 10 }
+  app:
+    build: { context: ../.., dockerfile: apps/business-suite/Dockerfile }
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["127.0.0.1:8787:8787"]     # a TLS reverse proxy (Caddy, nginx, a load balancer) on the same machine serves the public address
+    environment:
+      DATABASE_URL: postgres://suite:${DB_PASSWORD}@db:5432/suite
+      TRUST_PROXY: "1"
+      SITE_URL: ${SITE_URL:?set SITE_URL (https address) in .env}
+      JWT_SECRET: ${JWT_SECRET:?}
+      FIELD_MASTER_KEY: ${FIELD_MASTER_KEY:?}
+      PSP_WEBHOOK_SECRET: ${PSP_WEBHOOK_SECRET:?}
+      CRON_SECRET: ${CRON_SECRET:?}
+      MAIL_MODE: webhook
+      MAIL_WEBHOOK_URL: ${MAIL_WEBHOOK_URL:?}
+      MAIL_WEBHOOK_TOKEN: ${MAIL_WEBHOOK_TOKEN:-}
+      MAIL_FROM: ${MAIL_FROM:?}
+    volumes: [files:/data/files]
+volumes: { pgdata: {}, files: {} }

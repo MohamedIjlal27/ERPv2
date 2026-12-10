@@ -10,7 +10,28 @@ export interface ShopOrder { id: string; number: string; customer_id: string; st
 export interface ShopOrderLine { id: string; order_id: string; variant_id: string | null; sku: string; name_en: string; name_ar: string; qty: number; unit_price_fils: number; line_net_fils: number; taxable: boolean; restocked: number }
 export interface OrderEvent { id: string; order_id: string; at: string; actor: string | null; kind: string; note: string }
 export interface Fulfilment { order_id: string; carrier: string; tracking: string; shipped_at: string | null; delivered_at: string | null }
-export interface ShopCustomer { id: string; name: string; email: string; phone: string; marketing_consent: boolean; crm_contact_id: string | null; anonymised_at: string | null; created_at: string }
+import type { PriceBook } from '@/core/commerce';
+export type { PriceBook };
+export interface ShopCustomer { id: string; name: string; email: string; phone: string; marketing_consent: boolean; crm_contact_id: string | null; anonymised_at: string | null; created_at: string; price_book_id?: string | null }
+export interface CustomerProfile { id: string; name: string; email: string; phone: string; marketing_consent: boolean; shop: string; slug: string }
+export interface CustomerOrder { id: string; number: string; status: string; payment_status: string; total_fils: number; refunded_fils: number; placed_at: string; carrier: string | null; tracking: string | null }
+export interface CustomerOrderLine { sku: string; name_en: string; name_ar: string; qty: number; unit_price_fils: number; line_net_fils: number }
+export interface CustomerAddress { id: string; label: string; emirate: string; area: string; line1: string; phone: string; is_default: boolean }
+/** a shopper's own account: sign in by an emailed code, see their orders, keep addresses, erase themselves */
+export interface CustomerAccountApi {
+  requestCode(slug: string, email: string): Promise<void>;
+  verifyCode(slug: string, email: string, code: string): Promise<CustomerProfile>;
+  restore(): Promise<CustomerProfile | null>;
+  signOut(): Promise<void>;
+  profile(): Promise<CustomerProfile | null>;
+  saveProfile(patch: { name?: string; phone?: string; marketing_consent?: boolean }): Promise<void>;
+  orders(): Promise<CustomerOrder[]>;
+  orderLines(orderId: string): Promise<CustomerOrderLine[]>;
+  addresses(): Promise<CustomerAddress[]>;
+  saveAddress(id: string | null, a: Partial<Omit<CustomerAddress, 'id'>>): Promise<string>;
+  deleteAddress(id: string): Promise<void>;
+  erase(): Promise<void>;
+}
 export interface InventoryRow { variant_id: string; sku: string; product: string; on_hand: number; reserved: number; low_stock_at: number }
 export interface StockMove { id: string; variant_id: string; delta: number; kind: 'receive' | 'sale' | 'return' | 'adjust'; ref: string; note: string; at: string }
 export interface ShopSettings { slug: string; store_name: string; enabled: boolean; reservation_minutes: number }
@@ -54,6 +75,13 @@ export interface ShopApi {
   refundPartial(id: string, amountFils: number, restock: { line_id: string; qty: number }[], note: string): Promise<void>;
   sweep(): Promise<number>;
   customers(): Promise<ShopCustomer[]>;
+  priceBooks(): Promise<PriceBook[]>;
+  priceBookEntries(bookId: string): Promise<{ variant_id: string; price_fils: number }[]>;
+  savePriceBook(id: string | null, patch: Partial<Pick<PriceBook, 'name' | 'active' | 'starts_on' | 'ends_on' | 'note'>>, entries?: { variant_id: string; price_fils: number }[]): Promise<string>;
+  deletePriceBook(id: string): Promise<void>;
+  setCustomerBook(customerId: string, bookId: string | null): Promise<void>;
+  /** shoppers' accounts (the demo and the Node server have them) */
+  account?: CustomerAccountApi;
   exportCustomer(id: string): Promise<unknown>;
   anonymiseCustomer(id: string): Promise<void>;
   linkContact(customerId: string, contactId: string | null): Promise<void>;

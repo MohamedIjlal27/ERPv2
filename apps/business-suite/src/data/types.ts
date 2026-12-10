@@ -26,10 +26,22 @@ export interface SessionInfo {
 }
 export interface QuoteInput { opportunity_id?: string; contact_id?: string | null; expires_on?: string; discount_bp: number; shipping_fils: number; notes?: string; language?: 'en' | 'ar' | 'both'; lines: { product_id?: string | null; description: string; qty: number; unit_price: number; discount_bp: number }[] }
 export interface Timeline { activities: Row[]; notes: Note[]; emails: EmailLog[]; history: StageHistory[] }
+export interface ReportSubscription { id: string; report_id: string; frequency: 'weekly' | 'monthly'; last_sent_on: string | null }
 export interface SavedReport { id: string; name: string; definition: ReportDef; shared: boolean; on_dashboard: boolean; owner_id: string }
 export interface PersonLike { id?: string; first_name: string; last_name: string; email: string; phone: string; mobile: string; company_name?: string }
 
 /** The one interface every screen uses. Two implementations: in-browser fake (demo and tests) and Supabase (calls the SQL functions). */
+import type { AutomationRule, AutomationRun, OutboxRow } from '@/core/automation';
+export type { AutomationRule, AutomationRun, OutboxRow };
+export type AttachParent = 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'hr_document' | 'shop_product';
+export interface AttachmentRow { id: string; name: string; mime: string; size_bytes: number; uploaded_by: string | null; created_at: string }
+export const ATTACH_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain', 'text/csv', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+export interface FilesApi {
+  list(type: AttachParent, id: string): Promise<AttachmentRow[]>;
+  add(type: AttachParent, id: string, file: { name: string; type: string; data: ArrayBuffer }): Promise<string>;
+  download(id: string): Promise<{ name: string; blob: Blob }>;
+  remove(id: string): Promise<void>;
+}
 export interface DataApi {
   readonly mode: 'fake' | 'supabase';
   // session
@@ -40,6 +52,18 @@ export interface DataApi {
   subscribe(cb: () => void): () => void;
   /** real sign-in (only the Supabase implementation has it): a code sent by email */
   auth?: { requestCode(email: string): Promise<void>; verifyCode(email: string, code: string): Promise<SessionInfo>; restore(): Promise<SessionInfo | null> };
+  /** files attached to records (demo store in the browser, or the Node server's file store) */
+  files?: FilesApi;
+  /** "email me this report": own subscriptions only */
+  reportSubscriptions(): Promise<ReportSubscription[]>;
+  subscribeReport(reportId: string, frequency: 'weekly' | 'monthly'): Promise<string>;
+  unsubscribeReport(id: string): Promise<void>;
+  /** administrators: automation rules, what they did, and the email outbox */
+  automationRules(): Promise<AutomationRule[]>;
+  saveAutomationRule(id: string | null, patch: Partial<Omit<AutomationRule, 'id' | 'version'>>): Promise<string>;
+  deleteAutomationRule(id: string): Promise<void>;
+  automationRuns(): Promise<AutomationRun[]>;
+  outbox(): Promise<OutboxRow[]>;
   // reads
   list(object: ObjectName): Promise<Row[]>;
   get(object: ObjectName, id: string): Promise<Row>;

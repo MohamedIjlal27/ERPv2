@@ -103,7 +103,7 @@ export function Customers() {
   );
 }
 function CustomerDialog({ c, canEdit, linkEnabled, onClose, onChanged }: { c: ShopCustomer; canEdit: boolean; linkEnabled: boolean; onClose: () => void; onChanged: () => void }) {
-  const { L } = useI18n(); const errText = useErrorText(); const [err, setErr] = useState<string | null>(null); const orders = useLoad(() => shop.orders(), []); const contacts = useLoad(() => crmHostLike(), []); const [contact, setContact] = useState(c.crm_contact_id ?? ''); const [ok, setOk] = useState<string | null>(null);
+  const { L } = useI18n(); const errText = useErrorText(); const [err, setErr] = useState<string | null>(null); const orders = useLoad(() => shop.orders(), []); const contacts = useLoad(() => crmHostLike(), []); const [contact, setContact] = useState(c.crm_contact_id ?? ''); const books = useLoad(() => shop.priceBooks().catch(() => []), []); const [book, setBook] = useState(c.price_book_id ?? ''); const [ok, setOk] = useState<string | null>(null);
   const mine = (orders.data ?? []).filter((o) => o.customer_id === c.id); const act = async (f: () => Promise<unknown>, msg?: string) => { setErr(null); setOk(null); try { await f(); if (msg) setOk(msg); } catch (e) { setErr(errText(e)); } };
   return (
     <Dialog title={c.name} size="lg" onClose={onClose} footer={<Button variant="ghost" label={L({ en: 'Close', ar: 'إغلاق' })} onPress={onClose} />}>
@@ -111,6 +111,8 @@ function CustomerDialog({ c, canEdit, linkEnabled, onClose, onChanged }: { c: Sh
       <Stack gap={2}><Ltr>{c.email}</Ltr><Ltr>{c.phone || '–'}</Ltr>{c.anonymised_at ? <Badge tone="neutral" label={L({ en: 'Anonymised', ar: 'مجهول الهوية' })} /> : null}</Stack>
       <Text variant="h3" level={2}>{L({ en: 'Orders', ar: 'الطلبات' })}</Text>{mine.length ? mine.map((o) => <HRow key={o.id} gap={3} wrap><Link href={`/shop/orders/${o.id}` as never}><Text tone="accent" weight="600"><Ltr>{o.number}</Ltr></Text></Link><Badge tone={OSTATUS[o.status].tone} label={L(OSTATUS[o.status].l)} /><Amount fils={o.total_fils} /></HRow>) : <Text tone="text-muted">{L({ en: 'None.', ar: 'لا يوجد.' })}</Text>}
       {canEdit && !c.anonymised_at ? <>
+        <Text variant="h3" level={2}>{L({ en: 'Price book', ar: 'قائمة الأسعار' })}</Text>
+        <Select label={L({ en: 'Prices this customer sees when signed in', ar: 'الأسعار التي يراها العميل عند تسجيل الدخول' })} value={book} onChange={(b) => { setBook(b); void act(() => shop.setCustomerBook(c.id, b || null), L({ en: 'Saved.', ar: 'تم الحفظ.' })); }} placeholder={L({ en: '(normal prices)', ar: '(الأسعار العادية)' })} options={(books.data ?? []).map((b) => ({ value: b.id, label: b.name }))} testID="customer-book" />
         <Text variant="h3" level={2}>{L({ en: 'Link to a CRM contact', ar: 'ربط بجهة اتصال في CRM' })}</Text>
         {linkEnabled ? <HRow gap={2} wrap align="flex-end"><View style={{ flexBasis: 260, flexGrow: 1 }}><Select label={L({ en: 'Contact', ar: 'جهة الاتصال' })} value={contact} onChange={setContact} placeholder={L({ en: '(not linked)', ar: '(غير مرتبط)' })} options={(contacts.data ?? []).map((x) => ({ value: x.id, label: x.name }))} /></View>
           <Button variant="secondary" label={L({ en: 'Save link', ar: 'حفظ الربط' })} onPress={() => void act(async () => { await shop.linkContact(c.id, contact || null); }, L({ en: 'Saved.', ar: 'تم الحفظ.' }))} testID="save-link" /></HRow>

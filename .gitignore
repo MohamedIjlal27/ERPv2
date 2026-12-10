@@ -18,3 +18,10 @@ playwright-report/
 
 # release archive
 halabill.zip
+
+# business-suite local server data
+apps/business-suite/server/.pgdata/
+apps/business-suite/server/.files/
+apps/business-suite/.files/
+apps/business-suite/dist-server/
+apps/business-suite/dist-live/

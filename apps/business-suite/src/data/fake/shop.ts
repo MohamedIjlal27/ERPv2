@@ -1,10 +1,10 @@
 import { dubaiDate } from '@kit/dates';
-import { canTransition, EMIRATES, isProblem, orderNumber, priceCart, refundable, type Catalog, type Category, type Emirate, type OrderStatus, type Product, type Promo, type Variant, type Zone } from '@/core/commerce';
+import { bookApplies, bookPrice, canTransition, EMIRATES, isProblem, orderNumber, priceCart, refundable, type Catalog, type Category, type Emirate, type OrderStatus, type Product, type Promo, type PriceBook, type Variant, type Zone } from '@/core/commerce';
 import { addDaysIso } from '@/core/hr';
 import { roundHalfEven } from '@/core/money';
 import { fakePsp, signEvent, verifyEvent } from '@/core/psp';
 import { ApiError } from '../types';
-import type { Fulfilment, InventoryRow, OrderEvent, ProductInput, ShopApi, ShopCustomer, ShopOrder, ShopOrderLine, ShopProduct, ShopReport, ShopSettings, StockMove } from '../shopTypes';
+import type { CustomerAddress, CustomerOrder, CustomerProfile, Fulfilment, InventoryRow, OrderEvent, ProductInput, ShopApi, ShopCustomer, ShopOrder, ShopOrderLine, ShopProduct, ShopReport, ShopSettings, StockMove } from '../shopTypes';
 import { crmHost, hrHost, notifyChange } from './index';
 
 const KEY = 'bs:fake:shop:v2';
@@ -60,7 +60,7 @@ const avail = (d: Db, vid: string) => { const i = d.inv.find((x) => x.variant_id
 let db: Db = load();
 function load(): Db { try { const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null; if (raw) { const p = JSON.parse(raw) as Db; if (p.v === 2) return p; } } catch { /* fresh */ } return seedDb(); }
 function save() { try { if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* blocked */ } notifyChange(); }
-export function resetShop(now = new Date()) { db = seedDb(now); save(); }
+export function resetShop(now = new Date()) { db = seedDb(now); acc = { books: [], entries: {}, custBook: {}, addresses: [], session: null }; saveAcc(); save(); }
 const clone = <T,>(x: T): T => structuredClone(x);
 const nid = (p: string) => `${p}-${Date.now().toString(36)}${++db.seq}`;
 const event = (order: string, kind: string, note = '', actor: string | null = null) => db.events.push({ id: nid('ev'), order_id: order, at: new Date().toISOString(), actor, kind, note });
@@ -94,11 +94,54 @@ function applyConfirm(ref: string, result: 'succeeded' | 'failed', amount: numbe
   return 'already_paid';
 }
 
+// ---------------------------------------------------------------- price books and shoppers' accounts (demo store; the database has the same rules)
+interface Acc { books: PriceBook[]; entries: Record<string, { variant_id: string; price_fils: number }[]>; custBook: Record<string, string>; addresses: (CustomerAddress & { customer_id: string })[]; session: string | null }
+const ACC_KEY = 'bs:fake:shop:acc:v1';
+const loadAcc = (): Acc => { try { const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(ACC_KEY) : null; if (raw) return JSON.parse(raw) as Acc; } catch { /* fresh */ } return { books: [], entries: {}, custBook: {}, addresses: [], session: null }; };
+let acc: Acc = loadAcc();
+const saveAcc = () => { try { if (typeof localStorage !== 'undefined') localStorage.setItem(ACC_KEY, JSON.stringify(acc)); } catch { /* blocked */ } };
+const todayD = () => dubaiDate(new Date());
+const myBook = (): PriceBook | undefined => (acc.session ? acc.books.find((b) => b.id === acc.custBook[acc.session!]) : undefined);
+const priced = (vid: string, base: number): number => { const b = myBook(); return b ? bookPrice(b, acc.entries[b.id] ?? [], vid, base, todayD()) : base; };
+const catalogFor = (d: Db): Catalog => { const c = catalogOf(d); return acc.session && myBook() ? { ...c, variants: c.variants.map((v) => ({ ...v, price_fils: priced(v.id, v.price_fils) })) } : c; };
+const me = (): Db['customers'][number] => { const c = db.customers.find((x) => x.id === acc.session && !x.anonymised_at); if (!c) throw new ApiError('FORBIDDEN'); return c; };
+const OPEN_STATES = ['pending_payment', 'paid', 'packed', 'shipped'];
+const profileOf = (c: Db['customers'][number]): CustomerProfile => ({ id: c.id, name: c.name, email: c.email, phone: c.phone, marketing_consent: c.marketing_consent, shop: db.settings.store_name, slug: db.settings.slug });
+const account: NonNullable<ShopApi['account']> = {
+  async requestCode(slug, email) { open(slug); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) throw new ApiError('INVALID_INPUT', 'email'); },
+  async verifyCode(slug, email, code) {
+    open(slug); if (code.trim() !== '123456') throw new ApiError('BAD_CODE'); const e = email.trim().toLowerCase(); let c = db.customers.find((x) => x.email.toLowerCase() === e && !x.anonymised_at);
+    if (!c) { c = { id: nid('sc'), name: e.split('@')[0]!, email: e, phone: '', marketing_consent: false, crm_contact_id: null, anonymised_at: null, created_at: new Date().toISOString() }; db.customers.push(c); save(); }
+    acc.session = c.id; saveAcc(); return profileOf(c);
+  },
+  async restore() { const c = db.customers.find((x) => x.id === acc.session && !x.anonymised_at); return c ? profileOf(c) : null; },
+  async signOut() { acc.session = null; saveAcc(); },
+  async profile() { const c = db.customers.find((x) => x.id === acc.session && !x.anonymised_at); return c ? profileOf(c) : null; },
+  async saveProfile(p) { const c = me(); if (p.name !== undefined && !p.name.trim()) throw new ApiError('INVALID_INPUT', 'name'); if (p.phone && !/^\+?[0-9 ()-]{7,20}$/.test(p.phone)) throw new ApiError('INVALID_INPUT', 'phone'); if (p.name !== undefined) c.name = p.name.trim().slice(0, 100); if (p.phone !== undefined) c.phone = p.phone; if (p.marketing_consent !== undefined) c.marketing_consent = p.marketing_consent; save(); },
+  async orders(): Promise<CustomerOrder[]> { const c = me(); return db.orders.filter((o) => o.customer_id === c.id).sort((a, b) => b.placed_at.localeCompare(a.placed_at)).map((o) => { const f = db.fulfil.find((x) => x.order_id === o.id); return { id: o.id, number: o.number, status: o.status, payment_status: o.payment_status, total_fils: o.total_fils, refunded_fils: o.refunded_fils, placed_at: o.placed_at, carrier: f?.carrier ?? null, tracking: f?.tracking ?? null }; }); },
+  async orderLines(oid) { const c = me(); if (!db.orders.some((o) => o.id === oid && o.customer_id === c.id)) return []; return db.lines.filter((l) => l.order_id === oid).map((l) => ({ sku: l.sku, name_en: l.name_en, name_ar: l.name_ar, qty: l.qty, unit_price_fils: l.unit_price_fils, line_net_fils: l.line_net_fils })); },
+  async addresses() { const c = me(); return acc.addresses.filter((a) => a.customer_id === c.id).sort((a, b) => Number(b.is_default) - Number(a.is_default)).map(({ customer_id: _c, ...a }) => a); },
+  async saveAddress(id, a) {
+    const c = me(); const mine = acc.addresses.filter((x) => x.customer_id === c.id); if (!id && mine.length >= 10) throw new ApiError('TOO_MANY_ADDRESSES');
+    const cur = id ? mine.find((x) => x.id === id) : undefined; if (id && !cur) throw new ApiError('NOT_FOUND'); const next = { label: '', emirate: '', area: '', line1: '', phone: '', is_default: false, ...cur, ...a };
+    if (!EMIRATES.includes(next.emirate as Emirate) || !next.line1.trim() || (next.phone && !/^\+?[0-9 ()-]{7,20}$/.test(next.phone))) throw new ApiError('INVALID_INPUT', 'values');
+    if (next.is_default) for (const x of mine) x.is_default = false; if (cur) Object.assign(cur, next); else acc.addresses.push({ ...next, id: nid('ad'), customer_id: c.id, is_default: next.is_default || mine.length === 0 });
+    saveAcc(); return cur?.id ?? acc.addresses.at(-1)!.id;
+  },
+  async deleteAddress(id) { const c = me(); if (!acc.addresses.some((x) => x.id === id && x.customer_id === c.id)) throw new ApiError('NOT_FOUND'); acc.addresses = acc.addresses.filter((x) => x.id !== id); saveAcc(); },
+  async erase() {
+    const c = me(); if (db.orders.some((o) => o.customer_id === c.id && OPEN_STATES.includes(o.status))) throw new ApiError('OPEN_ORDERS');
+    Object.assign(c, { name: 'Deleted customer', email: `deleted-${c.id.slice(-8)}@invalid.example`, phone: '', marketing_consent: false, crm_contact_id: null, anonymised_at: new Date().toISOString() });
+    for (const o of db.orders.filter((x) => x.customer_id === c.id)) { o.ship_to = {} as ShopOrder['ship_to']; o.note = ''; } acc.addresses = acc.addresses.filter((a) => a.customer_id !== c.id); delete acc.custBook[c.id]; acc.session = null; saveAcc(); save();
+  },
+};
+
 export const fakeShop: ShopApi = {
+  account,
   // ------------------------------------------------------------ public
-  async catalog(slug) { open(slug); const prods = withVariants().filter((p) => p.status === 'active' && p.variants.some((v) => v.active)).map((p) => ({ ...p, variants: p.variants.filter((v) => v.active).map(({ cost_fils: _c, ...v }) => v) }));
+  async catalog(slug) { open(slug); const prods = withVariants().filter((p) => p.status === 'active' && p.variants.some((v) => v.active)).map((p) => ({ ...p, variants: p.variants.filter((v) => v.active).map(({ cost_fils: _c, ...v }) => { const pr = priced(v.id, v.price_fils); return pr < v.price_fils ? { ...v, price_fils: pr, compare_at_fils: v.price_fils } : v; }) }));
     return clone({ store_name: db.settings.store_name, categories: db.categories.filter((c) => c.active), products: prods as ShopProduct[], zones: db.zones.filter((z) => z.active) }); },
-  async quote(slug, lines, code, emirate) { open(slug); const r = priceCart(catalogOf(db), lines, code, emirate); if (isProblem(r)) throw new ApiError(r.code, r.detail); return clone(r); },
+  async quote(slug, lines, code, emirate) { open(slug); const r = priceCart(catalogFor(db), lines, code, emirate); if (isProblem(r)) throw new ApiError(r.code, r.detail); return clone(r); },
   async checkout(slug, input) {
     open(slug); const key = input.idempotency_key.trim(); if (key.length < 8) throw new ApiError('INVALID_INPUT', 'idempotency_key');
     const prior = db.keys[key]; if (prior) { const o = db.orders.find((x) => x.id === prior)!; return { order_id: o.id, number: o.number, total_fils: o.total_fils, payment_ref: db.attempts.filter((a) => a.order_id === o.id).at(-1)?.ref ?? '', repeat: true }; }
@@ -106,8 +149,8 @@ export const fakeShop: ShopApi = {
     if (!input.customer.name.trim()) throw new ApiError('INVALID_INPUT', 'customer.name'); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ApiError('INVALID_INPUT', 'customer.email');
     if (input.customer.phone && !/^\+?[0-9 ()-]{7,20}$/.test(input.customer.phone)) throw new ApiError('INVALID_INPUT', 'customer.phone'); if (!input.ship_to.line1.trim()) throw new ApiError('INVALID_INPUT', 'ship_to.line1');
     if (!EMIRATES.includes(input.ship_to.emirate)) throw new ApiError('NO_SHIPPING', input.ship_to.emirate);
-    const price = priceCart(catalogOf(db), input.lines, input.code ?? '', input.ship_to.emirate); if (isProblem(price)) throw new ApiError(price.code, price.detail);
-    let cust = db.customers.find((c) => c.email.toLowerCase() === email && !c.anonymised_at);
+    const price = priceCart(catalogFor(db), input.lines, input.code ?? '', input.ship_to.emirate); if (isProblem(price)) throw new ApiError(price.code, price.detail);
+    let cust = acc.session ? db.customers.find((c) => c.id === acc.session && !c.anonymised_at) : db.customers.find((c) => c.email.toLowerCase() === email && !c.anonymised_at);
     if (!cust) { cust = { id: nid('sc'), name: input.customer.name.trim(), email, phone: input.customer.phone ?? '', marketing_consent: !!input.customer.marketing_consent, crm_contact_id: null, anonymised_at: null, created_at: new Date().toISOString() }; db.customers.push(cust); }
     else { cust.name = input.customer.name.trim(); if (input.customer.phone) cust.phone = input.customer.phone; cust.marketing_consent = cust.marketing_consent || !!input.customer.marketing_consent; }
     const promoRow = db.promos.find((x) => x.id === price.promo_id); if (promoRow?.per_customer_limit && db.redemptions.filter((r) => r.promo_id === promoRow.id && r.customer_id === cust!.id).length >= promoRow.per_customer_limit) throw new ApiError('PROMO_USED');
@@ -225,7 +268,19 @@ export const fakeShop: ShopApi = {
     o.refunded_fils += amount; if (o.refunded_fils === o.total_fils) { o.payment_status = 'refunded'; if (o.status !== 'cancelled') o.status = 'refunded'; } o.version++; event(id, 'partial_refund', `${amount} fils: ${note}`, h.userId); save();
   },
   async sweep() { const h = who(); need(h.isAdmin || h.can('shop_settings', 'edit')); let n = 0; for (const o of db.orders) if (o.status === 'pending_payment' && Date.parse(o.placed_at) < Date.now() - db.settings.reservation_minutes * 60_000) { release(o); o.status = 'cancelled'; o.version++; event(o.id, 'expired', 'payment not completed in time: stock released'); n++; } save(); return n; },
-  async customers() { const h = who(); need(h.isAdmin || h.can('shop_customer', 'read')); return clone(db.customers); },
+  async priceBooks() { const h = who(); need(h.isAdmin || h.can('shop_catalog', 'read')); return clone(acc.books.map((b) => ({ ...b, entries: (acc.entries[b.id] ?? []).length, customers: Object.entries(acc.custBook).filter(([cid, bid]) => bid === b.id && db.customers.some((c) => c.id === cid && !c.anonymised_at)).length }))); },
+  async priceBookEntries(bid) { const h = who(); need(h.isAdmin || h.can('shop_catalog', 'read')); return clone(acc.entries[bid] ?? []); },
+  async savePriceBook(id, patch, entries) {
+    const h = who(); need(h.isAdmin || h.can('shop_catalog', 'edit')); const cur = id ? acc.books.find((b) => b.id === id) : undefined; if (id && !cur) throw new ApiError('NOT_FOUND');
+    const next: PriceBook = { id: cur?.id ?? nid('pb'), name: '', active: true, starts_on: null, ends_on: null, note: '', version: 1, entries: 0, customers: 0, ...cur, ...patch }; next.name = next.name.trim();
+    if (!next.name || next.name.length > 80 || next.note.length > 500) throw new ApiError('INVALID_INPUT', 'name'); if (acc.books.some((b) => b.id !== next.id && b.name.toLowerCase() === next.name.toLowerCase())) throw new ApiError('DUPLICATE_NAME');
+    if (next.starts_on && next.ends_on && next.ends_on < next.starts_on) throw new ApiError('INVALID_INPUT', 'values');
+    if (entries) { if (entries.length > 5000) throw new ApiError('INVALID_INPUT', 'entries'); const seen = new Set<string>(); for (const e of entries) { if (!db.variants.some((v) => v.id === e.variant_id)) throw new ApiError('INVALID_INPUT', 'variant_id'); if (!Number.isInteger(e.price_fils) || e.price_fils < 0 || e.price_fils > 100_000_000 || seen.has(e.variant_id)) throw new ApiError('INVALID_INPUT', 'price'); seen.add(e.variant_id); } acc.entries[next.id] = clone(entries); }
+    if (cur) Object.assign(cur, next, { version: cur.version + 1 }); else acc.books.push(next); saveAcc(); notifyChange(); return next.id;
+  },
+  async deletePriceBook(id) { const h = who(); need(h.isAdmin || h.can('shop_catalog', 'edit')); if (!acc.books.some((b) => b.id === id)) throw new ApiError('NOT_FOUND'); acc.books = acc.books.filter((b) => b.id !== id); delete acc.entries[id]; for (const k of Object.keys(acc.custBook)) if (acc.custBook[k] === id) delete acc.custBook[k]; saveAcc(); notifyChange(); },
+  async setCustomerBook(cid, bid) { const h = who(); need(h.isAdmin || h.can('shop_customer', 'edit')); if (!db.customers.some((c) => c.id === cid && !c.anonymised_at)) throw new ApiError('NOT_FOUND'); if (bid && !acc.books.some((b) => b.id === bid)) throw new ApiError('NOT_FOUND'); if (bid) acc.custBook[cid] = bid; else delete acc.custBook[cid]; saveAcc(); notifyChange(); },
+  async customers() { const h = who(); need(h.isAdmin || h.can('shop_customer', 'read')); return clone(db.customers.map((c) => ({ ...c, price_book_id: acc.custBook[c.id] ?? null }))); },
   async exportCustomer(id) { const h = who(); need(h.isAdmin || h.can('shop_customer', 'read')); const c = db.customers.find((x) => x.id === id); if (!c) throw new ApiError('NOT_FOUND'); h.audit('export', 'shop_customer', id, 'subject access export'); return clone({ customer: c, orders: db.orders.filter((o) => o.customer_id === id).map((o) => ({ number: o.number, status: o.status, total_fils: o.total_fils, placed_at: o.placed_at, ship_to: o.ship_to })) }); },
   async anonymiseCustomer(id) {
     const h = who(); need(h.isAdmin || h.can('shop_customer', 'delete')); const c = db.customers.find((x) => x.id === id); if (!c) throw new ApiError('NOT_FOUND'); if (db.orders.some((o) => o.customer_id === id && ['pending_payment', 'paid', 'packed', 'shipped'].includes(o.status))) throw new ApiError('OPEN_ORDERS');

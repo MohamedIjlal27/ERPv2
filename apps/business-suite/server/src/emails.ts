@@ -1,0 +1,57 @@
+import type { Db } from './db.ts';
+import type { Mail, Mailer } from './mailer.ts';
+
+export interface OrderMailData { store: string; customer: string; number: string; total_fils: number; refunded_fils: number; lines: { qty: number; name: string }[]; carrier: string; tracking: string; note: string; site: string }
+const aed = (f: number) => `AED ${(f / 100).toFixed(2)}`;
+const items = (d: OrderMailData) => d.lines.map((l) => `  ${l.qty} x ${l.name}`).join('\n');
+const foot = (d: OrderMailData) => `\n${d.store}\n`;
+
+/** Customer emails, English then Arabic in one message. Plain text only. The text says what happened and what the customer can do; it never contains payment details. */
+export function renderOrderEmail(kind: string, d: OrderMailData): { subject: string; body: string } | null {
+  const hi = `Hello ${d.customer},`; const hiAr = `مرحبًا ${d.customer}،`;
+  switch (kind) {
+    case 'order_paid': return { subject: `${d.store}: we received your order ${d.number} / تم استلام طلبك`, body: `${hi}\n\nThank you. We received your payment of ${aed(d.total_fils)} for order ${d.number}:\n${items(d)}\n\nWe will email you again when it ships.\n${foot(d)}\n${hiAr}\nشكرًا لك. استلمنا دفعتك البالغة ${aed(d.total_fils)} للطلب ${d.number}.\nسنراسلك عند شحنه.\n` };
+    case 'order_shipped': return { subject: `${d.store}: order ${d.number} has shipped / تم شحن طلبك`, body: `${hi}\n\nOrder ${d.number} is on its way.${d.carrier ? `\nCarrier: ${d.carrier}` : ''}\nTracking number: ${d.tracking}\n${foot(d)}\n${hiAr}\nطلبك ${d.number} في الطريق.${d.carrier ? `\nشركة الشحن: ${d.carrier}` : ''}\nرقم التتبع: ${d.tracking}\n` };
+    case 'order_delivered': return { subject: `${d.store}: order ${d.number} was delivered / تم تسليم طلبك`, body: `${hi}\n\nOrder ${d.number} was marked as delivered. If something is wrong, reply to this message.\n${foot(d)}\n${hiAr}\nتم تسليم الطلب ${d.number}. إن كان هناك أي مشكلة فرد على هذه الرسالة.\n` };
+    case 'order_cancelled': return { subject: `${d.store}: order ${d.number} was cancelled / تم إلغاء طلبك`, body: `${hi}\n\nOrder ${d.number} was cancelled.${d.note ? `\nNote: ${d.note}` : ''}\nIf you paid, the money will be returned to your card; the time depends on your bank.\n${foot(d)}\n${hiAr}\nتم إلغاء الطلب ${d.number}. إن كنت قد دفعت فسيُعاد المبلغ إلى بطاقتك، وتعتمد المدة على بنكك.\n` };
+    case 'order_refunded': return { subject: `${d.store}: refund for order ${d.number} / استرداد المبلغ`, body: `${hi}\n\nWe refunded ${aed(d.total_fils)} for order ${d.number}. It can take a few days to show on your card.\n${foot(d)}\n${hiAr}\nأعدنا ${aed(d.total_fils)} للطلب ${d.number}. قد يستغرق ظهوره في بطاقتك بضعة أيام.\n` };
+    case 'order_partial_refund': return { subject: `${d.store}: partial refund for order ${d.number} / استرداد جزئي`, body: `${hi}\n\nWe refunded part of order ${d.number} (${aed(d.refunded_fils)} so far).${d.note ? `\n${d.note}` : ''}\nIt can take a few days to show on your card.\n${foot(d)}\n${hiAr}\nأعدنا جزءًا من مبلغ الطلب ${d.number} (${aed(d.refunded_fils)} حتى الآن). قد يستغرق ظهوره بضعة أيام.\n` };
+    default: return null;
+  }
+}
+
+/** the notice that a payslip is ready: says the month and where to look, never an amount */
+export function renderPayslipNotice(month: string, site: string): { subject: string; body: string } {
+  const link = site ? `${site}/hr/payslips` : '';
+  return { subject: `Your payslip for ${month} is ready / كشف راتبك لشهر ${month} جاهز`, body: `Hello,\n\nYour payslip for ${month} is ready. Sign in to view or print it${link ? `: ${link}` : '.'}\n\nمرحبًا،\n\nكشف راتبك لشهر ${month} جاهز. سجّل الدخول لعرضه أو طباعته${link ? `: ${link}` : '.'}\n` };
+}
+interface Due { id: number; kind: string; to_email: string; payload: Record<string, unknown>; attempts: number }
+/** Sends what is due (up to 20 at a time, safe with several servers), retries a failure with a growing wait, and gives up after 5 tries. */
+export async function dispatchEmails(db: Db, mailer: Pick<Mailer, 'send'>, site = ''): Promise<string> {
+  const due = (await db.owner(async (q) => (await q(`update email_event set attempts = attempts + 1, next_try_at = now() + make_interval(mins => attempts * 3 + 1)
+    where id in (select id from email_event where status = 'queued' and next_try_at <= now() order by id limit 20 for update skip locked) returning id, kind, to_email, payload, attempts`)).rows as Due[])).sort((a, b) => a.id - b.id);
+  let sent = 0, failed = 0;
+  for (const e of due) {
+    try {
+      let mail: { subject: string; body: string } | null;
+      if (e.kind === 'payslip_ready') mail = renderPayslipNotice(String(e.payload.month ?? '').replace(/[^0-9-]/g, '').slice(0, 7), site);
+      else if (e.kind === 'automation' || e.kind === 'report_digest') mail = { subject: String(e.payload.subject ?? ''), body: String(e.payload.body ?? '') };
+      else {
+        const d = await db.owner(async (q) => {
+          const o = (await q(`select o.number, o.total_fils, o.refunded_fils, c.name as customer, s.store_name, f.carrier, f.tracking from shop_order o join shop_customer c on c.id = o.customer_id
+            left join shop_setting s on s.company_id = o.company_id left join fulfilment f on f.order_id = o.id where o.id = $1`, [e.payload.order_id])).rows[0];
+          if (!o) return null;
+          const lines = (await q('select qty, name_en as name from shop_order_line where order_id = $1 order by id', [e.payload.order_id])).rows;
+          return { store: o.store_name || 'Our shop', customer: o.customer, number: o.number, total_fils: o.total_fils, refunded_fils: o.refunded_fils, lines, carrier: o.carrier ?? '', tracking: o.tracking ?? '', note: String(e.payload.note ?? ''), site } as OrderMailData;
+        });
+        mail = d ? renderOrderEmail(e.kind, d) : null;
+      }
+      if (!mail || !mail.subject.trim()) { await db.owner((q) => q("update email_event set status = 'skipped', last_error = 'nothing to send' where id = $1", [e.id])); continue; }
+      const m: Mail = { kind: e.kind, to: e.to_email, subject: mail.subject.slice(0, 250), body: mail.body }; await mailer.send(m);
+      await db.owner((q) => q("update email_event set status = 'sent', sent_at = now(), last_error = null where id = $1", [e.id])); sent++;
+    } catch (err) {
+      failed++; await db.owner((q) => q("update email_event set status = case when attempts >= 5 then 'failed' else 'queued' end, last_error = $2 where id = $1", [e.id, String((err as Error).message).slice(0, 300)]));
+    }
+  }
+  return `${sent} sent, ${failed} failed`;
+}

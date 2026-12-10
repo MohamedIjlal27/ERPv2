@@ -17,6 +17,7 @@ export interface HrNotification { id: string; user_id: string; kind: string; key
 export interface PaySheet { id: string; month: string; status: 'draft' | 'final' }
 export interface PayLineInput { employee_id: string; basic_fils: number; allowances_fils?: number; deductions_fils?: number; unpaid_days?: number; bank_routing?: string }
 export interface PayLine extends PayLineInput { name: string; allowances_fils: number; deductions_fils: number; unpaid_days: number; bank_routing: string }
+export interface Payslip { line_id: string; month: string; status: 'draft' | 'final'; company: string; employee: { name_en: string; name_ar: string; number: string; hire_date: string | null; department: string | null; position: string | null }; basic_fils: number; allowances_fils: number; deductions_fils: number; unpaid_days: number; net_fils: number }
 export interface PrivateValues { emirates_id?: string; passport?: string; visa?: string; iban?: string; salary?: string; labour_card?: string }
 export interface PrivateDates { emirates_id_expiry: string | null; passport_expiry: string | null; visa_expiry: string | null; labour_card_expiry: string | null }
 export interface HrMe { employeeId: string | null; isHr: boolean; canEditEmployees: boolean; canPrivate: boolean; canRecruit: boolean; canPayroll: boolean }
@@ -95,6 +96,10 @@ export interface HrApi {
   paySheet(id: string): Promise<{ sheet: PaySheet; lines: PayLine[] }>;
   savePaySheet(month: string, lines: PayLineInput[]): Promise<string>;
   finalizePaySheet(id: string): Promise<void>;
+  /** my payslips (final sheets only), the people on a sheet for payroll, and one payslip (every read is logged) */
+  myPayslips(): Promise<{ id: string; month: string }[]>;
+  payslipsOfSheet(sheetId: string): Promise<{ id: string; employee_id: string; name: string }[]>;
+  payslip(lineId: string): Promise<Payslip>;
   wpsFile(id: string): Promise<{ file: string; count: number; total_fils: number } | { problems: SifProblem[] }>;
   // privacy
   exportEmployee(id: string): Promise<unknown>;

@@ -111,3 +111,60 @@ The app can now run on a real database. `EXPO_PUBLIC_DATA=supabase` (plus the pr
 - [x] the wrapped-key table and functions cannot be reached by any signed-in or public caller (tested)
 - [ ] rate limits on sign-in codes and the public storefront functions (set in your Supabase project)
 - [ ] key rotation for `FIELD_MASTER_KEY` (needs a re-wrap procedure; not written)
+
+
+# The Node server on PostgreSQL (round 6, 5 Dec 2026)
+
+You asked for a complete Node back end on a local PostgreSQL instead of Supabase. It is in `server/` and the app uses it with `EXPO_PUBLIC_DATA=server`. The Supabase adapter stays as an alternative; both share the same migrations and the same CRM, HR and shop code.
+
+## What it is
+- `server/src`: plain Node 24 (type stripping, no build step), one dependency (`pg`). Modules: config, JWT (HS256), database access (one transaction per request as the `authenticated`, `anon` or `service_role` database role with the person's id in the claim, so row-level security decides, as PostgREST does), a query builder (parameterised, identifier-checked, row-capped), sign-in by emailed code (hashed at rest, 10 minutes, 5 tries, one a minute, sessions that can be revoked), mailer (outbox table plus console or webhook adapter), the server functions (same shared handlers as the edge functions), a job scheduler (stock sweep, visa and ID reminders, attendance auto-close, purge; one run at a time via database locks; every run recorded), migrations runner, and an HTTP layer with rate limits, body limit, security headers, optional CORS allow list and static serving of the exported app.
+- `server/sql/000_platform.sql`: roles, `auth` schema and the server's tables, for plain PostgreSQL.
+- Commands (repository root): `npm run suite:server:db` (start a local PostgreSQL), `npm run suite:server` (migrate and start), inside the app folder `npm run server:demo` (demo company), `npm run server:company -- "Company" "Admin" admin@example.com`, `npm run export:server` (build the app for this server).
+
+## How it was verified
+- The 40 adapter tests run unchanged through the real server over HTTP (`npm run suite:integration:http`), plus 7 server tests: sign-in rules, token revocation, deactivated people, anonymous and staff limits, injection attempts, signed payment callbacks, body limit, headers, static serving, jobs.
+- 7 unit tests (tokens, query builder, settings).
+- A browser run: the exported app signed in with an emailed code against the server and a local PostgreSQL, no console errors.
+
+## Not done or not verified
+- Not run behind a real TLS proxy, with a real email relay, or under load. `MAIL_MODE=console` prints codes and is refused in production.
+- Files (attachments, photos, receipts) are not stored yet; no real payment provider; the server is a single process (jobs are safe for several, sessions are in the database, the rate limiter is in memory per process).
+
+## File attachments (migration 007)
+Files on records: `attachment` table closed to direct access, with `attachment_add/list/get/remove` functions that check the parent record's own visibility and the caller's edit right (CRM objects, HR documents and shop products are supported in the database). The Node server stores bytes under `FILES_DIR` with a random key, checks the real content type (PDF, PNG, JPEG, WebP, text, CSV, Word, Excel only; programs, pages and SVG refused), limits to 10 MB and 50 files per record, serves downloads as attachments with `nosniff` and a sandbox policy. Screens: a Files panel on CRM records. Tests: 17 database checks, 4 server tests, 2 unit groups, a demo-store test and a browser spec. Not done: virus scanning, HR document and product image screens, object storage for several servers.
+
+## Emails and automation rules (migration 008)
+- **Email outbox:** `email_event` is written inside the same transaction as the change that causes it (order paid, shipped, delivered, cancelled, refunded, partly refunded; automation emails). The server job `email-dispatch` (every 30 seconds, safe with several servers) renders English and Arabic plain-text messages and sends them through `MAIL_MODE=webhook`, retrying with a growing wait and giving up after 5 tries. Customers erased for privacy get nothing. Administrators see status, address and error, never the text, on `/admin/email`.
+- **Automation rules:** administrators define a trigger (lead created, deal created, deal changes stage), up to 10 conditions and one action: create a task, set a safe field (lead status, rating, source; deal next step, type) or send an email. Rules run inside the database in the same transaction as the record change, never start each other, and a failing rule is logged without blocking the save. Screen: `/admin/automation` with the run log.
+- **Tests:** 30 database checks, 8 server tests (text, dispatch, retry, tracking in the shipping email), a demo-layer test, a browser spec at both widths.
+- **Not done:** time-based rules (overdue, inactivity), multi-step flows, marketing email, unsubscribe handling, delivery receipts from the provider, SMS.
+
+## Price books and customer accounts (migration 009)
+- **Price books:** `shop_price_book` with a price per variant (`shop_price_book_entry`), dates and an on/off switch. Staff who edit the catalogue manage them (`price_book_save`, `price_book_delete`); staff who edit customers assign one (`customer_set_book`). The price a signed-in customer sees (catalogue, quote) and pays (checkout) comes from `customer_unit_price`, used by `shop_price`. Migration 004 was edited in place for this (three small changes); nothing has been deployed. **From the first real deployment on, migrations 001 to 009 are frozen: every change is a new file.**
+- **Customer accounts:** shoppers are not staff. They sign in by an emailed code for one shop (`/auth/customer/otp` and `/verify`; the code is bound to the shop and the address, so a customer code is never a staff code). The server then calls `customer_account_login`, which creates the customer on first visit (guest orders with the same email become theirs) and gives the account a sign-in id. A customer's token reaches only the `customer_*` functions: profile, orders and lines, up to 10 addresses, erase my account. Every staff rule starts from a staff profile, so customers get nothing there; this is tested through the real server.
+- **Checkout while signed in** uses the account's customer, price and phone whatever email is typed; order emails go to the account's address.
+- **Not done:** wish lists, saved cards (never stored), social sign-in, changing the account's email address, carts saved on the server (the cart stays in the browser), account emails other than the sign-in code and order updates.
+
+## Reports and dashboards (migration 010)
+- **Business overview** (`/overview`) and **people reports** (`/hr/reports`) are computed in the app from the records the signed-in person may already see, through the existing data layers, so every permission rule applies without new database code. Each overview section is hidden when the person has no access to that module. Limit: the server returns at most 10,000 rows per list, which is plenty for an SME; for larger companies move the sums into database functions.
+- **CSV export** for CRM report results and every people report (money in AED; cells starting with `=`, `+`, `-` or `@` are neutralised).
+- **Emailed digests:** `report_subscription` (own rows only; weekly or monthly; at most 20), functions `report_subscribe` and `report_unsubscribe`. The server job `report-digests` runs hourly but only sends between 06:00 and 10:00 Dubai time. It runs each report AS the subscriber through `run_report`, so field security and record visibility apply, writes a plain-text summary to the email outbox for that person only, and marks the day. Weekly means 7 days after the last send, monthly 28.
+- **Tests:** 12 database checks, 1 server test (the digest flow end to end), unit tests for the people report maths (8), the overview numbers (3), the digest text (2) and demo subscriptions (1), and 10 browser runs at both widths with axe.
+- **Not done:** charts or attachments in the email, per-user schedules or send times, dashboard layouts with drag and drop, targets and goals, comparison of any two periods beyond the shop's 30 against 30 days.
+
+## Payslips (migration 011)
+- **Data:** a payslip is the person's line of a pay sheet (no new money table): basic + allowances - deductions = net, the same net the WPS file uses; unpaid days are shown for information. Functions: `my_payslips` (own, final sheets only, no amounts so nothing to log), `payslips_of_sheet` (payroll staff, names only), `payslip_read` (own once final, or payroll any status; anyone else gets NOT_FOUND so the existence of a colleague's payslip is not revealed; every successful read is logged with `log_read`). Managers and HR admins without the payroll right see nothing.
+- **Notice:** a trigger on the pay sheet going from draft to final adds an in-app notification for each person and, where there is an address (work email, else sign-in email), an email that names the month and where to look. It contains no amount (tested). Erased people and leavers get none.
+- **Screen:** `/hr/payslips` (own list; payroll gets a Pay sheets tab), print or save as PDF in English, Arabic or both from the browser.
+- **Tests:** 17 database checks, 2 server tests (the full flow through the Node server and the notice text), 1 demo test, a browser spec at both widths with axe.
+- **Not done / needs your accountant:** the wording as a wage statement under UAE rules, itemised deductions, overtime and end-of-service lines (the pay sheet has one deductions number), a signed or sealed PDF made on the server, year-to-date totals, bank transfer details on the slip.
+
+## Service desk (migration 012)
+
+- Tables `ticket`, `ticket_comment`, `desk_setting` (reply-by hours per priority, ticket number counter). RLS on, no direct grants; reads go through `ticket_v` and `ticket_comment_v`, writes through `ticket_save`, `ticket_comment_add`, `desk_settings_save`.
+- Permission object `ticket`: read, create, edit, view_all. A ticket with an owner follows the same hierarchy rule as other records (owner, people above, view_all); a ticket with no owner is the shared queue everyone with read can see. Default sets "Support agent" and "Support lead" are created for every company by `bootstrap_desk`.
+- Reply-by time comes from the priority at creation and moves (counted from creation) when the priority changes. It uses calendar hours, not business hours.
+- The first public reply stamps `first_response_at`; internal notes do not. Resolving stamps `resolved_at`, reopening clears it; a closed ticket takes no replies.
+- Assigning a ticket to someone else adds an in-app notice (`ticket_assigned`). Ticket changes are in the audit log.
+- Not built: customer help portal, inbound email to tickets, emailed replies, business-hours clock, breach emails, attachments on tickets (the generic attachment table does not know tickets yet).

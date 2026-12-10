@@ -15,12 +15,21 @@ export interface SbQuery extends PromiseLike<SbResult<any>> {
   maybeSingle(): SbQuery;
 }
 export interface SbAuth {
+  /** shoppers' sign-in (only the Node server has it) */
+  customer?: { requestCode(slug: string, email: string): Promise<{ error: SbError | null }>; verifyCode(slug: string, email: string, token: string): Promise<{ data: { user: { id: string } | null }; error: SbError | null }> };
   signInWithOtp(args: { email: string; options?: { shouldCreateUser?: boolean } }): Promise<{ error: SbError | null }>;
   verifyOtp(args: { email: string; token: string; type: 'email' }): Promise<{ data: { user: { id: string } | null }; error: SbError | null }>;
   getSession(): Promise<{ data: { session: { user: { id: string } } | null } }>;
   signOut(): Promise<{ error: SbError | null }>;
 }
+export interface SbFiles {
+  put(q: { type: string; id: string; name: string; mime: string }, body: ArrayBuffer): Promise<SbResult<{ id: string }>>;
+  get(id: string): Promise<{ data: { name: string; blob: Blob } | null; error: SbError | null }>;
+  remove(id: string): Promise<SbResult>;
+}
 export interface Sb {
+  /** only the Node server has file storage */
+  files?: SbFiles;
   from(table: string): SbQuery;
   rpc(fn: string, args?: Record<string, unknown>): PromiseLike<SbResult<any>>;
   auth: SbAuth;

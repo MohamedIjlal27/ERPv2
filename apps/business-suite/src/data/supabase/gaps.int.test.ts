@@ -43,12 +43,12 @@ describe.skipIf(!port)('Supabase adapter (setup editors, partial refunds, promo 
     const vid = (await k.shop.products()).flatMap((p) => p.variants).find((x) => x.sku === 'GT-1')!.id; await k.shop.adjustStock(vid, 20, 'receive'); await k.shop.savePromotion(null, { code: 'ONCE', kind: 'percent', value: 1000, per_customer_limit: 1 });
     const input = (key: string, code = '') => ({ lines: [{ variant_id: vid, qty: 2 }], idempotency_key: key, code, customer: { name: 'Rana Buyer', email: 'limit@mail.example', phone: '+971500000301' }, ship_to: { emirate: 'dubai' as const, area: 'Marina', line1: 'Villa 12' } });
     k.anon(); await k.shop.checkout(SLUG, input('key-gap-0001', 'ONCE')); expect(await k.code(k.shop.checkout(SLUG, input('key-gap-0002', 'ONCE')))).toBe('PROMO_USED');
-    const o = await k.shop.checkout(SLUG, input('key-gap-0003')); await k.shop.simulateProvider(o.payment_ref, 'succeeded');
-    await k.as('karim@demo.ae'); const ord = (await k.shop.orders()).find((x) => x.number === o.number)!; const line = (await k.shop.orderLines(ord.id))[0]!; const on = (await k.shop.inventory()).find((r) => r.sku === 'GT-1')!.on_hand; const r0 = await k.shop.report('2026-01-01', '2026-12-31');
+    const from = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10); const to = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10); const o = await k.shop.checkout(SLUG, input('key-gap-0003')); await k.shop.simulateProvider(o.payment_ref, 'succeeded');
+    await k.as('karim@demo.ae'); const ord = (await k.shop.orders()).find((x) => x.number === o.number)!; const line = (await k.shop.orderLines(ord.id))[0]!; const on = (await k.shop.inventory()).find((r) => r.sku === 'GT-1')!.on_hand; const r0 = await k.shop.report(from, to);
     expect(await k.code(k.shop.refundPartial(ord.id, 100, [], ''))).toBe('REASON_REQUIRED'); expect(await k.code(k.shop.refundPartial(ord.id, ord.total_fils + 1, [], 'x'))).toBe('INVALID_AMOUNT');
     await k.shop.refundPartial(ord.id, 1000, [{ line_id: line.id, qty: 1 }], 'one returned'); expect((await k.shop.inventory()).find((r) => r.sku === 'GT-1')!.on_hand).toBe(on + 1);
     const now = (await k.shop.orders()).find((x) => x.id === ord.id)!; expect(now.refunded_fils).toBe(1000); expect(now.payment_status).toBe('paid');
-    const r1 = await k.shop.report('2026-01-01', '2026-12-31'); expect(r1.refunded_fils).toBe(r0.refunded_fils + 1000); expect(r1.revenue_net_fils).toBeLessThan(r0.revenue_net_fils); expect(r1.by_category.length).toBeGreaterThan(0);
+    const r1 = await k.shop.report(from, to); expect(r1.refunded_fils).toBe(r0.refunded_fils + 1000); expect(r1.revenue_net_fils).toBeLessThan(r0.revenue_net_fils); expect(r1.by_category.length).toBeGreaterThan(0);
     await k.shop.refundPartial(ord.id, ord.total_fils - 1000, [], 'rest'); expect((await k.shop.orders()).find((x) => x.id === ord.id)!.payment_status).toBe('refunded');
     const prod = (await k.shop.products()).find((p) => p.name_en === 'Gap tea')!; await k.svc.from('shop_product').update({ status: 'draft' }).eq('id', prod.id); // keep the shared storefront test unaffected
   });

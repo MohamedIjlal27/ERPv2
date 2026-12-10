@@ -4,6 +4,10 @@
 
 The automated checks pass. The product cannot go live because the things only you can provide do not exist yet, the name is not cleared, and four must-have areas are partly built. Nothing was bought, signed up for, or deployed, and no key was handled.
 
+## Decision (5 Dec 2026): production is the Node server on PostgreSQL
+
+The application and its database go live together: the Node server in `server/` (API, sign-in, files, payments, scheduled jobs, and it serves the web app) with your own PostgreSQL 16+. Supabase is no longer the plan; the Supabase files stay in the repository only as an alternative. Sections 3 and 4 below were written for Supabase: use section 6 instead. Sections 1, 2 and 5 still apply.
+
 ## 1. Automated preflight: all pass
 
 Run again at any time: `npm run suite:preflight` (also `bash apps/business-suite/deploy/preflight.sh`). It creates no accounts, uses no keys and changes no server.
@@ -79,3 +83,33 @@ When the accounts exist, the order is:
 
 ## 5. First week after any launch
 Failed payments and unmatched webhooks, orders stuck in "waiting for payment", reminders not sent, sign-in failures, and every support email (they are the best product research you will get).
+
+
+## 6. Production on Node and PostgreSQL (use this one)
+
+### What you provide (I never create these)
+| Need | Why | Setting |
+| --- | --- | --- |
+| A machine or container host (one small VM is enough to start) and PostgreSQL 16+ (the compose file runs it beside the app; a managed PostgreSQL also works) | runs the app and holds the data | `DATABASE_URL` |
+| A domain and a TLS proxy in front (Caddy, nginx or the host's load balancer) | HTTPS; the server sends HSTS and trusts `X-Forwarded-For` only when `TRUST_PROXY=1` | `SITE_URL` (https), `TRUST_PROXY` |
+| An email relay or provider that accepts a JSON POST (Resend, Postmark through a relay, your own) with a verified sending domain (SPF, DKIM, DMARC) | sign-in codes and, next, order emails | `MAIL_MODE=webhook`, `MAIL_WEBHOOK_URL`, `MAIL_WEBHOOK_TOKEN`, `MAIL_FROM` |
+| Four random secrets you generate and keep in a secret manager | token signing, encrypted staff fields, payment callback, scheduler | `JWT_SECRET`, `FIELD_MASTER_KEY`, `PSP_WEBHOOK_SECRET`, `CRON_SECRET` |
+| A payment provider with hosted checkout (later) | real card payments; until then `PSP_PROVIDER=fake` must not be used in production | `PSP_PROVIDER`, keys |
+| A place for backups off the machine | restore after loss | none |
+| Error tracking and an uptime check on `/healthz` | know when it breaks | none |
+The server refuses to start in production without the secrets, an https `SITE_URL`, a file folder and a real mail setting.
+
+### Ready for you to run (prepared and tested here, except Docker)
+- `Dockerfile` and `docker-compose.yml` (in `apps/business-suite`): one image with the app and the server, PostgreSQL 16 beside it with a volume, the database not published on any port, the app bound to localhost for your proxy. **Not built or run here: Docker is not installed on this machine.** The same steps were run by hand: production-mode start, migrations applied on start, HSTS header, mail through a webhook relay.
+- `server/scripts/backup.sh` and `restore.sh`: database dump plus uploaded files with checksums. A full backup and restore into an empty database was run here and verified.
+- Migrations run on every start under a database lock, each once, in order. Take a backup before upgrading.
+- First company: `npm run server:company -- "Company name" "Admin name" admin@your-domain.example`, then that person signs in with an emailed code. Never load the demo company in production.
+
+### Steps
+1. Create the secrets, the database and the proxy. Copy `server/.env.example` values into your host's secret store.
+2. `docker compose up -d --build` (or run `npm run export:server`, then `npm run suite:server` under a process manager).
+3. Create the first company, sign in, check `/healthz`.
+4. Schedule `backup.sh` and test a restore on another machine.
+
+### Still true: not ready
+All gates in section 2 still apply (must-haves, legal review, name, billing). Not verified: a real email relay, TLS in front, the container build, several servers at once (the in-memory rate limiter is per process), real payments, load.

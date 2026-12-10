@@ -1,7 +1,7 @@
 import type { Category, Emirate, Promo, Zone } from '@/core/commerce';
 import { ApiError } from '../types';
-import type { Fulfilment, InventoryRow, OrderEvent, ShopApi, ShopCustomer, ShopOrder, ShopOrderLine, ShopProduct, ShopSettings, StockMove } from '../shopTypes';
-import type { SbCtx } from './ctx';
+import type { CustomerAddress, CustomerOrder, CustomerOrderLine, CustomerProfile, Fulfilment, InventoryRow, OrderEvent, ShopApi, ShopCustomer, ShopOrder, ShopOrderLine, ShopProduct, ShopSettings, StockMove } from '../shopTypes';
+import { sbError, type SbCtx } from './ctx';
 
 type R = Record<string, unknown>;
 const num = (x: unknown) => Number(x ?? 0);
@@ -74,6 +74,29 @@ export function makeSupabaseShop(ctx: SbCtx): ShopApi {
     async linkContact(customerId, contactId) { await ctx.write(() => ctx.rpc('shop_link_contact', { p_customer: customerId, p_contact: contactId })); },
     async contactOrders(contactId) { return ctx.rpc('crm_contact_orders', { p_contact: contactId }); },
     async report(from, to) { return ctx.rpc('shop_report', { p_from: from, p_to: to }); },
+    async priceBooks() { ctx.need('shop_catalog', 'read'); return (await rows('shop_price_book_v', (q) => q.order('name'))).map((b) => ({ id: b.id as string, name: b.name as string, active: b.active as boolean, starts_on: (b.starts_on as string | null) ?? null, ends_on: (b.ends_on as string | null) ?? null, note: (b.note as string) ?? '', version: num(b.version), entries: num(b.entries), customers: num(b.customers) })); },
+    async priceBookEntries(bookId) { ctx.need('shop_catalog', 'read'); return (await rows('shop_price_book_entry_v', (q) => q.eq('book_id', bookId))).map((e) => ({ variant_id: e.variant_id as string, price_fils: num(e.price_fils) })); },
+    async savePriceBook(id, patch, entries) { return ctx.write(() => ctx.rpc<string>('price_book_save', { p_id: id, p: patch, p_entries: entries ?? null })); },
+    async deletePriceBook(id) { await ctx.write(() => ctx.rpc('price_book_delete', { p_id: id })); },
+    async setCustomerBook(customerId, bookId) { await ctx.write(() => ctx.rpc('customer_set_book', { p_customer: customerId, p_book: bookId })); },
   };
+  const cust = sb.auth.customer;
+  if (cust) {
+    const profile = async (): Promise<CustomerProfile | null> => (await ctx.rpc<CustomerProfile | null>('customer_profile', {})) ?? null;
+    api.account = {
+      async requestCode(slug, email) { const { error } = await cust.requestCode(slug, email.trim()); if (error) throw sbError(error); },
+      async verifyCode(slug, email, code) { const { data, error } = await cust.verifyCode(slug, email.trim(), code.trim()); if (error || !data.user) throw new ApiError('BAD_CODE', error?.message); const p = await profile(); if (!p) throw new ApiError('NO_PROFILE'); return p; },
+      async restore() { const { data } = await sb.auth.getSession(); return data.session ? profile().catch(() => null) : null; },
+      async signOut() { await sb.auth.signOut(); },
+      profile,
+      async saveProfile(patch) { await ctx.rpc('customer_profile_save', { p: patch }); },
+      async orders() { return (await ctx.rpc<R[]>('customer_orders', {})).map((o) => ({ ...o, total_fils: num(o.total_fils), refunded_fils: num(o.refunded_fils) }) as unknown as CustomerOrder); },
+      async orderLines(orderId) { return (await ctx.rpc<R[]>('customer_order_lines', { p_order: orderId })).map((l) => ({ ...l, qty: num(l.qty), unit_price_fils: num(l.unit_price_fils), line_net_fils: num(l.line_net_fils) }) as unknown as CustomerOrderLine); },
+      async addresses() { return ctx.rpc<CustomerAddress[]>('customer_addresses', {}); },
+      async saveAddress(id, a) { return ctx.rpc<string>('customer_address_save', { p_id: id, p: a }); },
+      async deleteAddress(id) { await ctx.rpc('customer_address_delete', { p_id: id }); },
+      async erase() { await ctx.rpc('customer_erase', {}); await sb.auth.signOut(); },
+    };
+  }
   return api;
 }

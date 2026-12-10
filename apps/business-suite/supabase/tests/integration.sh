@@ -10,7 +10,7 @@ pg_ctl -D "$WORK/data" -o "-p $PORT -k '' -c listen_addresses=127.0.0.1" -l "$WO
 trap 'pg_ctl -D "$WORK/data" stop >/dev/null' EXIT
 sleep 1; psql -q -c "create database t" >/dev/null
 P="psql -d t -q -v ON_ERROR_STOP=1"
-$P -f "$HERE/00_stubs.sql" >/dev/null
+if [ "${SUITE_KIT:-}" = "http" ]; then $P -f "$ROOT/../server/sql/000_platform.sql" >/dev/null; else $P -f "$HERE/00_stubs.sql" >/dev/null; fi
 for m in "$ROOT"/migrations/*.sql; do $P -f "$m" >/dev/null; done
 $P -f "$HERE/seed_integration.sql" >/dev/null
 cd "$APP" && SUITE_PGPORT=$PORT npx vitest run -c vitest.integration.config.ts "$@"

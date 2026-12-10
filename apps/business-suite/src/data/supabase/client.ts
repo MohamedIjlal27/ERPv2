@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { fakeLlm, type LlmAdapter } from '@/core/scoring';
 import { makeSupabaseApi } from './crm';
 import { SbCtx } from './ctx';
+import { makeSupabaseDesk } from './desk';
 import { makeSupabaseHr } from './hr';
 import { makeSupabaseShop } from './shop';
 import type { Sb } from './types';
@@ -15,5 +16,5 @@ export function createSupabaseKit(url = process.env.EXPO_PUBLIC_SUPABASE_URL, an
   if (!url || !anonKey) throw new Error('EXPO_PUBLIC_DATA=supabase needs EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY (see .env.example)');
   const client = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }) as unknown as Sb;
   let llm: LlmAdapter = fakeLlm; const ctx = new SbCtx(client);
-  return { api: makeSupabaseApi(ctx, () => llm), hr: makeSupabaseHr(ctx), shop: makeSupabaseShop(ctx), setLlm: (a: LlmAdapter) => { llm = a; } };
+  return { api: makeSupabaseApi(ctx, () => llm), hr: makeSupabaseHr(ctx), shop: makeSupabaseShop(ctx), desk: makeSupabaseDesk(ctx), setLlm: (a: LlmAdapter) => { llm = a; } };
 }
