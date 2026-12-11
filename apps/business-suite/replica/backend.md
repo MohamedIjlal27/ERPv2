@@ -195,7 +195,7 @@ Files on records: `attachment` table closed to direct access, with `attachment_a
 ## Not built, and why
 
 - Sales, reservations and production per warehouse (several warehouses exist since migration 023, but sales and production draw from the main one).
-- Server-rendered storefront pages (the shop is built in the browser, so search engines see less).
+- Server-rendered storefront: only the read-only list, product page and sitemap (`/s/<shop>`); cart and checkout are the browser app, and the SSR pages are English with the Arabic name beside it.
 - Record sharing rules and teams, configurable page layouts.
 - Real mail relay, inbound email logging, a real payment provider, carrier APIs, Expo native builds on a device: these need your accounts or devices.
 - Database full-text search (the catalogue is searched in the app, with typo tolerance).
@@ -230,3 +230,7 @@ Files on records: `attachment` table closed to direct access, with `attachment_a
 - Subscriptions: `subscription_run(asof)` makes one invoice per due period (max 12 catch-up) inside the caller's rights; run by a button, no scheduler yet (a cron calling it per company is the upgrade).
 - Knowledge base: `kb_article` (EN/AR, staff or public, draft or published), `portal_articles(slug)` for the public help page.
 - E-signature: `esign_request` with a 128-bit-ish random token, text snapshot and SHA-256, anonymous `esign_view`/`esign_sign`/`esign_decline`. Simple electronic signature only; legal effect needs a lawyer.
+
+## Migrations 031-034
+
+031 credit notes and overdue reminders; 032 full-text search (`search_all`); 033 teams (`team`, `team_member`, team rule in `can_see`); 034 page layouts (`page_layout`, `page_layout_save/delete`). Node server adds `/s/<shop>`, `/s/<shop>/p/<id>` and `/s/<shop>/sitemap.xml` (server-rendered, anon, rate-limited, uses `SITE_URL` for absolute links).

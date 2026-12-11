@@ -205,3 +205,11 @@ Feature score **88.5%**; must-haves done **91 of 102** (the same 11 are open; th
 Limits: invoices have no credit notes, reminders or e-invoicing network; subscriptions run from a button (no scheduler) and drift after short months; the knowledge base has no attachments or version history; e-signature is a simple electronic signature (typed name, consent, text hash), not a qualified one; payroll postings are totals only; depreciation is straight-line whole months; bank reconciliation handles one account and no bank feeds. Accountant and lawyer review is still needed for VAT, payroll, depreciation and signature use.
 
 Not built in this app: server-rendered storefront, record sharing and teams, configurable page layouts, database full-text search. Verdict: still **not shippable** (11 must-haves open and the items that need your accounts, devices and reviewers).
+
+## Round 9 (2026-12-11): credit notes and reminders, full-text search, teams, page layouts, server-rendered storefront
+
+Feature score **89.1%**; must-haves done **92 of 102** (10 open). Page layouts per object and role moved from partial to done. New: credit notes against invoices and overdue reminders by email, database full-text search (English and Arabic prefix match), teams that share CRM records, configurable page layouts (order, hidden, required, headings), and server-rendered storefront pages with sitemap and product structured data.
+
+Limits: layouts have no drag-and-drop, related-list or button layouts and "hidden" is presentation only; teams share CRM objects only, no per-record or read-only sharing; search has no stemming or synonyms; the SSR pages are list, product and sitemap only (cart and checkout stay in the browser app).
+
+Verdict: still **not shippable**: 10 must-haves open, and the items that need your own accounts or review (real mail relay, payment provider, native builds on devices, name clearance, production set-up, accountant and lawyer review of VAT, payroll, invoices and signatures).

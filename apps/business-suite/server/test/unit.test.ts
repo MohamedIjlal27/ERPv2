@@ -101,3 +101,13 @@ describe('help portal emails', () => {
     const m = renderInvoiceReminder({ number: 'INV-2026-000001', customer: 'Late Co', company: 'Gulf', due: '2026-12-01', balance_fils: 105000 }); expect(m.subject).toContain('INV-2026-000001'); expect(m.body).toContain('AED 1050.00'); expect(m.body).toContain('2026-12-01'); expect(m.body).toContain('الفاتورة');
   });
 });
+
+import { renderProduct, renderShop, renderSitemap } from '../src/storefront.ts';
+describe('server-rendered storefront', () => {
+  const cat = { store_name: 'Gulf <Trading>', products: [{ id: 'p1', name_en: 'Tea "Gold"', name_ar: 'شاي', description_en: 'Fine tea', image_url: '/shop-image/g/p1', variants: [{ price_fils: 1250 }, { price_fils: 900 }] }, { id: 'p2', name_en: 'No variants', name_ar: 'x', variants: [] }] };
+  it('escapes, lists only sellable products, adds canonical and structured data', () => {
+    const shop = renderShop(cat, 'g', 'https://x.ae'); expect(shop).toContain('Gulf &lt;Trading&gt;'); expect(shop).toContain('from AED 9.00'); expect(shop).not.toContain('No variants'); expect(shop).toContain('rel="canonical" href="https://x.ae/s/g"');
+    const p = renderProduct(cat, 'g', 'p1', 'https://x.ae')!; expect(p).toContain('Tea &quot;Gold&quot;'); expect(p).toContain('"lowPrice":"9.00"'); expect(p).toContain('https://x.ae/shop-image/g/p1'); expect(renderProduct(cat, 'g', 'p2', 'https://x.ae')).toBeNull(); expect(renderProduct(cat, 'g', 'nope', 'https://x.ae')).toBeNull();
+    expect(renderSitemap(cat, 'g', 'https://x.ae')).toContain('<loc>https://x.ae/s/g/p/p1</loc>');
+  });
+});

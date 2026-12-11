@@ -53,6 +53,11 @@ describe.skipIf(!port || process.env.SUITE_KIT !== 'http')('the Node server agai
     const { signEvent } = await import('../../src/core/psp'); const sig = await signEvent(body, Number(ts), 'test-secret'); const ok = await call('/functions/payment-webhook', body, { 'x-signature': sig, 'x-timestamp': ts }); expect(ok.status).toBe(200); expect(typeof ok.j.data.result).toBe('string');
   });
 
+  it('server-rendered storefront: real HTML for the shop, a sitemap, and 404 for an unknown shop', async () => {
+    const r = await fetch(`${base}/s/gulf-trading`); expect(r.status).toBe(200); expect(r.headers.get('content-type')).toContain('text/html'); const h = await r.text(); expect(h).toContain('Gulf Coffee (demo)'); expect(h).toContain('rel="canonical"');
+    const sm = await (await fetch(`${base}/s/gulf-trading/sitemap.xml`)).text(); expect(sm).toContain('<urlset'); expect((await fetch(`${base}/s/no-such-shop`)).status).toBe(404); expect((await fetch(`${base}/s/gulf-trading/p/not-a-product`)).status).toBe(404);
+  });
+
   it('limits and headers: big bodies are refused, no CORS without an allow list, security headers are set, health works', async () => {
     expect((await call('/rest', 'x'.repeat(1_100_000))).status).toBe(413); const r = await fetch(`${base}/healthz`, { headers: { origin: 'https://evil.example' } });
     expect(r.status).toBe(200); expect(r.headers.get('access-control-allow-origin')).toBeNull(); expect(r.headers.get('x-frame-options')).toBe('DENY'); expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");

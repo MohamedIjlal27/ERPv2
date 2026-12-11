@@ -7,6 +7,7 @@ import type { Config } from './config.ts';
 import { Db, DbError } from './db.ts';
 import { FUNCTIONS, depsFor } from './functions.ts';
 import { Catalog, runRpc, runSpec, type Spec } from './query.ts';
+import { renderProduct, renderShop, renderSitemap, type Catalog as ShopCatalog } from './storefront.ts';
 import { MAX_FILE, open as openFile, openProductImage, remove as removeFile, upload, type FileStore } from './files.ts';
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.map': 'application/json', '.txt': 'text/plain' };
@@ -96,6 +97,14 @@ export function createApp(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: (l
     void (async () => {
       try {
         if (req.method === 'GET' && path.startsWith('/shop-image/') && files) { const [, , slug, pid] = path.split('/'); const f2 = await openProductImage(db, cat, files, slug ?? '', pid ?? ''); res.writeHead(200, { 'content-type': f2.mime, 'content-length': f2.size, 'cache-control': 'public, max-age=300', 'content-security-policy': "sandbox; default-src 'none'" }); return void f2.stream.pipe(res); }
+        if ((req.method === 'GET' || req.method === 'HEAD') && path.startsWith('/s/')) {
+          const [, , slug = '', kind, pid] = path.split('/'); if (!/^[a-z0-9][a-z0-9-]{0,62}$/i.test(slug)) throw new HttpError(404, 'NOT_FOUND');
+          if (!limiter.allow(`ssr:${ip}`, 120, 60_000)) return send(res, 429, { message: 'RATE_LIMITED' });
+          const cat2 = (await runRpc(db, cat, { role: 'anon' }, 'shop_catalog', { p_shop: slug }).catch(() => null)) as ShopCatalog | null; if (!cat2) throw new HttpError(404, 'NOT_FOUND');
+          const origin = (cfg.siteUrl || undefined) ?? `http://${req.headers.host ?? 'localhost'}`;
+          const out = kind === 'sitemap.xml' ? renderSitemap(cat2, slug, origin) : kind === 'p' ? renderProduct(cat2, slug, pid ?? '', origin) : kind === undefined || kind === '' ? renderShop(cat2, slug, origin) : null; if (out === null) throw new HttpError(404, 'NOT_FOUND');
+          res.writeHead(200, { 'content-type': kind === 'sitemap.xml' ? 'application/xml; charset=utf-8' : 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60' }); return void res.end(req.method === 'HEAD' ? undefined : out);
+        }
         if (path === '/healthz') { await db.owner((q) => q('select 1')); return send(res, 200, { ok: true }); }
         if (!limiter.allow(`all:${ip}`, 1200, 60_000)) return send(res, 429, { message: 'RATE_LIMITED' });
         if (req.method === 'POST' && (path === '/rest' || path.startsWith('/rpc/') || path.startsWith('/functions/') || path.startsWith('/auth/') || path.startsWith('/files/'))) return await api(req, res, path, ip, url);

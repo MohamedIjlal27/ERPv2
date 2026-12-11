@@ -233,3 +233,8 @@ Found and fixed on the way: an effect that re-ran on every render (a new error f
 
 - DB `87_invoicing.sql` (32): totals, draft without number, issue numbering and ledger entry, TRN required, receipts and over-payment refused, void by reversal only when unpaid, invoice from an accepted quote (one live per quote), rights, isolation. `88_subscriptions.sql`: due dates, catch-up, no double billing, auto issue, end date, pause, rights. `89_knowledge_base.sql`: drafts, publish right, audience, public list for an open portal only. `91_esign.sql`: token view without sign-in, name check, consent, sign once, expiry, decline, cancel, rights, isolation.
 - Demo store tests, adapter tests (real database and through the Node server) and Playwright at 390 and 1440 with axe for each (including the signer page opened without a session).
+
+## Migrations 031-034 and storefront SSR
+
+- 031 credit notes and reminders, 032 full-text search, 033 teams, 034 page layouts: DB tests 92, 93, 94, 96; adapter tests on both kits; unit tests in `src/data/fake/books.test.ts`, `src/core/layout.test.ts`, `src/core/core1.test.ts`; browser tests in `e2e/books.spec.ts` (teams, page layouts, credit note, reminders).
+- Server-rendered storefront: unit test in `server/test/unit.test.ts` (escaping, structured data, sitemap) and a live test in `server/test/server.int.test.ts` (HTML, sitemap, 404).
