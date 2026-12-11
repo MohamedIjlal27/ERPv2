@@ -111,3 +111,9 @@ test('e-signature: staff ask for a signature, the signer opens the private link 
   await page.getByTestId('sign-go').click(); await expect(page.getByText(/does not match|NAME_MISMATCH|name/i).first()).toBeVisible();
   await page.getByTestId('sign-name').fill('sara partner'); await page.getByTestId('sign-go').click(); await expect(page.getByText('Signed').first()).toBeVisible(); void browser; done();
 });
+
+test('invoices: credit note and reminders', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-hamad'); await page.goto('/books/invoices'); await page.getByTestId('new-invoice').click(); await page.getByLabel('Customer name').fill('Credit Co'); await page.getByLabel(/^Description 1/).fill('Goods'); await page.getByLabel(/^Price \(AED\) 1/).fill('1000'); await page.getByTestId('issue-invoice').click();
+  await page.getByText(/INV-\d{4}-\d{6}/).first().click(); await page.getByTestId('credit-invoice').click(); await page.getByLabel(/^Amount to credit/).fill('200'); await page.getByLabel('Reason').fill('Damaged'); await axe(page, 'credit note'); await page.getByTestId('confirm-credit').click();
+  await page.getByText(/INV-\d{4}-\d{6}/).first().click(); await expect(page.getByText(/CN-\d{4}-\d{6}/)).toBeVisible(); await page.keyboard.press('Escape'); await page.getByTestId('remind').click(); await expect(page.getByText(/reminder email/)).toBeVisible(); done();
+});

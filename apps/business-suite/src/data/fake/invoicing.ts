@@ -1,13 +1,13 @@
 import { dubaiDate } from '@kit/dates';
 import { roundHalfEven } from '@/core/money';
 import { ApiError } from '../types';
-import type { Subscription, SubscriptionInput, Invoice, InvoiceInput, InvoiceLine, InvoicePayment, InvoicingApi } from '../booksTypes';
+import type { CreditNote, Subscription, SubscriptionInput, Invoice, InvoiceInput, InvoiceLine, InvoicePayment, InvoicingApi } from '../booksTypes';
 import { fakeApi, hrHost, notifyChange } from './index';
 
 // Same rules as the database. The demo ledger (fake/books.ts) derives its invoice entries from this record through invoiceFeed().
 const KEY = 'bs:fake:invoicing:v1';
-interface Db { v: 1; seq: number; n: Record<string, number>; inv: Invoice[]; subs: Subscription[]; lines: InvoiceLine[]; pays: (InvoicePayment & { at: string })[]; issued_at: Record<string, string>; voided_at: Record<string, string> }
-const seed = (): Db => ({ v: 1, seq: 0, n: {}, inv: [], subs: [], lines: [], pays: [], issued_at: {}, voided_at: {} });
+interface Db { v: 1; seq: number; n: Record<string, number>; inv: Invoice[]; subs: Subscription[]; cn: CreditNote[]; cnN: Record<string, number>; reminded: Record<string, string>; credit_at: Record<string, string>; lines: InvoiceLine[]; pays: (InvoicePayment & { at: string })[]; issued_at: Record<string, string>; voided_at: Record<string, string> }
+const seed = (): Db => ({ v: 1, seq: 0, n: {}, inv: [], subs: [], cn: [], cnN: {}, reminded: {}, credit_at: {}, lines: [], pays: [], issued_at: {}, voided_at: {} });
 let db: Db = load();
 
 function load(): Db { try { const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null; if (raw) { const p = JSON.parse(raw) as Db; if (p.v === 1) return { ...seed(), ...p }; } } catch { /* fresh */ } return seed(); }
@@ -32,13 +32,24 @@ function writeLines(inv: Invoice, input: NonNullable<InvoiceInput['lines']>) {
 export function invoiceFeed() {
   return { issued: db.inv.filter((i) => i.number).map((i) => ({ id: i.id, number: i.number!, customer: i.customer_name, date: db.issued_at[i.id] ?? i.issue_date!, subtotal_fils: i.subtotal_fils, vat_fils: i.vat_fils, total_fils: i.total_fils })),
     payments: db.pays.map((p) => ({ id: p.id, number: db.inv.find((i) => i.id === p.invoice_id)?.number ?? '', date: p.paid_on, amount_fils: p.amount_fils, method: p.method, at: p.at })),
+    credits: db.cn.map((c) => ({ id: c.id, number: c.number, date: db.credit_at[c.id] ?? c.issued_on, net_fils: c.net_fils, vat_fils: c.vat_fils, total_fils: c.total_fils })),
     voided: db.inv.filter((i) => i.status === 'void').map((i) => ({ id: i.id, number: i.number!, date: db.voided_at[i.id] ?? today(), subtotal_fils: i.subtotal_fils, vat_fils: i.vat_fils, total_fils: i.total_fils })) };
 }
 
 const addPeriod = (d: string, p: Subscription['period']) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCMonth(t.getUTCMonth() + (p === 'monthly' ? 1 : p === 'quarterly' ? 3 : 12)); return t.toISOString().slice(0, 10); };
 const checkLines = (l: unknown) => { if (!Array.isArray(l) || !l.length || l.length > 100 || l.some((x) => !x.description?.trim() || !Number.isInteger(x.qty) || x.qty < 1 || x.qty > 100000 || !Number.isInteger(x.unit_price_fils) || x.unit_price_fils < 0)) throw new ApiError('INVALID_INPUT', 'lines'); };
 
+const vatOf = (net: number) => roundHalfEven((net * 500) / 10000);
 export const fakeInvoicing: InvoicingApi = {
+  async creditNotes(id) { need('read'); return clone(db.cn.filter((c) => c.invoice_id === id)); },
+  async createCreditNote(id, net, reason) {
+    need('issue'); if (!reason.trim()) throw new ApiError('REASON_REQUIRED'); const i = find(id); if (i.status !== 'issued' && i.status !== 'paid') throw new ApiError('INVALID_STATE'); if (!Number.isInteger(net) || net <= 0) throw new ApiError('INVALID_AMOUNT');
+    const vat = vatOf(net); const total = net + vat; if ((i.credited_fils ?? 0) + total > i.total_fils) throw new ApiError('INVALID_AMOUNT'); const t = today(); const y = t.slice(0, 4); db.cnN[y] = (db.cnN[y] ?? 0) + 1;
+    const c: CreditNote = { id: `cn-${++db.seq}`, invoice_id: id, number: `CN-${y}-${String(db.cnN[y]).padStart(6, '0')}`, net_fils: net, vat_fils: vat, total_fils: total, reason: reason.trim().slice(0, 300), issued_on: t };
+    db.cn.push(c); i.credited_fils = (i.credited_fils ?? 0) + total; if (i.paid_fils + i.credited_fils >= i.total_fils) i.status = 'paid'; i.version++; db.credit_at[c.id] = t; hrHost().audit('create', 'credit_note', c.id); save(); return c.number;
+  },
+  async setEmail(id, email) { need('edit'); const i = find(id); const e = email.trim().toLowerCase(); if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new ApiError('INVALID_INPUT', 'email'); i.customer_email = e; save(); },
+  async remind(asOf) { need('pay'); const d = asOf ?? today(); let n = 0; for (const i of db.inv) { if (i.status === 'issued' && i.due_date && i.due_date < d && i.customer_email && (!db.reminded[i.id] || db.reminded[i.id]! <= addDays(d, -7))) { db.reminded[i.id] = d; n++; } } save(); return n; },
   async subscriptions() { need('read'); return clone(db.subs); },
   async saveSubscription(id, input: SubscriptionInput, version) {
     const h = hrHost(); need(id ? 'edit' : 'create'); let s = id ? db.subs.find((x) => x.id === id) : undefined; if (id && !s) throw new ApiError('NOT_FOUND'); if (s && version !== undefined && version !== s.version) throw new ApiError('STALE_VERSION');
@@ -90,10 +101,10 @@ export const fakeInvoicing: InvoicingApi = {
   },
   async pay(id, amount, method, ref = '', paidOn) {
     need('pay'); const i = find(id); if (i.status !== 'issued') throw new ApiError('INVALID_STATE'); const on = paidOn ?? today();
-    if (!Number.isInteger(amount) || amount <= 0 || amount > i.total_fils - i.paid_fils) throw new ApiError('INVALID_AMOUNT'); if (on > today() || on < i.issue_date!) throw new ApiError('INVALID_INPUT', 'date'); if (!['bank', 'cash', 'card', 'cheque'].includes(method)) throw new ApiError('INVALID_INPUT', 'method');
-    db.pays.push({ id: `ip-${++db.seq}`, invoice_id: id, amount_fils: amount, method, ref: ref.slice(0, 80), paid_on: on, at: new Date().toISOString() }); i.paid_fils += amount; if (i.paid_fils === i.total_fils) i.status = 'paid'; i.version++; hrHost().audit('create', 'invoice_payment', id); save();
+    if (!Number.isInteger(amount) || amount <= 0 || amount > i.total_fils - i.paid_fils - (i.credited_fils ?? 0)) throw new ApiError('INVALID_AMOUNT'); if (on > today() || on < i.issue_date!) throw new ApiError('INVALID_INPUT', 'date'); if (!['bank', 'cash', 'card', 'cheque'].includes(method)) throw new ApiError('INVALID_INPUT', 'method');
+    db.pays.push({ id: `ip-${++db.seq}`, invoice_id: id, amount_fils: amount, method, ref: ref.slice(0, 80), paid_on: on, at: new Date().toISOString() }); i.paid_fils += amount; if (i.paid_fils + (i.credited_fils ?? 0) === i.total_fils) i.status = 'paid'; i.version++; hrHost().audit('create', 'invoice_payment', id); save();
   },
-  async void(id, reason) { need('issue'); if (!reason.trim()) throw new ApiError('REASON_REQUIRED'); const i = find(id); if (i.status !== 'issued' || i.paid_fils > 0) throw new ApiError('INVALID_STATE'); Object.assign(i, { status: 'void', voided_reason: reason.slice(0, 300), version: i.version + 1 }); db.voided_at[id] = today(); hrHost().audit('update', 'invoice', id, 'voided'); save(); },
+  async void(id, reason) { need('issue'); if (!reason.trim()) throw new ApiError('REASON_REQUIRED'); const i = find(id); if (i.status !== 'issued' || i.paid_fils > 0 || (i.credited_fils ?? 0) > 0) throw new ApiError('INVALID_STATE'); Object.assign(i, { status: 'void', voided_reason: reason.slice(0, 300), version: i.version + 1 }); db.voided_at[id] = today(); hrHost().audit('update', 'invoice', id, 'voided'); save(); },
   async customers() { const h = hrHost(); if (!h.can('invoice', 'read')) throw new ApiError('FORBIDDEN'); return (await fakeApi.list('account')).map((a) => ({ id: a.id, name: String(a.name), trn: String((a as { trn?: string }).trn ?? '') })); },
   async acceptedQuotes() {
     need('read'); const [qs, as] = await Promise.all([fakeApi.list('quote').catch(() => []), fakeApi.list('account').catch(() => [])]);

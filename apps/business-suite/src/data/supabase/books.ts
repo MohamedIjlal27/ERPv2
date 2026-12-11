@@ -1,4 +1,4 @@
-import type { EsignApi, EsignRequest, EsignView, Subscription, Invoice, InvoiceLine, InvoicePayment, InvoicingApi, BankApi, BankCandidate, BankLine, BankSummary, AssetsApi, AccountingApi, FixedAsset, StockTransfer, Warehouse, WarehousesApi, WarehouseStockRow, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
+import type { CreditNote, EsignApi, EsignRequest, EsignView, Subscription, Invoice, InvoiceLine, InvoicePayment, InvoicingApi, BankApi, BankCandidate, BankLine, BankSummary, AssetsApi, AccountingApi, FixedAsset, StockTransfer, Warehouse, WarehousesApi, WarehouseStockRow, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
 import type { SbCtx } from './ctx';
 
 type R = Record<string, unknown>;
@@ -143,7 +143,7 @@ export function makeSupabaseInvoicing(ctx: SbCtx): InvoicingApi {
   const sb = ctx.sb; const rows = <T = R>(table: string, f: (q: ReturnType<typeof sb.from>) => ReturnType<typeof sb.from> = (q) => q) => ctx.q<T[]>(f(sb.from(table).select('*')));
   return {
     async me() { ctx.me(); return { canRead: ctx.can('invoice', 'read'), canCreate: ctx.can('invoice', 'create'), canEdit: ctx.can('invoice', 'edit'), canIssue: ctx.can('invoice', 'issue'), canPay: ctx.can('invoice', 'pay') }; },
-    async invoices() { ctx.me(); return (await rows('invoice_v', (q) => q.order('created_at', { ascending: false }).limit(500))).map((i) => ({ ...i, subtotal_fils: num(i.subtotal_fils), vat_fils: num(i.vat_fils), total_fils: num(i.total_fils), paid_fils: num(i.paid_fils), version: num(i.version) }) as unknown as Invoice); },
+    async invoices() { ctx.me(); return (await rows('invoice_v', (q) => q.order('created_at', { ascending: false }).limit(500))).map((i) => ({ ...i, subtotal_fils: num(i.subtotal_fils), vat_fils: num(i.vat_fils), total_fils: num(i.total_fils), paid_fils: num(i.paid_fils), credited_fils: num(i.credited_fils), version: num(i.version) }) as unknown as Invoice); },
     async lines(id) { ctx.me(); return (await rows('invoice_line_v', (q) => q.eq('invoice_id', id))).map((l) => ({ ...l, qty: num(l.qty), unit_price_fils: num(l.unit_price_fils), discount_bp: num(l.discount_bp), line_net_fils: num(l.line_net_fils) }) as unknown as InvoiceLine); },
     async payments(id) { ctx.me(); return (await rows('invoice_payment_v', (q) => q.eq('invoice_id', id).order('paid_on'))).map((p) => ({ ...p, amount_fils: num(p.amount_fils) }) as unknown as InvoicePayment); },
     async save(id, input, version) { return ctx.write(() => ctx.rpc<string>('invoice_save', { p_id: id, p: input, p_version: version ?? null })); },
@@ -156,6 +156,10 @@ export function makeSupabaseInvoicing(ctx: SbCtx): InvoicingApi {
     async saveSubscription(id, input, version) { return ctx.write(() => ctx.rpc<string>('subscription_save', { p_id: id, p: input, p_version: version ?? null })); },
     async setSubscriptionStatus(id, status) { await ctx.write(() => ctx.rpc('subscription_set_status', { p_id: id, p_status: status })); },
     async runSubscriptions(asOf) { return num(await ctx.write(() => ctx.rpc<number>('subscription_run', { p_asof: asOf ?? null }))); },
+    async creditNotes(id) { ctx.me(); return (await rows('credit_note_v', (q) => q.eq('invoice_id', id).order('issued_on'))).map((c) => ({ ...c, net_fils: num(c.net_fils), vat_fils: num(c.vat_fils), total_fils: num(c.total_fils) }) as unknown as CreditNote); },
+    async createCreditNote(id, net, reason) { return ctx.write(() => ctx.rpc<string>('credit_note_create', { p_invoice: id, p_net: net, p_reason: reason })); },
+    async setEmail(id, email) { await ctx.write(() => ctx.rpc('invoice_set_email', { p_id: id, p_email: email })); },
+    async remind(asOf) { return num(await ctx.write(() => ctx.rpc<number>('invoice_remind', { p_asof: asOf ?? null }))); },
     async customers() { ctx.me(); return (await rows('account_v', (q) => q.order('name'))).map((a) => ({ id: a.id as string, name: a.name as string, trn: (a.trn as string | null) ?? '' })); },
     async acceptedQuotes() {
       ctx.me(); const [q, a, i] = await Promise.all([rows('quote_v', (x) => x.eq('status', 'accepted')), rows('account_v'), rows('invoice_v').catch(() => [] as R[])]);

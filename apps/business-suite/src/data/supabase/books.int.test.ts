@@ -186,3 +186,15 @@ describe.skipIf(!port)('Supabase adapter (e-signature) against the real database
     await k.as('sana@demo.ae'); expect(await k.esign.requests()).toEqual([]); expect(await k.code(k.esign.create({ kind: 'document', title: 't', body: 'x', signer_name: 'A', signer_email: 'a@b.co' }))).toBe('FORBIDDEN');
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (credit notes and reminders) against the real database', () => {
+  it('credit, limits, settled, void blocked, reminders weekly, rights', async () => {
+    const k = makeKit(port); await k.as('noura@demo.ae'); await k.api.saveCompany({ trn: '100000000000003' });
+    const id = await k.invoicing.save(null, { customer_name: 'Int Credit', lines: [{ description: 'Goods', qty: 10, unit_price_fils: 10_000 }] }); await k.invoicing.issue(id);
+    expect(await k.code(k.invoicing.createCreditNote(id, 20_000, ''))).toBe('REASON_REQUIRED'); expect(await k.code(k.invoicing.createCreditNote(id, 100_001, 'x'))).toBe('INVALID_AMOUNT'); expect(await k.invoicing.createCreditNote(id, 20_000, 'Damaged')).toMatch(/^CN-\d{4}-\d{6}$/);
+    expect((await k.invoicing.invoices()).find((x) => x.id === id)!.credited_fils).toBe(21_000); expect((await k.invoicing.creditNotes(id)).length).toBe(1); expect(await k.code(k.invoicing.void(id, 'x'))).toBe('INVALID_STATE'); await k.invoicing.pay(id, 84_000, 'bank'); expect((await k.invoicing.invoices()).find((x) => x.id === id)!.status).toBe('paid');
+    const o = await k.invoicing.save(null, { customer_name: 'Int Late', lines: [{ description: 'x', qty: 1, unit_price_fils: 10_000 }] }); await k.invoicing.issue(o); await k.invoicing.setEmail(o, 'Late@Example.test');
+    const d = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10); expect(await k.invoicing.remind(d(40))).toBeGreaterThanOrEqual(1); expect(await k.invoicing.remind(d(41))).toBe(0);
+    await k.as('sana@demo.ae'); expect(await k.code(k.invoicing.remind())).toBe('FORBIDDEN');
+  });
+});

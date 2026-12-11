@@ -41,6 +41,11 @@ export function renderLowStock(p: Record<string, unknown>, site = ''): { subject
   const list = items.map((i) => `- ${String(i.sku ?? '').slice(0, 60)}  ${String(i.name ?? '').slice(0, 100)}: ${Number(i.left) || 0}`).join('\n');
   return { subject: `Low stock: ${items.length} item${items.length === 1 ? '' : 's'} / مخزون منخفض: ${items.length}`, body: `These items are at or below their low-stock level / هذه المنتجات وصلت إلى حد المخزون المنخفض أو أقل:\n\n${list}\n${site ? `\n${site}/shop/inventory\n` : ''}` };
 }
+/** a polite reminder that an invoice is past its due date */
+export function renderInvoiceReminder(p: Record<string, unknown>, _site = ''): { subject: string; body: string } {
+  const n = String(p.number ?? '').slice(0, 40), co = String(p.company ?? '').slice(0, 120), who = String(p.customer ?? '').slice(0, 120), due = String(p.due ?? '').slice(0, 10), bal = ((Number(p.balance_fils) || 0) / 100).toFixed(2);
+  return { subject: `Reminder: invoice ${n} / تذكير: الفاتورة ${n}`, body: `Dear ${who},\n\nInvoice ${n} from ${co} was due on ${due}. The balance is AED ${bal}. If you have already paid, please ignore this message.\n\nعزيزي ${who}،\n\nكان موعد استحقاق الفاتورة ${n} من ${co} بتاريخ ${due}. المبلغ المتبقي ${bal} درهم. إذا سددتها بالفعل فتجاهل هذه الرسالة.` };
+}
 /** a campaign email: the marketer's text, then why the person got it and the unsubscribe link (in both languages) */
 export function renderCampaign(p: Record<string, unknown>, site = ''): { subject: string; body: string } {
   const token = /^[0-9a-f]{32}$/.test(String(p.token ?? '')) ? String(p.token) : ''; const link = site && token ? `${site}/unsubscribe/${token}` : '';
@@ -67,6 +72,7 @@ export async function dispatchEmails(db: Db, mailer: Pick<Mailer, 'send'>, site 
       if (e.kind === 'payslip_ready') mail = renderPayslipNotice(String(e.payload.month ?? '').replace(/[^0-9-]/g, '').slice(0, 7), site);
       else if (e.kind === 'ticket_received' || e.kind === 'ticket_reply') mail = renderTicketMail(e.kind, e.payload, site);
       else if (e.kind === 'campaign') mail = renderCampaign(e.payload, site);
+      else if (e.kind === 'invoice_reminder') mail = renderInvoiceReminder(e.payload, site);
       else if (e.kind === 'low_stock') mail = renderLowStock(e.payload, site);
       else if (e.kind === 'expiry_reminder') mail = renderExpiryReminder(e.payload, site);
       else if (e.kind === 'automation' || e.kind === 'report_digest') mail = { subject: String(e.payload.subject ?? ''), body: String(e.payload.body ?? '') };

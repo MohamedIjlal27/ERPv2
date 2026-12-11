@@ -206,3 +206,15 @@ describe('e-signature (demo)', () => {
     await as('u-sana'); expect(await code(es.requests())).toBe('FORBIDDEN'); expect(await code(es.create({ kind: 'document', title: 't', body: 'x', signer_name: 'A', signer_email: 'a@b.co' }))).toBe('FORBIDDEN');
   });
 });
+
+describe('credit notes and reminders (demo)', () => {
+  it('partial credit, limits, settled by paid plus credited, void blocked, reminders weekly', async () => {
+    await as('u-hamad'); const id = await inv.save(null, { customer_name: 'Credit Co', lines: [{ description: 'Goods', qty: 10, unit_price_fils: 10_000 }] }); await inv.issue(id);
+    expect(await code(inv.createCreditNote(id, 20_000, ''))).toBe('REASON_REQUIRED'); expect(await code(inv.createCreditNote(id, 100_001, 'x'))).toBe('INVALID_AMOUNT'); const n = await inv.createCreditNote(id, 20_000, 'Damaged'); expect(n).toMatch(/^CN-\d{4}-\d{6}$/);
+    expect((await inv.invoices()).find((x) => x.id === id)!.credited_fils).toBe(21_000); expect(await code(inv.void(id, 'x'))).toBe('INVALID_STATE'); expect(await code(inv.pay(id, 84_001, 'bank'))).toBe('INVALID_AMOUNT'); await inv.pay(id, 84_000, 'bank'); expect((await inv.invoices()).find((x) => x.id === id)!.status).toBe('paid');
+    expect((await acct.entries()).some((e) => e.source === 'credit_note')).toBe(true); expect((await acct.balanceSheet(today())).balanced).toBe(true);
+    const o = await inv.save(null, { customer_name: 'Late Co', lines: [{ description: 'x', qty: 1, unit_price_fils: 10_000 }] }); await inv.issue(o); await inv.setEmail(o, 'Late@Example.test'); expect(await code(inv.setEmail(o, 'bad'))).toBe('INVALID_INPUT');
+    const d = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10); expect(await inv.remind(d(0))).toBe(0); expect(await inv.remind(d(40))).toBe(1); expect(await inv.remind(d(41))).toBe(0); expect(await inv.remind(d(48))).toBe(1);
+    await as('u-sami'); expect(await code(inv.remind())).toBe('FORBIDDEN');
+  });
+});

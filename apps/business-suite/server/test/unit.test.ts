@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { sign, verify } from '../src/jwt.ts';
-import { renderTicketMail, renderCampaign, renderExpiryReminder, renderLowStock, renderOrderEmail } from '../src/emails.ts';
+import { renderTicketMail, renderCampaign, renderExpiryReminder, renderLowStock, renderInvoiceReminder, renderOrderEmail } from '../src/emails.ts';
 import { toSql } from '../src/query.ts';
 
 describe('tokens', () => {
@@ -96,5 +96,8 @@ describe('help portal emails', () => {
     const t = 'b'.repeat(32); const m = renderTicketMail('ticket_received', { slug: 'help-gulf', number: 7, token: t, subject: 'Printer' }, 'https://s.example'); expect(m.subject).toContain('#7'); expect(m.body).toContain(`https://s.example/help/help-gulf?number=7&token=${t}`);
     const r = renderTicketMail('ticket_reply', { slug: 'help-gulf', number: 7, token: t, subject: 'Printer', body: 'Try the left tray.' }, 'https://s.example'); expect(r.body).toContain('Try the left tray.'); expect(r.subject).toContain('Reply');
     expect(renderTicketMail('ticket_reply', { slug: 'x y', number: 7, token: 'short', subject: 's', body: 'b' }, 'https://s.example').body).not.toContain('/help/');
+  });
+  it('invoice reminder shows number, due date and balance in both languages', () => {
+    const m = renderInvoiceReminder({ number: 'INV-2026-000001', customer: 'Late Co', company: 'Gulf', due: '2026-12-01', balance_fils: 105000 }); expect(m.subject).toContain('INV-2026-000001'); expect(m.body).toContain('AED 1050.00'); expect(m.body).toContain('2026-12-01'); expect(m.body).toContain('الفاتورة');
   });
 });

@@ -24,7 +24,7 @@ export interface PurchasingApi {
 
 export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
 export interface LedgerAccount { id: string; code: string; name_en: string; name_ar: string; type: AccountType; system_key: string | null; active: boolean }
-export type EntrySource = 'manual' | 'order' | 'refund' | 'receipt' | 'supplier_payment' | 'reversal' | 'payroll' | 'payroll_payment' | 'asset_purchase' | 'depreciation' | 'asset_disposal' | 'invoice' | 'invoice_payment';
+export type EntrySource = 'manual' | 'order' | 'refund' | 'receipt' | 'supplier_payment' | 'reversal' | 'payroll' | 'payroll_payment' | 'asset_purchase' | 'depreciation' | 'asset_disposal' | 'invoice' | 'invoice_payment' | 'credit_note';
 export interface JournalEntry { id: string; number: string; entry_date: string; memo: string; source: EntrySource; source_id: string | null; reverses: string | null; created_at: string }
 export interface JournalLine { id: string; entry_id: string; account_id: string; debit_fils: number; credit_fils: number; memo: string }
 export interface JournalLineInput { account_id: string; debit_fils?: number; credit_fils?: number; memo?: string }
@@ -164,7 +164,7 @@ export interface BankApi {
 }
 
 export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'void';
-export interface Invoice { id: string; number: string | null; status: InvoiceStatus; account_id: string | null; quote_id: string | null; customer_name: string; customer_trn: string; customer_address: string; issue_date: string | null; due_date: string | null; subtotal_fils: number; vat_fils: number; total_fils: number; paid_fils: number; notes: string; voided_reason: string | null; subscription_id?: string | null; version: number }
+export interface Invoice { id: string; number: string | null; status: InvoiceStatus; account_id: string | null; quote_id: string | null; customer_name: string; customer_trn: string; customer_address: string; issue_date: string | null; due_date: string | null; subtotal_fils: number; vat_fils: number; total_fils: number; paid_fils: number; notes: string; voided_reason: string | null; subscription_id?: string | null; customer_email?: string; credited_fils?: number; version: number }
 export interface InvoiceLine { id: string; invoice_id: string; description: string; qty: number; unit_price_fils: number; discount_bp: number; line_net_fils: number }
 export interface InvoicePayment { id: string; invoice_id: string; amount_fils: number; method: 'bank' | 'cash' | 'card' | 'cheque'; ref: string; paid_on: string }
 export interface InvoiceInput { account_id?: string | null; customer_name?: string; customer_trn?: string; customer_address?: string; due_date?: string | null; notes?: string; lines?: { description: string; qty: number; unit_price_fils: number; discount_bp?: number }[] }
@@ -184,6 +184,13 @@ export interface InvoicingApi {
   void(id: string, reason: string): Promise<void>;
   /** for the pickers: customers and accepted quotes the person can see */
   customers(): Promise<{ id: string; name: string; trn: string }[]>;
+  /** credit notes: a partial or full credit (amount before VAT) against an issued or paid invoice */
+  creditNotes(invoiceId: string): Promise<CreditNote[]>;
+  createCreditNote(invoiceId: string, netFils: number, reason: string): Promise<string>;
+  /** where overdue reminders go */
+  setEmail(invoiceId: string, email: string): Promise<void>;
+  /** queues a reminder email for each overdue invoice that has an email, at most weekly; returns how many */
+  remind(asOf?: string): Promise<number>;
   /** recurring invoices: the same lines every month, quarter or year */
   subscriptions(): Promise<Subscription[]>;
   saveSubscription(id: string | null, input: SubscriptionInput, version?: number): Promise<string>;
@@ -212,3 +219,4 @@ export interface EsignApi {
   /** quotes the person can pick */
   quotes(): Promise<{ id: string; number: string; account_name: string }[]>;
 }
+export interface CreditNote { id: string; invoice_id: string; number: string; net_fils: number; vat_fils: number; total_fils: number; reason: string; issued_on: string }
