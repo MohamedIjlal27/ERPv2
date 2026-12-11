@@ -219,3 +219,8 @@ Found and fixed on the way: the balance check at commit must run as the table ow
 | Through the real database | 55 pass; through the Node server 76 pass |
 | Browser at 390 and 1440 with axe | projects (manager, member time, hidden rate), marketing (marketer cannot send, send, unsubscribe link, invalid link), help page end to end |
 Found and fixed on the way: an effect that re-ran on every render (a new error function each time) froze the help page; "not found" instead of "forbidden" for another person's time entry so existence does not leak; `null = x` is not false in SQL, so a task with no assignee was editable by anyone until fixed with `coalesce`.
+
+## Warehouses
+
+- DB `83_warehouses.sql` (24 checks): main warehouse per company, code rules, transfer numbers, total unchanged, cannot move more than held, same warehouse refused, closing rules, guard against selling stock held elsewhere, rights, company isolation.
+- Demo store test, adapter test (real database and through the Node server), Playwright at 390 and 1440 with axe (new warehouse, move stock, no-access user).

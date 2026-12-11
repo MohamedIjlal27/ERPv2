@@ -11,18 +11,18 @@ import { Catalog } from '../../../server/src/query.ts';
 import { FileStore } from '../../../server/src/files.ts';
 import { ApiError, type DataApi } from '../types';
 import type { HrApi } from '../hrTypes';
-import type { AccountingApi, MarketingApi, ManufacturingApi, ProjectsApi, PurchasingApi } from '../booksTypes';
+import type { AccountingApi, MarketingApi, ManufacturingApi, ProjectsApi, WarehousesApi, PurchasingApi } from '../booksTypes';
 import type { DeskApi, PortalApi } from '../deskTypes';
 import type { ShopApi } from '../shopTypes';
 import { makeSupabaseApi } from '../supabase/crm';
 import { SbCtx } from '../supabase/ctx';
 import { makeSupabaseHr } from '../supabase/hr';
-import { makeSupabaseAccounting, makeSupabaseManufacturing, makeSupabaseMarketing, makeSupabaseProjects, makeSupabasePurchasing } from '../supabase/books';
+import { makeSupabaseAccounting, makeSupabaseManufacturing, makeSupabaseMarketing, makeSupabaseProjects, makeSupabasePurchasing, makeSupabaseWarehouses } from '../supabase/books';
 import { makeSupabaseDesk, makeSupabasePortal } from '../supabase/desk';
 import { makeSupabaseShop } from '../supabase/shop';
 import { makeServerSb } from './client';
 
-export interface HttpKit { token: () => Promise<string>; sent: Map<string, string>; db: Db; cat: Catalog; cfg: ReturnType<typeof loadConfig>; api: DataApi; hr: HrApi; shop: ShopApi; desk: DeskApi; purchasing: PurchasingApi; accounting: AccountingApi; manufacturing: ManufacturingApi; projects: ProjectsApi; marketing: MarketingApi; portal: PortalApi; ctx: SbCtx; svc: ReturnType<typeof makeClient>; env: Record<string, string>; base: () => Promise<string>; close: () => Promise<void>; as(email: string): Promise<void>; asCustomer(slug: string, email: string): Promise<void>; anon(): void; code(p: Promise<unknown>): Promise<string> }
+export interface HttpKit { token: () => Promise<string>; sent: Map<string, string>; db: Db; cat: Catalog; cfg: ReturnType<typeof loadConfig>; api: DataApi; hr: HrApi; shop: ShopApi; desk: DeskApi; purchasing: PurchasingApi; accounting: AccountingApi; manufacturing: ManufacturingApi; warehouses: WarehousesApi; projects: ProjectsApi; marketing: MarketingApi; portal: PortalApi; ctx: SbCtx; svc: ReturnType<typeof makeClient>; env: Record<string, string>; base: () => Promise<string>; close: () => Promise<void>; as(email: string): Promise<void>; asCustomer(slug: string, email: string): Promise<void>; anon(): void; code(p: Promise<unknown>): Promise<string> }
 
 export function makeHttpKit(port: number, extraEnv: Record<string, string> = {}): HttpKit {
   const env = { DATABASE_URL: `postgres://postgres@127.0.0.1:${port}/t`, JWT_SECRET: 'test-jwt-secret-test-jwt-secret-1234', FIELD_MASTER_KEY: b64u.encode(randomKey()), PSP_PROVIDER: 'fake', PSP_WEBHOOK_SECRET: 'test-secret', CRON_SECRET: 'cron-secret', NODE_ENV: 'test', AUTH_RATE_PER_MIN: '100000', MAIL_MODE: 'console', LOG_LEVEL: 'error', ...extraEnv };
@@ -31,8 +31,8 @@ export function makeHttpKit(port: number, extraEnv: Record<string, string> = {})
   const auth = new Auth(db, cfg, mailer as never); let server: Server;
   const ready = (async () => { await cat.load(); server = createApp(cfg, db, cat, auth, () => undefined, new FileStore(cfg.filesDir)); await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok)); return `http://127.0.0.1:${(server.address() as AddressInfo).port}`; })();
   const sb = makeServerSb('', async (url, init) => fetch(`${await ready}${String(url)}`, init));
-  const ctx = new SbCtx(sb); const api = makeSupabaseApi(ctx); const hr = makeSupabaseHr(ctx); const shop = makeSupabaseShop(ctx); const desk = makeSupabaseDesk(ctx); const purchasing = makeSupabasePurchasing(ctx); const accounting = makeSupabaseAccounting(ctx); const manufacturing = makeSupabaseManufacturing(ctx); const projects = makeSupabaseProjects(ctx); const marketing = makeSupabaseMarketing(ctx); const portal = makeSupabasePortal(ctx);
-  return { token: async () => { const r = await sb.auth.getSession(); void r; return sb.currentToken(); }, sent, db, cat, cfg, api, hr, shop, desk, purchasing, accounting, manufacturing, projects, marketing, portal, ctx, svc: makeClient(db, cat, { role: 'service_role' }), env: { ...env, SITE_URL: '' }, base: () => ready,
+  const ctx = new SbCtx(sb); const api = makeSupabaseApi(ctx); const hr = makeSupabaseHr(ctx); const shop = makeSupabaseShop(ctx); const desk = makeSupabaseDesk(ctx); const purchasing = makeSupabasePurchasing(ctx); const accounting = makeSupabaseAccounting(ctx); const manufacturing = makeSupabaseManufacturing(ctx); const warehouses = makeSupabaseWarehouses(ctx); const projects = makeSupabaseProjects(ctx); const marketing = makeSupabaseMarketing(ctx); const portal = makeSupabasePortal(ctx);
+  return { token: async () => { const r = await sb.auth.getSession(); void r; return sb.currentToken(); }, sent, db, cat, cfg, api, hr, shop, desk, purchasing, accounting, manufacturing, warehouses, projects, marketing, portal, ctx, svc: makeClient(db, cat, { role: 'service_role' }), env: { ...env, SITE_URL: '' }, base: () => ready,
     async close() { await new Promise<void>((ok) => server.close(() => ok())); await db.close(); },
     async as(email) {
       await api.signOut(); await db.owner((q) => q('delete from server.login_code where email = $1', [email.toLowerCase()]));

@@ -194,7 +194,7 @@ Files on records: `attachment` table closed to direct access, with `attachment_a
 
 ## Not built, and why
 
-- Inventory in several locations (one stock location only; the reservation and sale logic would need to choose a location).
+- Sales, reservations and production per warehouse (several warehouses exist since migration 023, but sales and production draw from the main one).
 - Server-rendered storefront pages (the shop is built in the browser, so search engines see less).
 - Record sharing rules and teams, configurable page layouts.
 - Real mail relay, inbound email logging, a real payment provider, carrier APIs, Expo native builds on a device: these need your accounts or devices.
@@ -213,3 +213,9 @@ Files on records: `attachment` table closed to direct access, with `attachment_a
 - **Marketing** (`campaign`: read, create, edit, send): a campaign is a draft until it is sent once. `marketing_recipients` picks people with an email, not erased, not opted out, with active marketing consent, one per address; sending writes one `campaign_send` row (with a private 32-character token) and one outbox email each. `marketing_unsubscribe(token)` needs no sign-in, withdraws the consent, marks the contact or lead opted out, and is safe to call twice. Every email ends with why it was sent and the unsubscribe link (checked token only).
 - **Help portal**: `desk_setting.portal_enabled` and `portal_slug` (an administrator sets them; off by default). Public functions `portal_ticket_create`, `portal_ticket_status`, `portal_ticket_reply` need only the handle and, for an existing request, its private token (a malformed or wrong token is simply not found). Limits in the database: 5 requests per email a day, 200 an hour per company, 20 replies a day per request. A public staff reply emails the customer their link; internal notes are never emailed. A request is linked to the CRM contact with that email when exactly one exists.
 - Limits: campaigns are plain text with no open or click tracking and no scheduling or A/B tests; the unsubscribe page and the help page are not themed per company; the help portal has no attachments from customers; time has no approval step and no invoice is produced.
+
+## Warehouses (migration 023)
+
+- `warehouse` (one main per company, created by `bootstrap_warehouse`), `stock_location` (only stock in extra warehouses; the main warehouse is `inventory.on_hand` minus the others), `stock_transfer` + `stock_transfer_line` (numbered `TR-year-sequence`, immutable, audited).
+- Functions: `warehouse_stock`, `warehouse_save`, `stock_transfer_create` (locks the inventory row, refuses `INSUFFICIENT_STOCK`, same warehouse, duplicate lines). Right: `shop_inventory` edit to change, read/edit or catalogue read to see (`can_see_stock()`).
+- Trigger `inventory_guard_locations` refuses an `on_hand` below what other warehouses hold (`STOCK_IN_OTHER_WAREHOUSE`), so no existing flow could oversell stock that sits elsewhere.

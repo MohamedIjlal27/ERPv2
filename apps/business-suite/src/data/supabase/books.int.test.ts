@@ -92,3 +92,17 @@ describe.skipIf(!port)('Supabase adapter (help portal) against the real database
     await k.as('noura@demo.ae'); await k.desk.savePortal(false, 'int-help'); k.anon(); expect(await k.code(k.portal.create('int-help', v))).toBe('PORTAL_CLOSED');
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (warehouses) against the real database', () => {
+  it('extra warehouse, transfers keep the total, nothing moves that is not there, stock held elsewhere cannot be sold, rights separate', async () => {
+    const k = makeKit(port); await k.as('karim@demo.ae'); await k.shop.saveProduct(null, { name_en: 'Int warehouse item', status: 'draft', variants: [{ sku: 'IW-1', price_fils: 4000 }] });
+    const id = (await k.warehouses.variants()).find((v) => v.sku === 'IW-1')!.id; await k.shop.adjustStock(id, 30, 'receive'); const main = (await k.warehouses.warehouses()).find((w) => w.is_main)!; const dxb = await k.warehouses.saveWarehouse(null, { code: 'iw-dxb', name_en: 'Int Dubai' });
+    expect(await k.code(k.warehouses.saveWarehouse(null, { code: 'IW-DXB', name_en: 'again' }))).toBe('DUPLICATE_CODE'); const t = await k.warehouses.transfer({ from_id: main.id, to_id: dxb, lines: [{ variant_id: id, qty: 12 }] });
+    const q = async (w: string) => (await k.warehouses.stock(id)).find((s) => s.warehouse_id === w)?.qty; expect([await q(main.id), await q(dxb)]).toEqual([18, 12]); expect((await k.warehouses.transfers()).find((x) => x.id === t)!.lines).toEqual([{ variant_id: id, qty: 12 }]);
+    expect((await k.shop.inventory()).find((i) => i.sku === 'IW-1')!.on_hand).toBe(30); expect(await k.code(k.warehouses.transfer({ from_id: dxb, to_id: main.id, lines: [{ variant_id: id, qty: 13 }] }))).toBe('INSUFFICIENT_STOCK');
+    expect(await k.code(k.warehouses.saveWarehouse(dxb, { active: false }))).toBe('IN_USE'); expect(await k.code(k.shop.adjustStock(id, -20, 'adjust'))).not.toBe('OK');
+    await k.warehouses.transfer({ from_id: dxb, to_id: main.id, lines: [{ variant_id: id, qty: 12 }] }); await k.warehouses.saveWarehouse(dxb, { active: false });
+    await k.as('sana@demo.ae'); expect(await k.warehouses.transfers()).toEqual([]); expect(await k.code(k.warehouses.transfer({ from_id: main.id, to_id: dxb, lines: [{ variant_id: id, qty: 1 }] }))).toBe('FORBIDDEN');
+    await k.as('bea@other.ae'); expect((await k.warehouses.warehouses()).every((w) => w.code !== 'IW-DXB')).toBe(true);
+  });
+});

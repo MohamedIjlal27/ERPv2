@@ -49,3 +49,11 @@ test('marketing: a campaign reaches only people with consent; the unsubscribe li
   const token = await page.evaluate(() => (JSON.parse(localStorage.getItem('bs:fake:books:v1')!).sends[0].token as string)); await page.goto(`/unsubscribe/${token}`); await expect(page.getByText('You are unsubscribed')).toBeVisible(); await axe(page, 'unsubscribed'); await page.goto('/unsubscribe/not-a-real-token'); await expect(page.getByText('This link is not valid')).toBeVisible();
   await switchUser(page, 'u-sana'); await page.goto('/marketing'); await expect(page.getByText('You do not have access to this')).toBeVisible(); done();
 });
+
+test('warehouses: a new warehouse, stock is moved into it and back, and a person without the right is turned away', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-reem'); await page.goto('/shop/warehouses'); await page.getByRole('heading', { name: 'Warehouses' }).waitFor(); await axe(page, 'warehouses');
+  await page.getByTestId('new-wh').click(); await page.getByLabel('Code').fill('dxb'); await page.getByLabel('Name (English)').fill('Dubai store'); await axe(page, 'new warehouse dialog'); await page.getByTestId('save-wh').click();
+  await page.getByTestId('new-transfer').click(); await page.getByLabel('To', { exact: true }).selectOption({ label: 'Dubai store' }); await page.getByLabel('Item 1').selectOption({ index: 1 }); await page.getByLabel(/^Qty 1/).fill('2'); await axe(page, 'transfer dialog'); await page.getByTestId('save-transfer').click();
+  await expect(page.getByText(/TR-\d{4}-\d{6}/).first()).toBeVisible(); await expect(page.getByText('Dubai store').first()).toBeVisible();
+  await switchUser(page, 'u-sana'); await page.goto('/shop/warehouses'); await expect(page.getByText('You do not have access to this')).toBeVisible(); done();
+});

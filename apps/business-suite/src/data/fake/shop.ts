@@ -339,6 +339,7 @@ export function ledgerFeed() {
   return clone({ orders: db.orders.map((o) => ({ ...o, cost_fils: db.lines.filter((l) => l.order_id === o.id).reduce((s, l) => s + l.qty * cost(l.variant_id), 0), cod: o.payment_method === 'cod' })), events: db.events.filter((e) => e.kind === 'refunded' || e.kind === 'partial_refund') });
 }
 /** free stock (on hand less what shoppers have reserved) */
+export const onHandStock = (variantId: string) => db.inv.find((x) => x.variant_id === variantId)?.on_hand ?? 0;
 export const freeStock = (variantId: string) => { const i = db.inv.find((x) => x.variant_id === variantId); return i ? i.on_hand - i.reserved : 0; };
 /** a stock move made by production: negative takes components out, positive brings finished goods in */
 export function moveStock(variantId: string, delta: number, kind: 'receive' | 'adjust', ref: string, note: string) { const i = db.inv.find((x) => x.variant_id === variantId); if (!i) return; i.on_hand += delta; db.moves.push({ id: nid('m'), variant_id: variantId, delta, kind, ref, note, at: new Date().toISOString() }); save(); }

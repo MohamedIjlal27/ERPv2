@@ -112,7 +112,7 @@ Must-haves only partly done, and why:
 - Images: no upload (a letter stands in); search engines: the storefront is built in the browser, not server-rendered.
 - Search with filters: works on the downloaded catalogue in English and Arabic spellings; no database full-text search.
 - Payment: the adapter, signed webhooks, reservation and hosted page are built; a real provider needs your account. No email confirmation.
-- Prices: one AED price per variant, no price books; one stock location; no low-stock alert message.
+- Prices: one AED price per variant, no price books; one stock location (now fixed in Round 7); no low-stock alert message.
 - Promotions: percent, fixed and free delivery; no buy-X-get-Y, no stacking rules; codes have total limits but no per-customer limit.
 - Customers: created from orders; no accounts or saved addresses.
 - Delivery: flat and free-over by emirate; no weight tiers, no cash on delivery.
@@ -189,3 +189,11 @@ Not started: projects and time tracking, marketing campaigns and email lists, a 
 Feature score **88.0%**; must-haves done **90 of 102** (the same 12 are open). The suite now has these modules: CRM, Shop, HR, Support (with a public help page), Purchasing, Manufacturing, Projects, Marketing, Accounting. Verdict unchanged: **not shippable** (your accounts, devices and accountant or legal review are still needed).
 
 Not started: warehouse locations and transfers, bank reconciliation, fixed assets and depreciation, payroll postings to the ledger, quotes and invoices to customers from CRM, subscriptions, a document or knowledge base, e-signature.
+
+## Round 7 (2026-12-11): warehouses and stock transfers
+
+Feature score **88.2%**; must-haves done **91 of 102** (11 open). "Inventory per location" moves from partial to done. New: several warehouses per company (a main one plus extras), numbered stock transfers that keep the company total, and a Warehouses page under Shop. Verdict unchanged: **not shippable** while the open must-haves remain.
+
+Limits: sales, reservations and production still draw from the main warehouse only (stock held elsewhere is refused with `STOCK_IN_OTHER_WAREHOUSE` until moved back); no per-warehouse reorder levels, picking or in-transit state. The demo store does not enforce that last refusal.
+
+Not started: bank reconciliation, fixed assets and depreciation, payroll postings to the ledger, quotes and invoices to customers from CRM, subscriptions, a document or knowledge base, e-signature.

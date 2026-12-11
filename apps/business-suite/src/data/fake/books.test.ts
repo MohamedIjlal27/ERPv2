@@ -101,3 +101,18 @@ describe('marketing (demo)', () => {
     await as('u-sana'); expect(await code(mkt.campaigns())).toBe('FORBIDDEN');
   });
 });
+
+import { fakeWarehouses as wh } from './warehouses';
+describe('warehouses (demo)', () => {
+  it('a main warehouse, transfers keep the company total, nothing moves that is not there, rights are separate', async () => {
+    await as('u-reem'); const ws = await wh.warehouses(); const main = ws.find((w) => w.is_main)!; expect(main.code).toBe('MAIN');
+    const v = (await wh.variants()).find((x) => x.on_hand >= 10)!; const dxb = await wh.saveWarehouse(null, { code: 'dxb', name_en: 'Dubai store' }); expect((await wh.warehouses()).find((w) => w.id === dxb)!.code).toBe('DXB');
+    expect(await code(wh.saveWarehouse(null, { code: 'DXB', name_en: 'again' }))).toBe('DUPLICATE_CODE'); expect(await code(wh.saveWarehouse(null, { code: 'bad code', name_en: 'x' }))).toBe('INVALID_INPUT');
+    const id = await wh.transfer({ from_id: main.id, to_id: dxb, lines: [{ variant_id: v.id, qty: 4 }] }); expect((await wh.transfers()).find((t) => t.id === id)!.number).toMatch(/^TR-\d{4}-\d{6}$/);
+    const qty = async (w: string) => (await wh.stock(v.id)).find((s) => s.warehouse_id === w)?.qty; expect(await qty(dxb)).toBe(4); expect(await qty(main.id)).toBe(v.on_hand - 4); expect((await wh.variants()).find((x) => x.id === v.id)!.on_hand).toBe(v.on_hand);
+    expect(await code(wh.transfer({ from_id: dxb, to_id: main.id, lines: [{ variant_id: v.id, qty: 5 }] }))).toBe('INSUFFICIENT_STOCK'); expect(await code(wh.transfer({ from_id: main.id, to_id: main.id, lines: [{ variant_id: v.id, qty: 1 }] }))).toBe('INVALID_INPUT');
+    expect(await code(wh.saveWarehouse(dxb, { active: false }))).toBe('IN_USE'); expect(await code(wh.saveWarehouse(main.id, { active: false }))).toBe('IN_USE');
+    await wh.transfer({ from_id: dxb, to_id: main.id, lines: [{ variant_id: v.id, qty: 4 }] }); expect(await qty(dxb)).toBeUndefined(); await wh.saveWarehouse(dxb, { active: false });
+    await as('u-sana'); expect(await wh.transfers()).toEqual([]); expect(await code(wh.saveWarehouse(null, { code: 'X', name_en: 'x' }))).toBe('FORBIDDEN');
+  });
+});

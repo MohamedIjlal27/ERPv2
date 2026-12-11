@@ -111,3 +111,21 @@ export interface MarketingApi {
   /** the link in the email: no sign-in */
   unsubscribe(token: string): Promise<void>;
 }
+
+export interface Warehouse { id: string; code: string; name_en: string; name_ar: string; is_main: boolean; active: boolean }
+export interface WarehouseStockRow { warehouse_id: string; variant_id: string; qty: number }
+export interface StockTransfer { id: string; number: string; from_id: string; to_id: string; note: string; at: string; lines: { variant_id: string; qty: number }[] }
+export interface WarehousesMe { canRead: boolean; canEdit: boolean }
+/** Stock in several places. The company total stays in the inventory; the main warehouse holds whatever the other warehouses do not. */
+export interface WarehousesApi {
+  me(): Promise<WarehousesMe>;
+  warehouses(): Promise<Warehouse[]>;
+  saveWarehouse(id: string | null, patch: { code?: string; name_en?: string; name_ar?: string; active?: boolean }): Promise<string>;
+  /** stock per warehouse and variant (all variants, or one) */
+  stock(variantId?: string): Promise<WarehouseStockRow[]>;
+  transfers(): Promise<StockTransfer[]>;
+  /** moves stock now and keeps a numbered record */
+  transfer(input: { from_id: string; to_id: string; note?: string; lines: { variant_id: string; qty: number }[] }): Promise<string>;
+  /** variants for the pickers, with the company total on hand */
+  variants(): Promise<{ id: string; sku: string; product: string; on_hand: number }[]>;
+}

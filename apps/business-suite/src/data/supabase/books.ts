@@ -1,4 +1,4 @@
-import type { AccountingApi, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
+import type { AccountingApi, StockTransfer, Warehouse, WarehousesApi, WarehouseStockRow, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
 import type { SbCtx } from './ctx';
 
 type R = Record<string, unknown>;
@@ -89,5 +89,24 @@ export function makeSupabaseMarketing(ctx: SbCtx): MarketingApi {
     async launch(id) { return ctx.write(() => ctx.rpc<number>('campaign_launch', { p_id: id })); },
     async cancel(id) { await ctx.write(() => ctx.rpc('campaign_cancel', { p_id: id })); },
     async unsubscribe(token) { await ctx.rpc('marketing_unsubscribe', { p_token: token }); },
+  };
+}
+
+export function makeSupabaseWarehouses(ctx: SbCtx): WarehousesApi {
+  const sb = ctx.sb; const rows = <T = R>(table: string, f: (q: ReturnType<typeof sb.from>) => ReturnType<typeof sb.from> = (q) => q) => ctx.q<T[]>(f(sb.from(table).select('*')));
+  return {
+    async me() { ctx.me(); const edit = ctx.can('shop_inventory', 'edit'); return { canRead: edit || ctx.can('shop_inventory', 'read') || ctx.can('shop_catalog', 'read'), canEdit: edit }; },
+    async warehouses() { ctx.me(); return rows<Warehouse>('warehouse_v', (q) => q.order('code')); },
+    async saveWarehouse(id, patch) { return ctx.write(() => ctx.rpc<string>('warehouse_save', { p_id: id, p: patch })); },
+    async stock(variantId) { ctx.me(); return (await ctx.rpc<R[]>('warehouse_stock', { p_variant: variantId ?? null })).map((r) => ({ warehouse_id: r.warehouse_id as string, variant_id: r.variant_id as string, qty: num(r.qty) }) as WarehouseStockRow); },
+    async transfers() {
+      ctx.me(); const [t, l] = await Promise.all([rows('stock_transfer_v', (q) => q.order('number', { ascending: false }).limit(200)), rows('stock_transfer_line_v')]);
+      return t.map((x) => ({ id: x.id as string, number: x.number as string, from_id: x.from_id as string, to_id: x.to_id as string, note: x.note as string, at: x.at as string, lines: l.filter((y) => y.transfer_id === x.id).map((y) => ({ variant_id: y.variant_id as string, qty: num(y.qty) })) }) as StockTransfer);
+    },
+    async transfer(input) { return ctx.write(() => ctx.rpc<string>('stock_transfer_create', { p: input })); },
+    async variants() {
+      ctx.me(); const [v, p, inv] = await Promise.all([rows('shop_variant_v', (q) => q.order('sku')), rows('shop_product_v'), rows('inventory_v')]);
+      return v.filter((x) => x.active !== false).map((x) => ({ id: x.id as string, sku: x.sku as string, product: String(p.find((y) => y.id === x.product_id)?.name_en ?? ''), on_hand: num(inv.find((y) => y.variant_id === x.id)?.on_hand) }));
+    },
   };
 }
