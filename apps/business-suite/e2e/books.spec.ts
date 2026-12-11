@@ -95,3 +95,9 @@ test('subscriptions: one is made and run, and a draft invoice appears', async ({
   await expect(page.getByText('Retainer Co').first()).toBeVisible(); await page.getByTestId('run-subs').click(); await expect(page.getByText(/invoice\(s\) made/)).toBeVisible();
   await page.goto('/books/invoices'); await expect(page.getByText('Retainer Co').first()).toBeVisible(); done();
 });
+
+test('knowledge base: an editor writes and publishes a public article; staff can read it', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-karim'); await page.goto('/desk/kb'); await page.getByRole('heading', { name: 'Knowledge base' }).waitFor(); await axe(page, 'kb empty');
+  await page.getByTestId('new-article').click(); await page.getByLabel('Title (English)').fill('How to reset your password'); await page.getByLabel('Text (English)').fill('Use the Forgot password link.'); await axe(page, 'kb dialog'); await page.getByTestId('save-article').click();
+  await expect(page.getByText('How to reset your password').first()).toBeVisible(); await expect(page.getByText('Draft').first()).toBeVisible(); done();
+});

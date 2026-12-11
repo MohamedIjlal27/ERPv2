@@ -1,10 +1,10 @@
 import { DEFAULT_SLA, dueAt } from '@/core/desk';
 import { ApiError } from '../types';
-import { TICKET_PRIORITIES, TICKET_STATUSES, type DeskApi, type PortalApi, type SlaHours, type Ticket, type TicketComment, type TicketPatch } from '../deskTypes';
+import { TICKET_PRIORITIES, TICKET_STATUSES, type KbArticle, type KbInput, type DeskApi, type PortalApi, type SlaHours, type Ticket, type TicketComment, type TicketPatch } from '../deskTypes';
 import { fakeApi, hrHost, notifyChange } from './index';
 
 const KEY = 'bs:fake:desk:v1';
-interface Db { v: 1; portal?: { enabled: boolean; slug: string | null }; tokens?: Record<string, string>; next: number; sla: SlaHours; tickets: Ticket[]; comments: (TicketComment & { company_ticket: string })[] }
+interface Db { v: 1; kb?: KbArticle[]; portal?: { enabled: boolean; slug: string | null }; tokens?: Record<string, string>; next: number; sla: SlaHours; tickets: Ticket[]; comments: (TicketComment & { company_ticket: string })[] }
 
 function seedDb(now = new Date()): Db {
   const at = (h: number) => new Date(now.getTime() + h * 3_600_000).toISOString();
@@ -31,7 +31,17 @@ const need = (ok: boolean) => { if (!ok) throw new ApiError('FORBIDDEN'); };
 const visible = (t: Ticket) => { const w = who(); return w.h.can('ticket', 'read') && (w.all || !t.owner_id || t.owner_id === w.id); };
 const find = (id: string) => { const t = db.tickets.find((x) => x.id === id); if (!t || !visible(t)) throw new ApiError('NOT_FOUND'); return t; };
 
+const kbOk = (a: 'read' | 'create' | 'edit') => hrHost().can('kb', a);
 export const fakeDesk: DeskApi = {
+  async kbRights() { return { canRead: kbOk('read'), canCreate: kbOk('create'), canEdit: kbOk('edit') }; },
+  async articles() { need(kbOk('read')); const ed = kbOk('edit'); return clone((db.kb ?? []).filter((a) => a.status === 'published' || ed)); },
+  async saveArticle(id, input: KbInput, version) {
+    need(kbOk(id ? 'edit' : 'create')); if ((input.status ?? 'draft') === 'published') need(kbOk('edit')); db.kb ??= []; let a = id ? db.kb.find((x) => x.id === id) : undefined; if (id && !a) throw new ApiError('NOT_FOUND'); if (a && version !== undefined && version !== a.version) throw new ApiError('STALE_VERSION');
+    const m = { ...(a ?? { id: '', title_en: '', title_ar: '', body_en: '', body_ar: '', category: '', audience: 'staff' as const, status: 'draft' as const, version: 0, updated_at: '' }), ...input };
+    if (!m.title_en.trim() || m.title_en.length > 200 || m.title_ar.length > 200 || !m.body_en.trim() || m.body_en.length > 20000 || m.body_ar.length > 20000 || m.category.length > 60 || !['staff', 'public'].includes(m.audience) || !['draft', 'published'].includes(m.status)) throw new ApiError('INVALID_INPUT', 'values');
+    if (!a) { a = { ...m, id: nid('kb') }; db.kb.push(a); } else Object.assign(a, m); a.version = (a.version || 0) + 1; a.updated_at = new Date().toISOString(); save(); return a.id;
+  },
+  async deleteArticle(id) { need(kbOk('edit')); const n = (db.kb ?? []).length; db.kb = (db.kb ?? []).filter((x) => x.id !== id); if (db.kb.length === n) throw new ApiError('NOT_FOUND'); save(); },
   async me() { const h = hrHost(); return { canRead: h.can('ticket', 'read'), canCreate: h.can('ticket', 'create'), canEdit: h.can('ticket', 'edit'), isAdmin: h.isAdmin }; },
   async tickets() { return clone(db.tickets.filter(visible).sort((a, b) => b.number - a.number)); },
   async comments(id) { find(id); return clone(db.comments.filter((c) => c.ticket_id === id).sort((a, b) => a.created_at.localeCompare(b.created_at)).map(({ company_ticket: _x, ...c }) => c)); },
@@ -83,6 +93,7 @@ const portalOpen = (slug: string) => { if (!db.portal?.enabled || db.portal.slug
 const tokenOk = (token: string) => /^[0-9a-f]{32}$/.test(token);
 const byToken = (number: number, token: string) => { if (!tokenOk(token)) throw new ApiError('NOT_FOUND'); const t = db.tickets.find((x) => x.number === number && db.tokens?.[x.id] === token); if (!t) throw new ApiError('NOT_FOUND'); return t; };
 export const fakePortal: PortalApi = {
+  async articles(slug) { portalOpen(slug); return clone((db.kb ?? []).filter((a) => a.status === 'published' && a.audience === 'public').map(({ id, title_en, title_ar, body_en, body_ar, category }) => ({ id, title_en, title_ar, body_en, body_ar, category }))); },
   async create(slug, v) {
     portalOpen(slug); const name = v.name.trim(), email = v.email.trim().toLowerCase(), subject = v.subject.trim(), message = v.message.trim();
     if (!name || name.length > 120) throw new ApiError('INVALID_INPUT', 'name'); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) throw new ApiError('INVALID_INPUT', 'email'); if (!subject || subject.length > 200) throw new ApiError('INVALID_INPUT', 'subject'); if (!message || message.length > 5000) throw new ApiError('INVALID_INPUT', 'message');

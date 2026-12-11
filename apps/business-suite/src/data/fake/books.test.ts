@@ -181,3 +181,14 @@ describe('subscriptions (demo)', () => {
     await as('u-sami'); expect((await inv.subscriptions()).length).toBe(2); expect(await code(inv.runSubscriptions())).toBe('FORBIDDEN');
   });
 });
+
+import { fakeDesk as kbDesk, fakePortal as kbPortal } from './desk';
+describe('knowledge base (demo)', () => {
+  it('drafts, publish rights, audience, public list, rights', async () => {
+    await as('u-karim'); const pub = await kbDesk.saveArticle(null, { title_en: 'Reset password', body_en: 'Use the link.', audience: 'public', status: 'published' }); const draft = await kbDesk.saveArticle(null, { title_en: 'WIP', body_en: 'x', audience: 'public' }); const staff = await kbDesk.saveArticle(null, { title_en: 'Internal', body_en: 'x', status: 'published' });
+    expect(await code(kbDesk.saveArticle(null, { title_en: '', body_en: 'x' }))).toBe('INVALID_INPUT'); expect((await kbDesk.articles()).length).toBe(3); expect(await code(kbDesk.saveArticle(pub, { body_en: 'y' }, 99))).toBe('STALE_VERSION');
+    await kbDesk.savePortal(true, 'help-x').catch(() => undefined); await as('u-noura'); await kbDesk.savePortal(true, 'help-x'); const open = await kbPortal.articles('help-x'); expect(open.map((a) => a.title_en)).toEqual(['Reset password']);
+    await as('u-karim'); await kbDesk.deleteArticle(draft); await kbDesk.deleteArticle(staff); await kbDesk.deleteArticle(pub); expect((await kbDesk.articles()).length).toBe(0);
+    await as('u-sana'); expect(await code(kbDesk.articles())).toBe('FORBIDDEN'); expect(await code(kbDesk.saveArticle(null, { title_en: 'x', body_en: 'x' }))).toBe('FORBIDDEN');
+  });
+});

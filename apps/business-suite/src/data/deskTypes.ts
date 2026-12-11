@@ -24,11 +24,20 @@ export interface DeskApi {
   /** the public help portal: on or off, and its public handle (administrators change it) */
   portal(): Promise<{ enabled: boolean; slug: string | null }>;
   savePortal(enabled: boolean, slug: string): Promise<void>;
+  /** knowledge base: articles for staff and (when public and published) the help page; drafts only for editors */
+  kbRights(): Promise<{ canRead: boolean; canCreate: boolean; canEdit: boolean }>;
+  articles(): Promise<KbArticle[]>;
+  saveArticle(id: string | null, input: KbInput, version?: number): Promise<string>;
+  deleteArticle(id: string): Promise<void>;
 }
+export interface KbArticle { id: string; title_en: string; title_ar: string; body_en: string; body_ar: string; category: string; audience: 'staff' | 'public'; status: 'draft' | 'published'; version: number; updated_at: string }
+export type KbInput = Partial<Pick<KbArticle, 'title_en' | 'title_ar' | 'body_en' | 'body_ar' | 'category' | 'audience' | 'status'>>;
 export interface PortalTicket { number: number; subject: string; status: TicketStatus; created_at: string; message: string; replies: { from_customer: boolean; body: string; created_at: string }[] }
 /** What a customer can do without signing in: open a request, then follow it and reply with the private link (a long random token) they were given. */
 export interface PortalApi {
   create(slug: string, v: { name: string; email: string; subject: string; message: string }): Promise<{ number: number; token: string }>;
   status(slug: string, number: number, token: string): Promise<PortalTicket>;
   reply(slug: string, number: number, token: string, body: string): Promise<void>;
+  /** published public articles */
+  articles(slug: string): Promise<Pick<KbArticle, 'id' | 'title_en' | 'title_ar' | 'body_en' | 'body_ar' | 'category'>[]>;
 }

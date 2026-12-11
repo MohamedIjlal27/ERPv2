@@ -37,7 +37,7 @@ const SHOP: Item[] = [
   { href: '/shop/settings', label: { en: 'Shop settings', ar: 'إعدادات المتجر' }, icon: Truck, shopRight: 'settings' }, { href: '/store', label: { en: 'View storefront', ar: 'عرض المتجر' }, icon: Home },
 ];
 const DESK: Item[] = [
-  { href: '/desk', label: { en: 'Tickets', ar: 'التذاكر' }, icon: LifeBuoy }, { href: '/desk/settings', label: { en: 'Reply times', ar: 'مواعيد الرد' }, icon: Settings, admin: true },
+  { href: '/desk', label: { en: 'Tickets', ar: 'التذاكر' }, icon: LifeBuoy }, { href: '/desk/kb', label: { en: 'Knowledge base', ar: 'قاعدة المعرفة' }, icon: FileText }, { href: '/desk/settings', label: { en: 'Reply times', ar: 'مواعيد الرد' }, icon: Settings, admin: true },
 ];
 const BUY: Item[] = [
   { href: '/buy', label: { en: 'Purchase orders', ar: 'أوامر الشراء' }, icon: ShoppingCart }, { href: '/buy/suppliers', label: { en: 'Suppliers', ar: 'الموردون' }, icon: Truck },

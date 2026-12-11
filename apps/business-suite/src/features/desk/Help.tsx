@@ -5,6 +5,7 @@ import { portal, type PortalTicket } from '@/data';
 import { useI18n, type Pair } from '@/i18n';
 import { Badge, Banner, Button, Card, Stack, Text, TextField, useTheme } from '@/ui';
 import { useErrorText } from '../common';
+import { PublicArticles } from './Kb';
 
 const STATUS: Record<PortalTicket['status'], Pair> = { open: { en: 'Open: we are looking at it', ar: 'مفتوح: نعمل عليه' }, pending: { en: 'Waiting for your answer', ar: 'بانتظار ردك' }, resolved: { en: 'Resolved', ar: 'تم الحل' }, closed: { en: 'Closed', ar: 'مغلق' } };
 
@@ -33,6 +34,7 @@ export function Help() {
         ) : (
           <Stack gap={3}>
             {err === 'nf' ? <Banner tone="warning" body={L({ en: 'We could not find that request. Check the link from your email.', ar: 'لم نجد هذا الطلب. تحقق من الرابط في بريدك.' })} /> : err ? <Banner tone="danger" body={err} /> : null}
+            <PublicArticles slug={slug} />
             <Card style={{ gap: 10 }}><Text variant="h3" level={2}>{L({ en: 'Open a request', ar: 'افتح طلبًا' })}</Text>
               <TextField label={L({ en: 'Your name', ar: 'اسمك' })} value={f.name} onChangeText={(x) => setF({ ...f, name: x })} required maxLength={120} testID="help-name" /><TextField label={L({ en: 'Your email', ar: 'بريدك الإلكتروني' })} value={f.email} onChangeText={(x) => setF({ ...f, email: x })} ltr inputMode="email" required testID="help-email" hint={L({ en: 'We reply here and by email. We use it only for this request.', ar: 'نرد هنا وبالبريد. نستخدمه لهذا الطلب فقط.' })} />
               <TextField label={L({ en: 'Subject', ar: 'الموضوع' })} value={f.subject} onChangeText={(x) => setF({ ...f, subject: x })} required maxLength={200} testID="help-subject" /><TextField label={L({ en: 'What is the problem?', ar: 'ما المشكلة؟' })} value={f.message} onChangeText={(x) => setF({ ...f, message: x })} multiline required maxLength={5000} testID="help-message" />

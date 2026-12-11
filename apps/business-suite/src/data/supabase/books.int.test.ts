@@ -163,3 +163,14 @@ describe.skipIf(!port)('Supabase adapter (subscriptions) against the real databa
     await k.as('sana@demo.ae'); expect(await k.invoicing.subscriptions()).toEqual([]); expect(await k.code(k.invoicing.runSubscriptions())).toBe('FORBIDDEN');
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (knowledge base) against the real database', () => {
+  it('drafts, publish, public list, rights', async () => {
+    const k = makeKit(port); await k.as('noura@demo.ae'); const prev = await k.desk.portal(); await k.desk.savePortal(true, 'int-kb');
+    const pub = await k.desk.saveArticle(null, { title_en: 'Int reset', body_en: 'Use the link.', audience: 'public', status: 'published' }); const draft = await k.desk.saveArticle(null, { title_en: 'Int WIP', body_en: 'x', audience: 'public' });
+    expect(await k.code(k.desk.saveArticle(null, { title_en: '', body_en: 'x' }))).toBe('INVALID_INPUT'); const mine = (await k.desk.articles()).filter((a) => [pub, draft].includes(a.id)); expect(mine.length).toBe(2);
+    k.anon(); const open = await k.portal.articles('int-kb'); expect(open.map((a) => a.id)).toContain(pub); expect(open.map((a) => a.id)).not.toContain(draft);
+    await k.as('noura@demo.ae'); await k.desk.deleteArticle(pub); await k.desk.deleteArticle(draft); await k.desk.savePortal(prev.enabled, prev.slug ?? 'int-help');
+    await k.as('sana@demo.ae'); expect(await k.desk.articles()).toEqual([]); expect(await k.code(k.desk.saveArticle(null, { title_en: 'x', body_en: 'x' }))).toBe('FORBIDDEN');
+  });
+});

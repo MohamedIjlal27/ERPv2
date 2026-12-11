@@ -1,5 +1,5 @@
 import { DEFAULT_SLA } from '@/core/desk';
-import type { DeskApi, PortalApi, PortalTicket, SlaHours, Ticket, TicketComment } from '../deskTypes';
+import type { KbArticle, DeskApi, PortalApi, PortalTicket, SlaHours, Ticket, TicketComment } from '../deskTypes';
 import type { SbCtx } from './ctx';
 
 /** Service desk over Supabase / the Node server. Visibility is the database's job (ticket_v, ticket_comment_v). */
@@ -14,6 +14,10 @@ export function makeSupabaseDesk(ctx: SbCtx): DeskApi {
     async sla() { ctx.me(); return { ...DEFAULT_SLA, ...(await ctx.rpc<Partial<SlaHours>>('desk_settings')) }; },
     async saveSla(hours) { await ctx.write(() => ctx.rpc('desk_settings_save', { p: hours })); },
     async portal() { ctx.me(); const r = await ctx.rpc<{ enabled: boolean; slug: string | null }>('desk_portal'); return { enabled: r.enabled === true, slug: r.slug ?? null }; },
+    async kbRights() { ctx.me(); return { canRead: ctx.can('kb', 'read'), canCreate: ctx.can('kb', 'create'), canEdit: ctx.can('kb', 'edit') }; },
+    async articles() { ctx.me(); return ctx.q<KbArticle[]>(sb.from('kb_article_v').select('*').order('category').order('title_en')); },
+    async saveArticle(id, input, version) { return ctx.write(() => ctx.rpc<string>('kb_save', { p_id: id, p: input, p_version: version ?? null })); },
+    async deleteArticle(id) { await ctx.write(() => ctx.rpc('kb_delete', { p_id: id })); },
     async savePortal(enabled, slug) { await ctx.write(() => ctx.rpc('desk_portal_save', { p_enabled: enabled, p_slug: slug })); },
   };
 }
@@ -21,6 +25,7 @@ export function makeSupabasePortal(ctx: SbCtx): PortalApi {
   return {
     async create(slug, v) { const r = await ctx.rpc<{ number: number; token: string }>('portal_ticket_create', { p_slug: slug, p: v }); return { number: Number(r.number), token: r.token }; },
     async status(slug, number, token) { const r = await ctx.rpc<PortalTicket>('portal_ticket_status', { p_slug: slug, p_number: number, p_token: token }); return { ...r, number: Number(r.number) }; },
+    async articles(slug) { return ctx.rpc('portal_articles', { p_slug: slug }); },
     async reply(slug, number, token, body) { await ctx.rpc('portal_ticket_reply', { p_slug: slug, p_number: number, p_token: token, p_body: body }); },
   };
 }
