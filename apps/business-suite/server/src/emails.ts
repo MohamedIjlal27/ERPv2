@@ -41,6 +41,20 @@ export function renderLowStock(p: Record<string, unknown>, site = ''): { subject
   const list = items.map((i) => `- ${String(i.sku ?? '').slice(0, 60)}  ${String(i.name ?? '').slice(0, 100)}: ${Number(i.left) || 0}`).join('\n');
   return { subject: `Low stock: ${items.length} item${items.length === 1 ? '' : 's'} / مخزون منخفض: ${items.length}`, body: `These items are at or below their low-stock level / هذه المنتجات وصلت إلى حد المخزون المنخفض أو أقل:\n\n${list}\n${site ? `\n${site}/shop/inventory\n` : ''}` };
 }
+/** a campaign email: the marketer's text, then why the person got it and the unsubscribe link (in both languages) */
+export function renderCampaign(p: Record<string, unknown>, site = ''): { subject: string; body: string } {
+  const token = /^[0-9a-f]{32}$/.test(String(p.token ?? '')) ? String(p.token) : ''; const link = site && token ? `${site}/unsubscribe/${token}` : '';
+  const foot = `\n\n--\nYou are receiving this because you agreed to hear from us. / تصلك هذه الرسالة لأنك وافقت على استلام رسائلنا.\n${link ? `Unsubscribe / إلغاء الاشتراك: ${link}` : 'To stop these emails, reply with "unsubscribe". / لإيقاف هذه الرسائل، رد بكلمة "إلغاء الاشتراك".'}\n`;
+  return { subject: String(p.subject ?? '').slice(0, 250), body: `${String(p.body ?? '').slice(0, 5000)}${foot}` };
+}
+/** help portal emails: the request number and the customer's private link (the link is the only key to their request: it is built from a checked 32-character token) */
+export function renderTicketMail(kind: string, p: Record<string, unknown>, site = ''): { subject: string; body: string } {
+  const token = /^[0-9a-f]{32}$/.test(String(p.token ?? '')) ? String(p.token) : ''; const slug = String(p.slug ?? '').replace(/[^a-z0-9-]/g, '').slice(0, 40); const number = Math.trunc(Number(p.number)) || 0; const subject = String(p.subject ?? '').slice(0, 150);
+  const link = site && token && slug ? `${site}/help/${slug}?number=${number}&token=${token}` : '';
+  if (kind === 'ticket_received') return { subject: `We received your request #${number} / استلمنا طلبك #${number}`, body: `We received your request "${subject}". Its number is ${number}. We will reply as soon as we can.\n${link ? `Follow it and reply here: ${link}\n` : ''}\nاستلمنا طلبك "${subject}" ورقمه ${number}. سنرد عليك بأقرب وقت.\n${link ? `تابعه وردّ من هنا: ${link}\n` : ''}` };
+  const body = String(p.body ?? '').slice(0, 1500);
+  return { subject: `Reply to your request #${number} / رد على طلبك #${number}`, body: `We replied to your request "${subject}":\n\n${body}\n\n${link ? `Read it and answer here: ${link}\n` : ''}\nرددنا على طلبك "${subject}".\n${link ? `اقرأ الرد وأجب من هنا: ${link}\n` : ''}` };
+}
 interface Due { id: number; kind: string; to_email: string; payload: Record<string, unknown>; attempts: number }
 /** Sends what is due (up to 20 at a time, safe with several servers), retries a failure with a growing wait, and gives up after 5 tries. */
 export async function dispatchEmails(db: Db, mailer: Pick<Mailer, 'send'>, site = ''): Promise<string> {
@@ -51,6 +65,8 @@ export async function dispatchEmails(db: Db, mailer: Pick<Mailer, 'send'>, site 
     try {
       let mail: { subject: string; body: string } | null;
       if (e.kind === 'payslip_ready') mail = renderPayslipNotice(String(e.payload.month ?? '').replace(/[^0-9-]/g, '').slice(0, 7), site);
+      else if (e.kind === 'ticket_received' || e.kind === 'ticket_reply') mail = renderTicketMail(e.kind, e.payload, site);
+      else if (e.kind === 'campaign') mail = renderCampaign(e.payload, site);
       else if (e.kind === 'low_stock') mail = renderLowStock(e.payload, site);
       else if (e.kind === 'expiry_reminder') mail = renderExpiryReminder(e.payload, site);
       else if (e.kind === 'automation' || e.kind === 'report_digest') mail = { subject: String(e.payload.subject ?? ''), body: String(e.payload.body ?? '') };

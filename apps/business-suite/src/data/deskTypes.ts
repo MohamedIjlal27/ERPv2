@@ -5,9 +5,9 @@ export const TICKET_PRIORITIES: TicketPriority[] = ['urgent', 'high', 'normal', 
 export interface Ticket {
   id: string; number: number; subject: string; description: string; status: TicketStatus; priority: TicketPriority; category: string;
   account_id: string | null; contact_id: string | null; owner_id: string | null; due_at: string; first_response_at: string | null; resolved_at: string | null;
-  version: number; created_at: string; updated_at: string;
+  version: number; created_at: string; updated_at: string; /** who asked, when the request came through the help portal */ requester_name?: string; requester_email?: string;
 }
-export interface TicketComment { id: string; ticket_id: string; author_id: string | null; body: string; internal: boolean; created_at: string }
+export interface TicketComment { id: string; ticket_id: string; author_id: string | null; body: string; internal: boolean; created_at: string; from_customer?: boolean }
 export type SlaHours = Record<TicketPriority, number>;
 export type TicketPatch = Partial<Pick<Ticket, 'subject' | 'description' | 'status' | 'priority' | 'category' | 'account_id' | 'contact_id' | 'owner_id'>>;
 
@@ -21,4 +21,14 @@ export interface DeskApi {
   addComment(ticketId: string, body: string, internal: boolean): Promise<string>;
   sla(): Promise<SlaHours>;
   saveSla(hours: SlaHours): Promise<void>;
+  /** the public help portal: on or off, and its public handle (administrators change it) */
+  portal(): Promise<{ enabled: boolean; slug: string | null }>;
+  savePortal(enabled: boolean, slug: string): Promise<void>;
+}
+export interface PortalTicket { number: number; subject: string; status: TicketStatus; created_at: string; message: string; replies: { from_customer: boolean; body: string; created_at: string }[] }
+/** What a customer can do without signing in: open a request, then follow it and reply with the private link (a long random token) they were given. */
+export interface PortalApi {
+  create(slug: string, v: { name: string; email: string; subject: string; message: string }): Promise<{ number: number; token: string }>;
+  status(slug: string, number: number, token: string): Promise<PortalTicket>;
+  reply(slug: string, number: number, token: string, body: string): Promise<void>;
 }

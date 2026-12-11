@@ -72,3 +72,32 @@ describe('manufacturing (demo)', () => {
     await as('u-sana'); expect(await code(mfg.boms())).toBe('FORBIDDEN');
   });
 });
+
+import { fakeProjects as prj } from './books';
+describe('projects (demo)', () => {
+  it('rights, tasks, own time only, closed projects, summary and the hidden rate', async () => {
+    await as('u-karim'); expect(await code(prj.saveProject(null, { name: ' ' }))).toBe('INVALID_INPUT'); expect(await code(prj.saveProject(null, { name: 'Bad', start_on: '2027-03-01', due_on: '2027-01-01' }))).toBe('INVALID_INPUT');
+    const pid = await prj.saveProject(null, { name: 'Store rollout', status: 'active', budget_minutes: 600, hourly_rate_fils: 15000 }); expect((await prj.projects())[0]!.code).toBe('PRJ-0001'); const t1 = await prj.saveTask(null, { project_id: pid, title: 'Install tills', assignee_id: 'u-maya' }); const t2 = await prj.saveTask(null, { project_id: pid, title: 'Train staff' });
+    expect(await code(prj.saveTask(null, { project_id: pid, title: 'x', assignee_id: 'nobody' }))).toBe('INVALID_INPUT'); await as('u-maya'); expect(await code(prj.saveProject(null, { name: 'Nope' }))).toBe('FORBIDDEN'); expect(await code(prj.saveTask(null, { project_id: pid, title: 'Nope' }))).toBe('FORBIDDEN');
+    expect((await prj.projects())[0]!.hourly_rate_fils).toBeNull(); await prj.setTaskStatus(t1, 'doing'); expect(await code(prj.setTaskStatus(t2, 'done'))).toBe('FORBIDDEN'); const today = new Date().toISOString().slice(0, 10);
+    const e1 = await prj.logTime(pid, t1, today, 120, 'tills', true); const e2 = await prj.logTime(pid, null, today, 60, 'meeting', false); expect(await code(prj.logTime(pid, null, today, 0, '', true))).toBe('INVALID_INPUT'); expect(await code(prj.logTime(pid, null, '2999-01-01', 30, '', true))).toBe('INVALID_INPUT');
+    await as('u-omar'); await prj.logTime(pid, null, today, 90, '', true); expect((await prj.time(pid)).length).toBe(1); expect(await code(prj.deleteTime(e1))).toBe('NOT_FOUND'); expect((await prj.summary(pid)).billable_fils).toBeNull();
+    await as('u-karim'); expect((await prj.time(pid)).length).toBe(3); const s = await prj.summary(pid); expect([s.minutes, s.billable_minutes, s.billable_fils, s.tasks_done]).toEqual([270, 210, 52500, 0]); await prj.setTaskStatus(t1, 'done'); expect((await prj.summary(pid)).tasks_done).toBe(1);
+    await prj.deleteTime(e2); expect((await prj.summary(pid)).minutes).toBe(210); await prj.saveProject(pid, { status: 'done' }); await as('u-maya'); expect(await code(prj.logTime(pid, null, today, 30, '', true))).toBe('PROJECT_CLOSED');
+    await as('u-karim'); expect(await code(prj.saveProject(pid, { name: 'x' }, 99))).toBe('STALE_VERSION'); await prj.deleteTask(t2); expect((await prj.tasks(pid)).length).toBe(1); await as('u-sana'); expect(await code(prj.projects())).toBe('FORBIDDEN');
+  });
+});
+
+import { fakeMarketing as mkt } from './books';
+describe('marketing (demo)', () => {
+  it('consent decides who is emailed; rights are separate; unsubscribe works and is safe to repeat', async () => {
+    await as('u-maya'); const c = await mkt.saveCampaign(null, { name: 'Spring', subject: 'Spring offer', body: '20 percent off', audience: 'both' }); expect(await code(mkt.saveCampaign(null, { name: ' ' }))).toBe('INVALID_INPUT'); expect(await code(mkt.saveCampaign(null, { name: 'x', audience: 'all' as never }))).toBe('INVALID_INPUT');
+    const a = await mkt.audience(c); expect(a.eligible).toBeGreaterThan(0); expect(a.not_eligible).toBeGreaterThanOrEqual(0); expect(await code(mkt.launch(c))).toBe('FORBIDDEN'); await as('u-omar'); expect(await code(mkt.saveCampaign(null, { name: 'Nope' }))).toBe('FORBIDDEN');
+    await as('u-karim'); const empty = await mkt.saveCampaign(null, { name: 'Empty' }); expect(await code(mkt.launch(empty))).toBe('NOT_READY'); const n = await mkt.launch(c); expect(n).toBe(a.eligible); expect(await code(mkt.launch(c))).toBe('INVALID_STATE'); expect(await code(mkt.saveCampaign(c, { name: 'x' }))).toBe('LOCKED');
+    expect((await mkt.campaigns()).find((x) => x.id === c)!.recipients).toBe(n);
+    expect(await code(mkt.unsubscribe('nope'))).toBe('NOT_FOUND'); expect(await code(mkt.unsubscribe('0'.repeat(32)))).toBe('NOT_FOUND');
+    const tokens = ((): string[] => JSON.parse(localStorage.getItem('bs:fake:books:v1')!).sends.map((s: { token: string }) => s.token))(); await mkt.unsubscribe(tokens[0]!); await mkt.unsubscribe(tokens[0]!); expect((await mkt.campaigns()).find((x) => x.id === c)!.unsubscribed).toBe(1);
+    const c2 = await mkt.saveCampaign(null, { name: 'Second', subject: 's', body: 'b', audience: 'both' }); expect((await mkt.audience(c2)).eligible).toBe(n - 1); await mkt.cancel(c2); expect(await code(mkt.cancel(c2))).toBe('NOT_FOUND');
+    await as('u-sana'); expect(await code(mkt.campaigns())).toBe('FORBIDDEN');
+  });
+});

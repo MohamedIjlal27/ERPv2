@@ -159,3 +159,9 @@ Period lock,accounting,should,yes,yes,administrator closes a period; every chang
 "VAT summary (output, input, net payable)",accounting,must,yes,yes,figures a VAT return is built from; NOT a filing; accountant must review
 Bills of materials (recipes),manufacturing,must,yes,yes,one active recipe per finished item; components and yield per batch
 "Production orders (plan, release, confirm made)",manufacturing,must,yes,yes,"confirming takes components out (never below reserved stock), brings finished goods in, sets the finished cost; refused when components are short"
+"Projects with tasks and status, optionally for a CRM account",projects,must,yes,yes,"numbered PRJ-nnnn; owner, dates, budget in hours; tasks with assignee and status that the assignee moves"
+Time tracking (own time only) and budget use,projects,must,yes,yes,"a person records their own time (up to a day, not in the future, not on a finished project); managers see everyone's; budget used shown"
+Billable hours summary,projects,should,yes,yes,"billable minutes at the hourly rate; the rate and value are visible only to people who manage projects; a figure to build an invoice from, not an invoice"
+Email campaigns to contacts and leads,marketing,must,yes,yes,"plain-text campaigns, audience preview, send once; goes through the email outbox with retries"
+Consent-based audience and unsubscribe link,marketing,must,yes,yes,"only people with active marketing consent, not opted out, one email per address; every email has a no-sign-in unsubscribe link that withdraws consent at once and marks the person opted out"
+Customer help page (public) for the service desk,service,should,yes,yes,"customers open a request without signing in and follow and reply with a private link; staff see who asked; replies and receipts are emailed; 5 requests per email a day, 200 an hour; off until an administrator opens it"

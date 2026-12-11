@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { deskStats, slaState, sortQueue } from '@/core/desk';
 import { api, desk, TICKET_PRIORITIES, TICKET_STATUSES, type SlaHours, type Ticket, type TicketPriority, type TicketStatus } from '@/data';
 import { useI18n, type Pair } from '@/i18n';
-import { Badge, Banner, Button, Card, DataTable, DeniedState, Dialog, EmptyState, Row as HRow, Select, Stack, Text, TextField } from '@/ui';
+import { Badge, Banner, Button, Card, Checkbox, DataTable, DeniedState, Dialog, EmptyState, Row as HRow, Select, Stack, Text, TextField } from '@/ui';
 import { Page, useErrorText, useLoad } from '../common';
 import { useSession } from '../session';
 
@@ -83,6 +83,7 @@ function TicketDialog({ id, onClose, onChanged, canEdit }: { id: string | 'new';
       {t.error || (!t.loading && !tk) ? <Banner tone="danger" body={L({ en: 'This ticket is not available to you.', ar: 'هذه التذكرة غير متاحة لك.' })} /> : null}
       {tk ? <Stack gap={3}>
         {msg ? <Banner tone="danger" body={msg} /> : null}
+        {tk.requester_email ? <Text weight="600">{L({ en: 'Asked by', ar: 'بطلب من' })} {tk.requester_name} · <Text style={{ writingDirection: 'ltr' }}>{tk.requester_email}</Text></Text> : null}
         {tk.description ? <Text>{tk.description}</Text> : null}
         <Text tone="text-muted">{L({ en: 'Opened', ar: 'فُتحت' })} {fmt(tk.created_at, locale)} · {L({ en: 'reply by', ar: 'الرد قبل' })} {fmt(tk.due_at, locale)}{tk.first_response_at ? ` · ${L({ en: 'first reply', ar: 'أول رد' })} ${fmt(tk.first_response_at, locale)}` : ''}</Text>
         <HRow gap={3} wrap>
@@ -93,7 +94,7 @@ function TicketDialog({ id, onClose, onChanged, canEdit }: { id: string | 'new';
         {tk.account_id || tk.contact_id ? <Text tone="text-muted">{tk.account_id ? `${L({ en: 'Account', ar: 'الحساب' })}: ${accounts.find((a) => a.value === tk.account_id)?.label ?? '–'}` : ''}{tk.account_id && tk.contact_id ? ' · ' : ''}{tk.contact_id ? `${L({ en: 'Contact', ar: 'جهة الاتصال' })}: ${contacts.find((c) => c.value === tk.contact_id)?.label ?? '–'}` : ''}</Text> : null}
         <Text variant="h3">{L({ en: 'Conversation', ar: 'المحادثة' })}</Text>
         {(thread.data ?? []).length ? (thread.data ?? []).map((c) => (
-          <Card key={c.id}><HRow gap={2} wrap><Text weight="600">{lookups.data?.users.find((u) => u.id === c.author_id)?.name ?? '–'}</Text>{c.internal ? <Badge label={L({ en: 'Internal note', ar: 'ملاحظة داخلية' })} tone="warning" /> : null}<Text tone="text-muted">{fmt(c.created_at, locale)}</Text></HRow><Text>{c.body}</Text></Card>
+          <Card key={c.id}><HRow gap={2} wrap><Text weight="600">{c.from_customer ? (tk.requester_name || L({ en: 'Customer', ar: 'العميل' })) : lookups.data?.users.find((u) => u.id === c.author_id)?.name ?? '–'}</Text>{c.internal ? <Badge label={L({ en: 'Internal note', ar: 'ملاحظة داخلية' })} tone="warning" /> : null}{c.from_customer ? <Badge label={L({ en: 'From the customer', ar: 'من العميل' })} tone="info" /> : null}<Text tone="text-muted">{fmt(c.created_at, locale)}</Text></HRow><Text>{c.body}</Text></Card>
         )) : <Text tone="text-muted">{L({ en: 'No replies yet.', ar: 'لا توجد ردود بعد.' })}</Text>}
         {canEdit && !closed ? <Stack gap={2}>
           <TextField label={L({ en: 'Write a reply', ar: 'اكتب ردًا' })} value={reply} onChangeText={setReply} multiline maxLength={5000} />
@@ -120,10 +121,26 @@ export function DeskSettings() {
     <Page title={title} narrow>
       <Banner tone="info" body={L({ en: 'Hours counted from when the ticket is opened, on every day including weekends and holidays.', ar: 'تُحسب الساعات من لحظة فتح التذكرة، في جميع الأيام بما فيها العطل.' })} />
       {msg ? <Banner tone={msg.tone} body={msg.text} /> : null}
+      <PortalCard />
       <Card><Stack gap={3}>
         {TICKET_PRIORITIES.map((p) => <TextField key={p} label={`${L(PRIORITY[p])} (${L({ en: 'hours', ar: 'ساعات' })})`} value={val(p)} inputMode="numeric" onChangeText={(x) => setV({ ...v, [p]: x })} />)}
         <HRow><Button label={L({ en: 'Save', ar: 'حفظ' })} onPress={() => void save()} /></HRow>
       </Stack></Card>
     </Page>
+  );
+}
+
+function PortalCard() {
+  const { L } = useI18n(); const err = useErrorText(); const cur = useLoad(() => desk.portal(), []); const [on, setOn] = useState<boolean | null>(null); const [slug, setSlug] = useState<string | null>(null); const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const enabled = on ?? cur.data?.enabled ?? false; const handle = slug ?? cur.data?.slug ?? ''; const url = typeof window !== 'undefined' && handle ? `${window.location.origin}/help/${handle}` : '';
+  const save = async () => { setMsg(null); try { await desk.savePortal(enabled, handle); cur.reload(); setMsg({ tone: 'success', text: L({ en: 'Saved.', ar: 'تم الحفظ.' }) }); } catch (e) { setMsg({ tone: 'danger', text: err(e) }); } };
+  return (
+    <Card><Stack gap={3}><Text variant="h3">{L({ en: 'Customer help page', ar: 'صفحة مساعدة العملاء' })}</Text>
+      <Text tone="text-muted">{L({ en: 'A public page where customers open a request and follow it with a private link, without signing in. Requests land in the shared queue. Limits: 5 requests per email a day.', ar: 'صفحة عامة يفتح فيها العملاء طلبًا ويتابعونه برابط خاص دون تسجيل دخول. تصل الطلبات إلى القائمة المشتركة. الحد: 5 طلبات لكل بريد يوميًا.' })}</Text>
+      {msg ? <Banner tone={msg.tone} body={msg.text} /> : null}
+      <Checkbox label={L({ en: 'The help page is open', ar: 'صفحة المساعدة مفتوحة' })} checked={enabled} onChange={setOn} />
+      <TextField label={L({ en: 'Public handle (letters, digits, dashes)', ar: 'المعرّف العام (حروف وأرقام وشرطات)' })} value={handle} onChangeText={(x) => setSlug(x.toLowerCase())} ltr testID="portal-slug" />
+      {url ? <Text tone="text-muted" style={{ writingDirection: 'ltr' }}>{url}</Text> : null}
+      <HRow><Button label={L({ en: 'Save help page', ar: 'حفظ صفحة المساعدة' })} onPress={() => void save()} testID="portal-save" /></HRow></Stack></Card>
   );
 }

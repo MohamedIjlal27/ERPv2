@@ -2,7 +2,7 @@
  * Object permissions, record visibility and field-level security. Same rules as the SQL functions
  * has_perm(), can_see() and fls_can_read(); both sides are tested with the same cases.
  */
-export type Action = 'read' | 'create' | 'edit' | 'delete' | 'view_all' | 'modify_all' | 'refund' | 'receive' | 'pay' | 'post' | 'admin' | 'complete';
+export type Action = 'read' | 'create' | 'edit' | 'delete' | 'view_all' | 'modify_all' | 'refund' | 'receive' | 'pay' | 'post' | 'admin' | 'complete' | 'log' | 'send';
 export type Grants = Partial<Record<Action, boolean>>;
 export interface PermissionSet {
   id: string;

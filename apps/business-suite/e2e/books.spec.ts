@@ -30,3 +30,22 @@ test('make: a recipe and a production order; the floor confirms; stock follows; 
   await page.getByRole('row', { name: /MO-/ }).getByRole('button').or(page.getByRole('listitem').filter({ hasText: 'MO-' })).first().click(); await expect(page.getByText('Cost of components')).toBeVisible();
   await switchUser(page, 'u-sana'); await page.goto('/make'); await expect(page.getByText('You do not have access to this')).toBeVisible(); done();
 });
+
+test('projects: a manager sets up a project and a task; a member records time on it; the manager sees the billable value', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-karim'); await page.goto('/projects'); await page.getByRole('heading', { name: 'Projects' }).waitFor(); await axe(page, 'projects empty'); await page.getByTestId('new-project').click();
+  await page.getByLabel(/^Name/).fill('Store rollout'); await page.getByLabel(/^Hourly rate/).fill('150'); await page.getByLabel('Status', { exact: true }).selectOption('active'); await axe(page, 'project dialog'); await page.getByTestId('save-project').click();
+  await page.getByRole('row', { name: /PRJ-/ }).getByRole('button').or(page.getByRole('listitem').filter({ hasText: 'PRJ-' })).first().click(); await page.getByTestId('task-title').fill('Install tills'); await page.getByLabel('Assign to').selectOption({ label: 'Maya' }); await page.getByTestId('add-task').click(); await expect(page.getByText('Install tills').first()).toBeVisible(); await axe(page, 'project tasks');
+  await switchUser(page, 'u-maya'); await page.goto('/projects'); await page.getByRole('row', { name: /PRJ-/ }).getByRole('button').or(page.getByRole('listitem').filter({ hasText: 'PRJ-' })).first().click(); await page.getByRole('tab', { name: 'Time' }).click(); await page.getByTestId('time-hours').fill('2'); await page.getByTestId('log-time').click(); await expect(page.getByText('2:00').first()).toBeVisible(); await axe(page, 'project time');
+  await page.getByRole('tab', { name: 'Summary' }).click(); await expect(page.getByText('Can be billed')).toHaveCount(0);
+  await switchUser(page, 'u-karim'); await page.goto('/projects'); await page.getByRole('row', { name: /PRJ-/ }).getByRole('button').or(page.getByRole('listitem').filter({ hasText: 'PRJ-' })).first().click(); await page.getByRole('tab', { name: 'Summary' }).click(); await expect(page.getByText('Can be billed')).toBeVisible(); await expect(page.getByText('300.00').first()).toBeVisible(); await axe(page, 'project summary');
+  await switchUser(page, 'u-sana'); await page.goto('/projects'); await expect(page.getByText('You do not have access to this')).toBeVisible(); done();
+});
+
+test('marketing: a campaign reaches only people with consent; the unsubscribe link works without signing in; a marketer cannot send', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-maya'); await page.goto('/marketing'); await page.getByRole('heading', { name: 'Campaigns' }).waitFor(); await axe(page, 'campaigns empty'); await page.getByTestId('new-campaign').click();
+  await page.getByLabel(/^Name/).fill('Spring offer'); await page.getByLabel(/^Subject/).fill('Spring offer'); await page.getByTestId('campaign-body').fill('20 percent off this month.'); await page.getByTestId('save-campaign').click(); await expect(page.getByText(/This would reach \d+ people/)).toBeVisible(); await axe(page, 'campaign dialog'); await expect(page.getByTestId('send-campaign')).toHaveCount(0);
+  await switchUser(page, 'u-karim'); await page.goto('/marketing'); await page.getByRole('row', { name: /Spring offer/ }).getByRole('button').or(page.getByRole('listitem').filter({ hasText: 'Spring offer' })).first().click(); await page.getByTestId('send-campaign').click(); await expect(page.getByText('Send to everyone listed?')).toBeVisible(); await page.getByTestId('confirm-send').click();
+  await expect(page.getByText('Sent', { exact: true }).first()).toBeVisible();
+  const token = await page.evaluate(() => (JSON.parse(localStorage.getItem('bs:fake:books:v1')!).sends[0].token as string)); await page.goto(`/unsubscribe/${token}`); await expect(page.getByText('You are unsubscribed')).toBeVisible(); await axe(page, 'unsubscribed'); await page.goto('/unsubscribe/not-a-real-token'); await expect(page.getByText('This link is not valid')).toBeVisible();
+  await switchUser(page, 'u-sana'); await page.goto('/marketing'); await expect(page.getByText('You do not have access to this')).toBeVisible(); done();
+});

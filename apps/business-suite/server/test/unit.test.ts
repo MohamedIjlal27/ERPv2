@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { sign, verify } from '../src/jwt.ts';
-import { renderExpiryReminder, renderLowStock, renderOrderEmail } from '../src/emails.ts';
+import { renderTicketMail, renderCampaign, renderExpiryReminder, renderLowStock, renderOrderEmail } from '../src/emails.ts';
 import { toSql } from '../src/query.ts';
 
 describe('tokens', () => {
@@ -81,5 +81,20 @@ describe('cash on delivery email', () => {
   it('says the order is confirmed and what to pay in cash, with no payment wording', () => {
     const m = renderOrderEmail('order_confirmed', { store: 'Gulf Coffee', customer: 'Rana', number: 'SO-2027-000001', total_fils: 12600, refunded_fils: 0, lines: [{ qty: 1, name: 'Beans' }], carrier: '', tracking: '', note: '' } as never)!;
     expect(m.subject).toContain('SO-2027-000001'); expect(m.body).toContain('in cash'); expect(m.body).not.toContain('received your payment');
+  });
+});
+
+describe('campaign email', () => {
+  it('has the marketer\'s text, why it was sent, and a working unsubscribe link', () => {
+    const m = renderCampaign({ subject: 'Spring offer', body: '20 percent off.', token: 'a'.repeat(32) }, 'https://suite.example'); expect(m.subject).toBe('Spring offer'); expect(m.body).toContain('20 percent off.'); expect(m.body).toContain('https://suite.example/unsubscribe/' + 'a'.repeat(32)); expect(m.body).toContain('إلغاء الاشتراك');
+    expect(renderCampaign({ subject: 's', body: 'b', token: '../../etc' }, 'https://x.example').body).not.toContain('/unsubscribe/'); expect(renderCampaign({ subject: 's', body: 'b', token: 'a'.repeat(32) }).body).toContain('reply with');
+  });
+});
+
+describe('help portal emails', () => {
+  it('carry the number and the private link, and never a link from an unchecked token', () => {
+    const t = 'b'.repeat(32); const m = renderTicketMail('ticket_received', { slug: 'help-gulf', number: 7, token: t, subject: 'Printer' }, 'https://s.example'); expect(m.subject).toContain('#7'); expect(m.body).toContain(`https://s.example/help/help-gulf?number=7&token=${t}`);
+    const r = renderTicketMail('ticket_reply', { slug: 'help-gulf', number: 7, token: t, subject: 'Printer', body: 'Try the left tray.' }, 'https://s.example'); expect(r.body).toContain('Try the left tray.'); expect(r.subject).toContain('Reply');
+    expect(renderTicketMail('ticket_reply', { slug: 'x y', number: 7, token: 'short', subject: 's', body: 'b' }, 'https://s.example').body).not.toContain('/help/');
   });
 });

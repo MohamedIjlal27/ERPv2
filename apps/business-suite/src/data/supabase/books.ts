@@ -1,4 +1,4 @@
-import type { AccountingApi, BalanceSheet, Bom, BomLine, ManufacturingApi, ProductionOrder, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
+import type { AccountingApi, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
 import type { SbCtx } from './ctx';
 
 type R = Record<string, unknown>;
@@ -59,5 +59,35 @@ export function makeSupabaseManufacturing(ctx: SbCtx): ManufacturingApi {
       ctx.me(); const [v, p, inv] = await Promise.all([rows('shop_variant_v', (q) => q.order('sku')), rows('shop_product_v'), rows('inventory_v').catch(() => [] as R[])]);
       return v.filter((x) => x.active !== false).map((x) => { const i = inv.find((y) => y.variant_id === x.id); return { id: x.id as string, sku: x.sku as string, product: String(p.find((y) => y.id === x.product_id)?.name_en ?? ''), cost_fils: x.cost_fils === null || x.cost_fils === undefined ? null : num(x.cost_fils), free: i ? num(i.on_hand) - num(i.reserved) : 0 }; });
     },
+  };
+}
+
+export function makeSupabaseProjects(ctx: SbCtx): ProjectsApi {
+  const sb = ctx.sb; const rows = <T = R>(table: string, f: (q: ReturnType<typeof sb.from>) => ReturnType<typeof sb.from> = (q) => q) => ctx.q<T[]>(f(sb.from(table).select('*')));
+  return {
+    async me() { ctx.me(); return { canRead: ctx.can('project', 'read'), canLog: ctx.can('project', 'log'), canCreate: ctx.can('project', 'create'), canEdit: ctx.can('project', 'edit'), canViewAll: ctx.can('project', 'view_all') }; },
+    async projects() { ctx.me(); return (await rows('project_v', (q) => q.order('code', { ascending: false }))).map((p) => ({ ...p, budget_minutes: p.budget_minutes === null ? null : num(p.budget_minutes), hourly_rate_fils: p.hourly_rate_fils === null || p.hourly_rate_fils === undefined ? null : num(p.hourly_rate_fils), version: num(p.version) }) as unknown as Project); },
+    async saveProject(id, patch, version) { return ctx.write(() => ctx.rpc<string>('project_save', { p_id: id, p: { ...patch, ...(version !== undefined ? { version } : {}) } })); },
+    async tasks(projectId) { ctx.me(); return (await rows('project_task_v', (q) => q.eq('project_id', projectId).order('created_at'))).map((t) => ({ ...t, estimate_minutes: t.estimate_minutes === null ? null : num(t.estimate_minutes) }) as unknown as ProjectTask); },
+    async saveTask(id, patch) { return ctx.write(() => ctx.rpc<string>('task_save', { p_id: id, p: patch })); },
+    async deleteTask(id) { await ctx.write(() => ctx.rpc('task_delete', { p_id: id })); },
+    async setTaskStatus(id, status) { await ctx.write(() => ctx.rpc('task_set_status', { p_id: id, p_status: status })); },
+    async time(projectId) { ctx.me(); return (await rows('time_entry_v', (q) => q.eq('project_id', projectId).order('work_date', { ascending: false }))).map((e) => ({ ...e, minutes: num(e.minutes) }) as unknown as TimeEntry); },
+    async logTime(projectId, taskId, date, minutes, note, billable) { return ctx.write(() => ctx.rpc<string>('time_log', { p_project: projectId, p_task: taskId, p_date: date, p_minutes: minutes, p_note: note, p_billable: billable })); },
+    async deleteTime(id) { await ctx.write(() => ctx.rpc('time_delete', { p_id: id })); },
+    async summary(projectId) { ctx.me(); const s = await ctx.rpc<R>('project_summary', { p_project: projectId }); return { minutes: num(s.minutes), billable_minutes: num(s.billable_minutes), budget_minutes: s.budget_minutes === null ? null : num(s.budget_minutes), tasks: num(s.tasks), tasks_done: num(s.tasks_done), billable_fils: s.billable_fils === null || s.billable_fils === undefined ? null : num(s.billable_fils), by_person: ((s.by_person as { user_id: string; minutes: number }[]) ?? []).map((x) => ({ user_id: x.user_id, minutes: num(x.minutes) })) }; },
+  };
+}
+
+export function makeSupabaseMarketing(ctx: SbCtx): MarketingApi {
+  const sb = ctx.sb;
+  return {
+    async me() { ctx.me(); return { canRead: ctx.can('campaign', 'read'), canCreate: ctx.can('campaign', 'create'), canEdit: ctx.can('campaign', 'edit'), canSend: ctx.can('campaign', 'send') }; },
+    async campaigns() { ctx.me(); return (await ctx.q<R[]>(sb.from('campaign_v').select('*').order('created_at', { ascending: false }))).map((c) => ({ ...c, recipients: num(c.recipients), skipped: num(c.skipped), unsubscribed: num(c.unsubscribed), version: num(c.version) }) as unknown as Campaign); },
+    async saveCampaign(id, patch) { return ctx.write(() => ctx.rpc<string>('campaign_save', { p_id: id, p: patch })); },
+    async audience(id) { ctx.me(); const a = await ctx.rpc<R>('campaign_audience', { p_id: id }); return { eligible: num(a.eligible), not_eligible: num(a.not_eligible) }; },
+    async launch(id) { return ctx.write(() => ctx.rpc<number>('campaign_launch', { p_id: id })); },
+    async cancel(id) { await ctx.write(() => ctx.rpc('campaign_cancel', { p_id: id })); },
+    async unsubscribe(token) { await ctx.rpc('marketing_unsubscribe', { p_token: token }); },
   };
 }

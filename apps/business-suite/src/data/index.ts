@@ -1,6 +1,6 @@
 import type { LlmAdapter } from '@/core/scoring';
-import type { AccountingApi, ManufacturingApi, PurchasingApi } from './booksTypes';
-import type { DeskApi } from './deskTypes';
+import type { AccountingApi, MarketingApi, ManufacturingApi, ProjectsApi, PurchasingApi } from './booksTypes';
+import type { DeskApi, PortalApi } from './deskTypes';
 import type { HrApi } from './hrTypes';
 import type { ShopApi } from './shopTypes';
 import type { DataApi } from './types';
@@ -15,7 +15,7 @@ export * from './shopTypes';
  * EXPO_PUBLIC_DATA=server uses the business-suite Node server over PostgreSQL (see server/). EXPO_PUBLIC_DATA=supabase uses the real database through the Supabase adapter (see supabase/migrations and supabase/functions).
  * Anything else (the default) uses the in-browser demo data. The choice is made when the app is built, so the unused one is left out.
  */
-interface Kit { api: DataApi; hr: HrApi; shop: ShopApi; desk: DeskApi; purchasing: PurchasingApi; accounting: AccountingApi; manufacturing: ManufacturingApi; setLlm: (a: LlmAdapter) => void; reset: (now?: Date) => void }
+interface Kit { api: DataApi; hr: HrApi; shop: ShopApi; desk: DeskApi; purchasing: PurchasingApi; accounting: AccountingApi; manufacturing: ManufacturingApi; projects: ProjectsApi; marketing: MarketingApi; portal: PortalApi; setLlm: (a: LlmAdapter) => void; reset: (now?: Date) => void }
 function build(): Kit {
   // a literal comparison in an if/else lets the bundler drop the branch that is not used
   if (process.env.EXPO_PUBLIC_DATA === 'server') {
@@ -30,7 +30,7 @@ function build(): Kit {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const f = require('./fake') as typeof import('./fake'); const h = require('./fake/hr') as typeof import('./fake/hr'); const s = require('./fake/shop') as typeof import('./fake/shop'); const d = require('./fake/desk') as typeof import('./fake/desk'); const b = require('./fake/books') as typeof import('./fake/books');
     /* eslint-enable @typescript-eslint/no-require-imports */
-    return { api: f.fakeApi, hr: h.fakeHr, shop: s.fakeShop, desk: d.fakeDesk, purchasing: b.fakePurchasing, accounting: b.fakeAccounting, manufacturing: b.fakeManufacturing, setLlm: f.setLlm, reset: (now = new Date()) => { f.resetDb(now); h.resetHr(now); s.resetShop(now); d.resetDesk(now); b.resetBooks(now); } };
+    return { api: f.fakeApi, hr: h.fakeHr, shop: s.fakeShop, desk: d.fakeDesk, purchasing: b.fakePurchasing, accounting: b.fakeAccounting, manufacturing: b.fakeManufacturing, projects: b.fakeProjects, marketing: b.fakeMarketing, portal: d.fakePortal, setLlm: f.setLlm, reset: (now = new Date()) => { f.resetDb(now); h.resetHr(now); s.resetShop(now); d.resetDesk(now); b.resetBooks(now); } };
   }
 }
 const kit = build();
@@ -49,6 +49,12 @@ export const purchasing: PurchasingApi = kit.purchasing;
 export const accounting: AccountingApi = kit.accounting;
 /** Manufacturing: bills of materials and production orders. */
 export const manufacturing: ManufacturingApi = kit.manufacturing;
+/** Projects, tasks and time tracking. */
+export const projects: ProjectsApi = kit.projects;
+/** Marketing: consent-based email campaigns with an unsubscribe link. */
+export const marketing: MarketingApi = kit.marketing;
+/** The public help portal (no sign-in). */
+export const portal: PortalApi = kit.portal;
 export const setLlm = kit.setLlm;
 /** resets the whole demo (does nothing against a real database) */
 export const resetDb = kit.reset;

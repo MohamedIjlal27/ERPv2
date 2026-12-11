@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Link, usePathname, useRouter } from 'expo-router';
-import { BarChart3, BookUser, Building2, CalendarCheck, ClipboardList, FileText, Gauge, Home, KeyRound, LayoutDashboard, Menu, Moon, Package, Settings, ShieldCheck, Sun, Target, TrendingUp, Upload, UserRound, Users, Workflow, Briefcase, CalendarDays, Clock, Network, Receipt, ShieldAlert, Wallet, ShoppingBag, Boxes, Tag, Truck, LifeBuoy, Search as SearchIcon, ShoppingCart, BookOpen, ListTree, Landmark, Factory } from 'lucide-react-native';
+import { BarChart3, BookUser, Building2, CalendarCheck, ClipboardList, FileText, Gauge, Home, KeyRound, LayoutDashboard, Menu, Moon, Package, Settings, ShieldCheck, Sun, Target, TrendingUp, Upload, UserRound, Users, Workflow, Briefcase, CalendarDays, Clock, Network, Receipt, ShieldAlert, Wallet, ShoppingBag, Boxes, Tag, Truck, LifeBuoy, Search as SearchIcon, ShoppingCart, BookOpen, ListTree, Landmark, Factory, FolderKanban, Megaphone } from 'lucide-react-native';
 import { api, hr, shop } from '@/data';
 import { BRAND } from '@/brand';
 import { useI18n, type Pair } from '@/i18n';
@@ -45,6 +45,12 @@ const BUY: Item[] = [
 const MAKE: Item[] = [
   { href: '/make', label: { en: 'Production orders', ar: 'أوامر الإنتاج' }, icon: Factory }, { href: '/make/boms', label: { en: 'Recipes', ar: 'الوصفات' }, icon: ListTree },
 ];
+const PROJ: Item[] = [
+  { href: '/projects', label: { en: 'Projects', ar: 'المشاريع' }, icon: FolderKanban },
+];
+const MKT: Item[] = [
+  { href: '/marketing', label: { en: 'Campaigns', ar: 'الحملات' }, icon: Megaphone },
+];
 const BOOKS: Item[] = [
   { href: '/books', label: { en: 'Journal', ar: 'دفتر اليومية' }, icon: BookOpen }, { href: '/books/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: Landmark }, { href: '/books/chart', label: { en: 'Chart of accounts', ar: 'دليل الحسابات' }, icon: ListTree },
 ];
@@ -53,22 +59,24 @@ const PHONE: Item[] = [CRM[0]!, CRM[2]!, CRM[6]!, CRM[1]!];
 const PHONE_DESK: Item[] = [DESK[0]!];
 const PHONE_BUY: Item[] = [BUY[0]!, BUY[1]!];
 const PHONE_MAKE: Item[] = [MAKE[0]!, MAKE[1]!];
+const PHONE_PROJ: Item[] = [PROJ[0]!];
+const PHONE_MKT: Item[] = [MKT[0]!];
 const PHONE_BOOKS: Item[] = [BOOKS[0]!, BOOKS[1]!, BOOKS[2]!];
 const PHONE_HR: Item[] = [HR[0]!, HR[3]!, HR[4]!, HR[5]!];
 
 function useItems() {
-  const { session } = useSession(); const path = usePathname(); const module = path.startsWith('/overview') ? 'overview' as const : path.startsWith('/hr') ? 'hr' as const : path.startsWith('/shop') ? 'shop' as const : path.startsWith('/desk') ? 'desk' as const : path.startsWith('/buy') ? 'buy' as const : path.startsWith('/books') ? 'books' as const : path.startsWith('/make') ? 'make' as const : 'crm' as const;
+  const { session } = useSession(); const path = usePathname(); const module = path.startsWith('/overview') ? 'overview' as const : path.startsWith('/hr') ? 'hr' as const : path.startsWith('/shop') ? 'shop' as const : path.startsWith('/desk') ? 'desk' as const : path.startsWith('/buy') ? 'buy' as const : path.startsWith('/books') ? 'books' as const : path.startsWith('/make') ? 'make' as const : path.startsWith('/projects') ? 'projects' as const : path.startsWith('/marketing') ? 'marketing' as const : 'crm' as const;
   const [rights, setRights] = useState({ recruit: false, payroll: false, setup: false }); const [sr, setSr] = useState({ orders: false, catalog: false, inventory: false, customers: false, promo: false, reports: false, settings: false });
   useEffect(() => { let alive = true; void hr.me().then((m) => { if (alive) setRights({ recruit: m.canRecruit, payroll: m.canPayroll, setup: m.canEditEmployees }); }).catch(() => undefined); void shop.me().then((m) => { if (alive) setSr({ orders: m.canOrders, catalog: m.canCatalog, inventory: m.canInventory, customers: m.canCustomers, promo: m.canPromo, reports: m.canReports, settings: m.canSettings }); }).catch(() => undefined); return () => { alive = false; }; }, [session?.user.id]);
   const can = (i: Item) => (!i.admin || session?.isAdmin) && (!i.object || session?.can[i.object]?.read) && (!i.hrRight || rights[i.hrRight]) && (!i.shopRight || sr[i.shopRight]);
-  const nav = module === 'hr' ? HR : module === 'shop' ? SHOP : module === 'desk' ? DESK : module === 'buy' ? BUY : module === 'books' ? BOOKS : module === 'make' ? MAKE : CRM; const ph = module === 'hr' ? PHONE_HR : module === 'shop' ? PHONE_SHOP : module === 'desk' ? PHONE_DESK : module === 'buy' ? PHONE_BUY : module === 'books' ? PHONE_BOOKS : module === 'make' ? PHONE_MAKE : PHONE;
+  const nav = module === 'hr' ? HR : module === 'shop' ? SHOP : module === 'desk' ? DESK : module === 'buy' ? BUY : module === 'books' ? BOOKS : module === 'make' ? MAKE : module === 'projects' ? PROJ : module === 'marketing' ? MKT : CRM; const ph = module === 'hr' ? PHONE_HR : module === 'shop' ? PHONE_SHOP : module === 'desk' ? PHONE_DESK : module === 'buy' ? PHONE_BUY : module === 'books' ? PHONE_BOOKS : module === 'make' ? PHONE_MAKE : module === 'projects' ? PHONE_PROJ : module === 'marketing' ? PHONE_MKT : PHONE;
   return { module, crm: nav.filter(can), admin: session?.isAdmin ? ADMIN : [], phone: ph.filter(can) };
 }
-function ModuleSwitch({ module }: { module: 'crm' | 'hr' | 'shop' | 'desk' | 'buy' | 'make' | 'books' | 'overview' }) {
+function ModuleSwitch({ module }: { module: 'crm' | 'hr' | 'shop' | 'desk' | 'buy' | 'make' | 'projects' | 'marketing' | 'books' | 'overview' }) {
   const { L } = useI18n(); const { c } = useTheme();
   return (
     <View role="group" aria-label={L({ en: 'Module', ar: 'الوحدة' })} style={{ flexDirection: 'row', flexWrap: 'wrap', backgroundColor: c['surface-2'], borderRadius: radius.md, padding: 2 }}>
-      {([['overview', '/overview', { en: 'Overview', ar: 'نظرة' }], ['crm', '/crm', { en: 'CRM', ar: 'العملاء' }], ['hr', '/hr', { en: 'HR', ar: 'الموارد' }], ['shop', '/shop', { en: 'Shop', ar: 'المتجر' }], ['desk', '/desk', { en: 'Support', ar: 'الدعم' }], ['buy', '/buy', { en: 'Buy', ar: 'المشتريات' }], ['make', '/make', { en: 'Make', ar: 'التصنيع' }], ['books', '/books', { en: 'Books', ar: 'الحسابات' }]] as const).map(([m, href, label]) => (
+      {([['overview', '/overview', { en: 'Overview', ar: 'نظرة' }], ['crm', '/crm', { en: 'CRM', ar: 'العملاء' }], ['hr', '/hr', { en: 'HR', ar: 'الموارد' }], ['shop', '/shop', { en: 'Shop', ar: 'المتجر' }], ['desk', '/desk', { en: 'Support', ar: 'الدعم' }], ['buy', '/buy', { en: 'Buy', ar: 'المشتريات' }], ['make', '/make', { en: 'Make', ar: 'التصنيع' }], ['projects', '/projects', { en: 'Projects', ar: 'المشاريع' }], ['marketing', '/marketing', { en: 'Marketing', ar: 'التسويق' }], ['books', '/books', { en: 'Books', ar: 'الحسابات' }]] as const).map(([m, href, label]) => (
         <Link key={m} href={href as never} asChild><Pressable role="link" aria-current={module === m ? 'page' : undefined} style={{ flexGrow: 1, flexBasis: 64, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm + 2, backgroundColor: module === m ? c.surface : 'transparent' }}><Text variant="label" weight={module === m ? '600' : '500'} tone={module === m ? 'text' : 'text-muted'}>{L(label)}</Text></Pressable></Link>
       ))}
     </View>
@@ -97,7 +105,7 @@ function NavList({ items, onNavigate }: { items: Item[]; onNavigate?: () => void
   return (
     <View style={{ gap: 2 }}>
       {items.map((i) => {
-        const on = ['/crm', '/hr', '/shop', '/desk', '/buy', '/make', '/books'].includes(i.href) ? path === i.href : path === i.href || path.startsWith(`${i.href}/`); const Icon = i.icon;
+        const on = ['/crm', '/hr', '/shop', '/desk', '/buy', '/make', '/projects', '/marketing', '/books'].includes(i.href) ? path === i.href : path === i.href || path.startsWith(`${i.href}/`); const Icon = i.icon;
         return (
           <Link key={i.href} href={i.href as never} asChild>
             <Pressable role="link" aria-current={on ? 'page' : undefined} onPress={onNavigate} style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 40, paddingHorizontal: space[3], borderRadius: radius.md, backgroundColor: on ? c['accent-soft'] : 'transparent' }}>
@@ -126,7 +134,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}>
         {skip}
         <View role="navigation" aria-label={L({ en: 'Main', ar: 'الرئيسية' })} style={{ width: layout.sidebar, borderEndWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: space[3], gap: space[3] }}>
-          <Row gap={2}><View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" tone="on-accent" weight="600">S</Text></View><Text variant="h3">{L(BRAND.name)}</Text><Badge label={module === 'hr' ? 'HR' : module === 'desk' ? L({ en: 'Support', ar: 'الدعم' }) : module === 'buy' ? L({ en: 'Buy', ar: 'المشتريات' }) : module === 'books' ? L({ en: 'Books', ar: 'الحسابات' }) : module === 'make' ? L({ en: 'Make', ar: 'التصنيع' }) : module === 'shop' ? 'Shop' : 'CRM'} tone="accent" /></Row>
+          <Row gap={2}><View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" tone="on-accent" weight="600">S</Text></View><Text variant="h3">{L(BRAND.name)}</Text><Badge label={module === 'hr' ? 'HR' : module === 'desk' ? L({ en: 'Support', ar: 'الدعم' }) : module === 'buy' ? L({ en: 'Buy', ar: 'المشتريات' }) : module === 'books' ? L({ en: 'Books', ar: 'الحسابات' }) : module === 'make' ? L({ en: 'Make', ar: 'التصنيع' }) : module === 'projects' ? L({ en: 'Projects', ar: 'المشاريع' }) : module === 'marketing' ? L({ en: 'Marketing', ar: 'التسويق' }) : module === 'shop' ? 'Shop' : 'CRM'} tone="accent" /></Row>
           <ModuleSwitch module={module} />
           <ScrollView contentContainerStyle={{ gap: space[4] }}>
             <NavList items={crm} />

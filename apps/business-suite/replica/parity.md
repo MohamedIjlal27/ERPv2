@@ -183,3 +183,9 @@ Verdict: still **not shippable** (must-haves open, no real mail relay, payment p
 Three new modules (suppliers and purchase orders, a double-entry ledger with reports and a VAT summary, bills of materials and production orders). Feature score **87.5%**; must-haves done **86 of 98** (the 11 new rows are all done; the 12 still open are the same ones as before). Verdict unchanged: **not shippable** (your accounts, devices, and accountant or legal review are still needed; accounting figures in particular must be reviewed by your accountant before any VAT return or accounts rely on them).
 
 Not started: projects and time tracking, marketing campaigns and email lists, a customer help portal for the service desk, warehouse locations and transfers, bank reconciliation, fixed assets and depreciation, payroll postings to the ledger.
+
+## Round 6 (2026-12-10): projects, marketing, help portal
+
+Feature score **88.0%**; must-haves done **90 of 102** (the same 12 are open). The suite now has these modules: CRM, Shop, HR, Support (with a public help page), Purchasing, Manufacturing, Projects, Marketing, Accounting. Verdict unchanged: **not shippable** (your accounts, devices and accountant or legal review are still needed).
+
+Not started: warehouse locations and transfers, bank reconciliation, fixed assets and depreciation, payroll postings to the ledger, quotes and invoices to customers from CRM, subscriptions, a document or knowledge base, e-signature.

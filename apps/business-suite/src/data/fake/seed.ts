@@ -48,12 +48,16 @@ export function seed(now = new Date()): Db {
     { id: 'ps-acctview', name: 'Accounts viewer', grants: { accounting: { read: true } }, fields: {} },
     { id: 'ps-planner', name: 'Production planner', grants: { manufacturing: { read: true, create: true, edit: true }, shop_catalog: { read: true } }, fields: {} },
     { id: 'ps-floor', name: 'Production floor', grants: { manufacturing: { read: true, complete: true }, shop_catalog: { read: true } }, fields: {} },
+    { id: 'ps-projmember', name: 'Project member', grants: { project: { read: true, log: true }, account: { read: true } }, fields: {} },
+    { id: 'ps-projmgr', name: 'Project manager', grants: { project: { read: true, log: true, create: true, edit: true, view_all: true }, account: { read: true } }, fields: {} },
+    { id: 'ps-marketer', name: 'Marketer', grants: { campaign: { read: true, create: true, edit: true }, contact: { read: true }, lead: { read: true } }, fields: {} },
+    { id: 'ps-marketmgr', name: 'Marketing manager', grants: { campaign: { read: true, create: true, edit: true, send: true }, contact: { read: true }, lead: { read: true } }, fields: {} },
     { id: 'ps-ro', name: 'Read only', grants: Object.fromEntries([...money, 'contact', 'product', 'activity'].map((o) => [o, { read: true, view_all: o !== 'product' }])), fields: {} },
   ];
   const u = (id: string, name: string, role: string | null, admin: boolean, setIds: string[]): UserRow => ({ id, name, email: `${name.toLowerCase()}@demo.example`, role_id: role, is_admin: admin, active: true, set_ids: setIds });
   const users: UserRow[] = [
-    u('u-noura', 'Noura', 'r-ceo', true, []), u('u-hamad', 'Hamad', 'r-ceo', false, ['ps-mgr', 'ps-pay', 'ps-accountant']), u('u-karim', 'Karim', 'r-mgr', false, ['ps-supportlead', 'ps-mgr', 'ps-buyer']), u('u-layla', 'Layla', 'r-mgr2', false, ['ps-mgr']),
-    u('u-maya', 'Maya', 'r-rep', false, ['ps-support', 'ps-rep']), u('u-omar', 'Omar', 'r-rep', false, ['ps-support', 'ps-rep']), u('u-sana', 'Sana', 'r-rep', false, ['ps-ro']), u('u-dana', 'Dana', 'r-hr', false, ['ps-hr']),
+    u('u-noura', 'Noura', 'r-ceo', true, []), u('u-hamad', 'Hamad', 'r-ceo', false, ['ps-mgr', 'ps-pay', 'ps-accountant']), u('u-karim', 'Karim', 'r-mgr', false, ['ps-supportlead', 'ps-mgr', 'ps-buyer', 'ps-projmgr', 'ps-marketmgr']), u('u-layla', 'Layla', 'r-mgr2', false, ['ps-mgr']),
+    u('u-maya', 'Maya', 'r-rep', false, ['ps-support', 'ps-rep', 'ps-projmember', 'ps-marketer']), u('u-omar', 'Omar', 'r-rep', false, ['ps-support', 'ps-rep', 'ps-projmember']), u('u-sana', 'Sana', 'r-rep', false, ['ps-ro']), u('u-dana', 'Dana', 'r-hr', false, ['ps-hr']),
     u('u-sami', 'Sami', 'r-shop', false, ['ps-shop', 'ps-purchmgr', 'ps-acctview', 'ps-planner']), u('u-reem', 'Reem', 'r-shop', false, ['ps-shopstaff', 'ps-stores', 'ps-floor']),
   ];
   const defs: CustomFieldDef[] = [

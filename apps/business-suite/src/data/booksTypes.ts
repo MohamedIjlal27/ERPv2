@@ -72,3 +72,42 @@ export interface ManufacturingApi {
   /** every variant with its SKU and product name (for the pickers) and how many are free to use now */
   variants(): Promise<{ id: string; sku: string; product: string; cost_fils: number | null; free: number }[]>;
 }
+
+export type ProjectStatus = 'planned' | 'active' | 'on_hold' | 'done' | 'cancelled';
+export type TaskStatus = 'todo' | 'doing' | 'done';
+export interface Project { id: string; code: string; name: string; account_id: string | null; owner_id: string | null; status: ProjectStatus; start_on: string | null; due_on: string | null; budget_minutes: number | null; hourly_rate_fils: number | null; note: string; version: number }
+export interface ProjectTask { id: string; project_id: string; title: string; assignee_id: string | null; status: TaskStatus; due_on: string | null; estimate_minutes: number | null }
+export interface TimeEntry { id: string; project_id: string; task_id: string | null; user_id: string; work_date: string; minutes: number; note: string; billable: boolean }
+export interface ProjectSummary { minutes: number; billable_minutes: number; budget_minutes: number | null; tasks: number; tasks_done: number; billable_fils: number | null; by_person: { user_id: string; minutes: number }[] }
+export type ProjectPatch = Partial<Pick<Project, 'name' | 'account_id' | 'owner_id' | 'status' | 'start_on' | 'due_on' | 'budget_minutes' | 'hourly_rate_fils' | 'note'>>;
+export interface ProjectsMe { canRead: boolean; canLog: boolean; canCreate: boolean; canEdit: boolean; canViewAll: boolean }
+/** Projects, tasks and time tracking. A person records their own time; the hourly rate and billable value are for people who manage projects. */
+export interface ProjectsApi {
+  me(): Promise<ProjectsMe>;
+  projects(): Promise<Project[]>;
+  saveProject(id: string | null, patch: ProjectPatch, version?: number): Promise<string>;
+  tasks(projectId: string): Promise<ProjectTask[]>;
+  saveTask(id: string | null, patch: Partial<Omit<ProjectTask, 'id'>> & { project_id?: string }): Promise<string>;
+  deleteTask(id: string): Promise<void>;
+  setTaskStatus(id: string, status: TaskStatus): Promise<void>;
+  time(projectId: string): Promise<TimeEntry[]>;
+  logTime(projectId: string, taskId: string | null, date: string, minutes: number, note: string, billable: boolean): Promise<string>;
+  deleteTime(id: string): Promise<void>;
+  summary(projectId: string): Promise<ProjectSummary>;
+}
+
+export type CampaignStatus = 'draft' | 'sent' | 'cancelled';
+export interface Campaign { id: string; name: string; subject: string; body: string; audience: 'contacts' | 'leads' | 'both'; status: CampaignStatus; recipients: number; skipped: number; unsubscribed: number; sent_at: string | null; version: number }
+export interface MarketingMe { canRead: boolean; canCreate: boolean; canEdit: boolean; canSend: boolean }
+/** Email campaigns to people who have given marketing consent. Nobody without active consent is emailed; every email carries an unsubscribe link that works without signing in. */
+export interface MarketingApi {
+  me(): Promise<MarketingMe>;
+  campaigns(): Promise<Campaign[]>;
+  saveCampaign(id: string | null, patch: Partial<Pick<Campaign, 'name' | 'subject' | 'body' | 'audience'>>): Promise<string>;
+  /** how many people the campaign would reach now, and how many it would not (no email, no consent, opted out) */
+  audience(id: string): Promise<{ eligible: number; not_eligible: number }>;
+  launch(id: string): Promise<number>;
+  cancel(id: string): Promise<void>;
+  /** the link in the email: no sign-in */
+  unsubscribe(token: string): Promise<void>;
+}

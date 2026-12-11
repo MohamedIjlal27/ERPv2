@@ -47,3 +47,48 @@ describe.skipIf(!port)('Supabase adapter (manufacturing) against the real databa
     await k.as('sana@demo.ae'); expect(await k.manufacturing.boms().catch(() => [])).toEqual([]); await k.as('bea@other.ae'); expect(await k.manufacturing.orders()).toEqual([]);
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (projects) against the real database', () => {
+  let k: Kit; const today = () => new Date().toISOString().slice(0, 10);
+  beforeAll(() => { k = makeKit(port); });
+  it('manager runs a project, members log only their own time, the rate stays hidden, closed projects take no time', async () => {
+    await k.as('karim@demo.ae'); const users = await k.api.users(); const maya = users.find((u) => u.name === 'Maya')!.id; expect(await k.code(k.projects.saveProject(null, { name: ' ' }))).toBe('INVALID_INPUT');
+    const pid = await k.projects.saveProject(null, { name: 'Int rollout', status: 'active', budget_minutes: 600, hourly_rate_fils: 15000 }); const t1 = await k.projects.saveTask(null, { project_id: pid, title: 'Install tills', assignee_id: maya }); const t2 = await k.projects.saveTask(null, { project_id: pid, title: 'Train staff' });
+    await k.as('maya@demo.ae'); expect(await k.code(k.projects.saveProject(null, { name: 'Nope' }))).toBe('FORBIDDEN'); expect((await k.projects.projects()).find((p) => p.id === pid)!.hourly_rate_fils).toBeNull(); await k.projects.setTaskStatus(t1, 'doing'); expect(await k.code(k.projects.setTaskStatus(t2, 'done'))).toBe('FORBIDDEN');
+    await k.projects.logTime(pid, t1, today(), 120, 'tills', true); await k.projects.logTime(pid, null, today(), 60, 'meeting', false); expect(await k.code(k.projects.logTime(pid, null, today(), 0, '', true))).toBe('INVALID_INPUT'); expect((await k.projects.summary(pid)).billable_fils).toBeNull();
+    await k.as('karim@demo.ae'); const s = await k.projects.summary(pid); expect([s.minutes, s.billable_minutes, s.billable_fils]).toEqual([180, 120, 30000]); expect((await k.projects.time(pid)).length).toBe(2);
+    await k.projects.saveProject(pid, { status: 'done' }); await k.as('maya@demo.ae'); expect(await k.code(k.projects.logTime(pid, null, today(), 30, '', true))).toBe('PROJECT_CLOSED'); await k.as('sana@demo.ae'); expect(await k.projects.projects().catch(() => [])).toEqual([]); await k.as('bea@other.ae'); expect(await k.projects.projects()).toEqual([]);
+  });
+});
+
+describe.skipIf(!port)('Supabase adapter (marketing) against the real database', () => {
+  let k: Kit;
+  beforeAll(() => { k = makeKit(port); });
+  it('consent decides who is emailed, rights are separate, unsubscribe works without signing in', async () => {
+    await k.as('karim@demo.ae'); const lead = await k.api.create('lead', { last_name: 'Mkt', company_name: 'Mkt Co', email: 'mkt.lead@example.test' }); await k.api.setConsent('lead', lead, 'marketing', true, 'web form');
+    const nolead = await k.api.create('lead', { last_name: 'NoConsent', company_name: 'No Co', email: 'noconsent@example.test' }); void nolead;
+    await k.as('maya@demo.ae'); const c = await k.marketing.saveCampaign(null, { name: 'Int campaign', subject: 'Hello', body: 'Offer', audience: 'leads' }); expect(await k.code(k.marketing.saveCampaign(null, { name: ' ' }))).toBe('INVALID_INPUT'); const a = await k.marketing.audience(c); expect(a.eligible).toBeGreaterThanOrEqual(1); expect(await k.code(k.marketing.launch(c))).toBe('FORBIDDEN');
+    await k.as('karim@demo.ae'); const n = await k.marketing.launch(c); expect(n).toBe(a.eligible); expect(await k.code(k.marketing.launch(c))).toBe('INVALID_STATE'); expect(await k.code(k.marketing.saveCampaign(c, { name: 'x' }))).toBe('LOCKED');
+    const sent = await k.svc.from('email_event').select('*').eq('kind', 'campaign'); const row = (sent.data as { to_email: string; payload: { token: string; campaign_id: string } }[]).find((r) => r.to_email === 'mkt.lead@example.test' && r.payload.campaign_id === c)!; expect(row).toBeTruthy();
+    k.anon(); await k.marketing.unsubscribe(row.payload.token); await k.marketing.unsubscribe(row.payload.token); expect(await k.code(k.marketing.unsubscribe('nope'))).toBe('NOT_FOUND');
+    await k.as('karim@demo.ae'); expect((await k.marketing.campaigns()).find((x) => x.id === c)!.unsubscribed).toBe(1); expect((await k.api.consents('lead', lead)).some((x) => x.purpose === 'marketing' && x.granted && !x.withdrawn_at)).toBe(false);
+    const c2 = await k.marketing.saveCampaign(null, { name: 'Second', subject: 's', body: 'b', audience: 'leads' }); expect((await k.marketing.audience(c2)).eligible).toBe(a.eligible - 1); await k.marketing.cancel(c2);
+    await k.as('sana@demo.ae'); expect(await k.marketing.campaigns().catch(() => [])).toEqual([]); await k.as('bea@other.ae'); expect(await k.marketing.campaigns()).toEqual([]);
+  });
+});
+
+describe.skipIf(!port)('Supabase adapter (help portal) against the real database', () => {
+  let k: Kit;
+  beforeAll(() => { k = makeKit(port); });
+  it('an administrator opens the portal; a customer opens, follows and replies with a private link; staff see it; limits and closing hold', async () => {
+    await k.as('karim@demo.ae'); expect(await k.code(k.desk.savePortal(true, 'int-help'))).toBe('FORBIDDEN'); await k.as('noura@demo.ae'); expect(await k.code(k.desk.savePortal(true, ''))).toBe('INVALID_INPUT'); await k.desk.savePortal(true, 'int-help'); expect((await k.desk.portal()).slug).toBe('int-help');
+    k.anon(); const v = { name: 'Int Customer', email: 'Int.Customer@Example.Test', subject: 'Cannot print', message: 'The printer jams.' }; expect(await k.code(k.portal.create('nope', v))).toBe('PORTAL_CLOSED'); expect(await k.code(k.portal.create('int-help', { ...v, email: 'x' }))).toBe('INVALID_INPUT');
+    const r = await k.portal.create('int-help', v); expect(r.token).toMatch(/^[0-9a-f]{32}$/); expect((await k.portal.status('int-help', r.number, r.token)).status).toBe('open'); expect(await k.code(k.portal.status('int-help', r.number, '0'.repeat(32)))).toBe('NOT_FOUND');
+    await k.portal.reply('int-help', r.number, r.token, 'It is the left tray.'); expect((await k.portal.status('int-help', r.number, r.token)).replies.length).toBe(1); expect(await k.code(k.portal.reply('int-help', r.number, '1'.repeat(32), 'x'))).toBe('NOT_FOUND');
+    for (let i = 0; i < 4; i++) await k.portal.create('int-help', { ...v, subject: `again ${i}` }); expect(await k.code(k.portal.create('int-help', v))).toBe('RATE_LIMITED');
+    await k.as('karim@demo.ae'); const t = (await k.desk.tickets()).find((x) => x.number === r.number)!; expect([t.requester_name, t.requester_email]).toEqual(['Int Customer', 'int.customer@example.test']); expect((await k.desk.comments(t.id)).some((c) => c.from_customer)).toBe(true);
+    await k.desk.addComment(t.id, 'Please try the left tray.', false); k.anon(); expect((await k.portal.status('int-help', r.number, r.token)).replies.length).toBe(2);
+    await k.as('karim@demo.ae'); await k.desk.saveTicket(t.id, { status: 'closed' }, t.version); k.anon(); expect(await k.code(k.portal.reply('int-help', r.number, r.token, 'thanks'))).toBe('TICKET_CLOSED');
+    await k.as('noura@demo.ae'); await k.desk.savePortal(false, 'int-help'); k.anon(); expect(await k.code(k.portal.create('int-help', v))).toBe('PORTAL_CLOSED');
+  });
+});

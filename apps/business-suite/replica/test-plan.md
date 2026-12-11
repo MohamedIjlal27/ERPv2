@@ -209,3 +209,13 @@ Found and fixed on the way: the SQL and TypeScript price functions disagreed on 
 | Through the real database | 52 pass; through the Node server 73 pass (adds purchasing, accounting and manufacturing flows with every permission case) |
 | Browser at 390 and 1440 with axe | purchase order through receiving, payment, journal and reports; manual entry that must balance, reversal, chart; recipe, production order, floor confirmation |
 Found and fixed on the way: the balance check at commit must run as the table owner (it was refused for normal users), and an explicit null date must fall back to today.
+
+## Projects, marketing and the help portal
+
+| Layer | Result |
+| --- | --- |
+| Unit and demo store | all three modules incl. rights, limits and the public paths; email text for campaigns and portal mails |
+| Database | `79_projects` (31), `81_marketing` (23), `82_help_portal` (28); the whole suite passes |
+| Through the real database | 55 pass; through the Node server 76 pass |
+| Browser at 390 and 1440 with axe | projects (manager, member time, hidden rate), marketing (marketer cannot send, send, unsubscribe link, invalid link), help page end to end |
+Found and fixed on the way: an effect that re-ran on every render (a new error function each time) froze the help page; "not found" instead of "forbidden" for another person's time entry so existence does not leak; `null = x` is not false in SQL, so a task with no assignee was editable by anyone until fixed with `coalesce`.

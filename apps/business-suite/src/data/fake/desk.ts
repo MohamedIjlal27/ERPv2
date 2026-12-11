@@ -1,10 +1,10 @@
 import { DEFAULT_SLA, dueAt } from '@/core/desk';
 import { ApiError } from '../types';
-import { TICKET_PRIORITIES, TICKET_STATUSES, type DeskApi, type SlaHours, type Ticket, type TicketComment, type TicketPatch } from '../deskTypes';
+import { TICKET_PRIORITIES, TICKET_STATUSES, type DeskApi, type PortalApi, type SlaHours, type Ticket, type TicketComment, type TicketPatch } from '../deskTypes';
 import { fakeApi, hrHost, notifyChange } from './index';
 
 const KEY = 'bs:fake:desk:v1';
-interface Db { v: 1; next: number; sla: SlaHours; tickets: Ticket[]; comments: (TicketComment & { company_ticket: string })[] }
+interface Db { v: 1; portal?: { enabled: boolean; slug: string | null }; tokens?: Record<string, string>; next: number; sla: SlaHours; tickets: Ticket[]; comments: (TicketComment & { company_ticket: string })[] }
 
 function seedDb(now = new Date()): Db {
   const at = (h: number) => new Date(now.getTime() + h * 3_600_000).toISOString();
@@ -68,8 +68,33 @@ export const fakeDesk: DeskApi = {
     if (!internal && !t.first_response_at) t.first_response_at = c.created_at; t.updated_at = c.created_at; save(); return c.id;
   },
   async sla() { need(who().h.can('ticket', 'read')); return { ...db.sla }; },
+  async portal() { need(who().h.can('ticket', 'read')); return { ...(db.portal ?? { enabled: false, slug: null }) }; },
+  async savePortal(enabled, slug) {
+    need(who().h.isAdmin); const s = slug.trim().toLowerCase() || null; if (enabled && !s) throw new ApiError('INVALID_INPUT', 'slug'); if (s && !/^[a-z0-9-]{3,40}$/.test(s)) throw new ApiError('INVALID_INPUT', 'slug'); db.portal = { enabled, slug: s }; save();
+  },
   async saveSla(hours) {
     need(who().h.isAdmin); for (const p of TICKET_PRIORITIES) if (!Number.isInteger(hours[p]) || hours[p] < 1 || hours[p] > 720) throw new ApiError('INVALID_INPUT', p);
     db.sla = { ...hours }; save();
+  },
+};
+
+// ---------------------------------------------------------------- the public help portal (demo): same rules and limits as the database functions
+const portalOpen = (slug: string) => { if (!db.portal?.enabled || db.portal.slug !== slug.toLowerCase()) throw new ApiError('PORTAL_CLOSED'); };
+const tokenOk = (token: string) => /^[0-9a-f]{32}$/.test(token);
+const byToken = (number: number, token: string) => { if (!tokenOk(token)) throw new ApiError('NOT_FOUND'); const t = db.tickets.find((x) => x.number === number && db.tokens?.[x.id] === token); if (!t) throw new ApiError('NOT_FOUND'); return t; };
+export const fakePortal: PortalApi = {
+  async create(slug, v) {
+    portalOpen(slug); const name = v.name.trim(), email = v.email.trim().toLowerCase(), subject = v.subject.trim(), message = v.message.trim();
+    if (!name || name.length > 120) throw new ApiError('INVALID_INPUT', 'name'); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) throw new ApiError('INVALID_INPUT', 'email'); if (!subject || subject.length > 200) throw new ApiError('INVALID_INPUT', 'subject'); if (!message || message.length > 5000) throw new ApiError('INVALID_INPUT', 'message');
+    const day = Date.now() - 86_400_000; if (db.tickets.filter((t) => t.requester_email === email && db.tokens?.[t.id] && Date.parse(t.created_at) > day).length >= 5) throw new ApiError('RATE_LIMITED'); if (db.tickets.filter((t) => db.tokens?.[t.id] && Date.parse(t.created_at) > Date.now() - 3_600_000).length >= 200) throw new ApiError('RATE_LIMITED');
+    const now = new Date(); const t: Ticket = { id: `tk-${Date.now().toString(36)}${db.next}`, number: db.next++, subject, description: message, status: 'open', priority: 'normal', category: 'Portal', account_id: null, contact_id: null, owner_id: null, due_at: dueAt(now, 'normal', db.sla), first_response_at: null, resolved_at: null, version: 1, created_at: now.toISOString(), updated_at: now.toISOString(), requester_name: name, requester_email: email };
+    const token = (Date.now().toString(16) + Math.random().toString(16).slice(2) + Math.random().toString(16).slice(2) + '0'.repeat(32)).replace(/[^0-9a-f]/g, '').slice(0, 32); db.tickets.push(t); (db.tokens ??= {})[t.id] = token; save(); return { number: t.number, token };
+  },
+  async status(slug, number, token) { portalOpen(slug); const t = byToken(number, token); return clone({ number: t.number, subject: t.subject, status: t.status, created_at: t.created_at, message: t.description, replies: db.comments.filter((c) => c.ticket_id === t.id && !c.internal).sort((a, b) => a.created_at.localeCompare(b.created_at)).map((c) => ({ from_customer: !!c.from_customer, body: c.body, created_at: c.created_at })) }); },
+  async reply(slug, number, token, body) {
+    portalOpen(slug); const t = byToken(number, token); if (t.status === 'closed') throw new ApiError('TICKET_CLOSED'); const b = body.trim(); if (!b || b.length > 5000) throw new ApiError('INVALID_INPUT', 'body');
+    if (db.comments.filter((c) => c.ticket_id === t.id && c.from_customer && Date.parse(c.created_at) > Date.now() - 86_400_000).length >= 20) throw new ApiError('RATE_LIMITED');
+    db.comments.push({ id: `tc-${Date.now().toString(36)}${db.next++}`, ticket_id: t.id, company_ticket: t.id, author_id: null, body: b, internal: false, created_at: new Date().toISOString(), from_customer: true });
+    if (t.status === 'resolved' || t.status === 'pending') { t.status = 'open'; t.resolved_at = null; } t.updated_at = new Date().toISOString(); save();
   },
 };

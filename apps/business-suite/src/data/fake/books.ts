@@ -2,19 +2,19 @@ import { dubaiDate } from '@kit/dates';
 import { balanceSheetOf, checkPostings, orderPaidPosting, profitAndLossOf, receiptPosting, refundPosting, supplierPaymentPosting, trialBalanceOf, vatSummaryOf, type Entry, type Posting } from '@/core/ledger';
 import { roundHalfEven } from '@/core/money';
 import { ApiError } from '../types';
-import type { AccountingApi, AccountType, Bom, BomLine, JournalEntry, ManufacturingApi, ProductionOrder, JournalLine, LedgerAccount, PoInput, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment } from '../booksTypes';
-import { hrHost, notifyChange } from './index';
+import type { AccountingApi, AccountType, Bom, BomLine, Campaign, MarketingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, TimeEntry, JournalEntry, ManufacturingApi, ProductionOrder, JournalLine, LedgerAccount, PoInput, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment } from '../booksTypes';
+import { hrHost, marketingFeed, marketingWithdraw, notifyChange } from './index';
 import { freeStock, ledgerFeed, moveStock, receiveStock, setVariantCost, shopVariants } from './shop';
 
 const KEY = 'bs:fake:books:v1';
 interface Receipt { id: string; order_id: string; at: string; value_fils: number; vat_fils: number }
 interface Manual { id: string; at: string; date: string; memo: string; source: 'manual' | 'reversal'; reverses: string | null; lines: { account_id: string; debit_fils: number; credit_fils: number; memo: string }[] }
-interface Db { v: 1; seq: number; boms: Bom[]; bomLines: BomLine[]; prod: ProductionOrder[]; suppliers: Supplier[]; orders: PurchaseOrder[]; lines: PurchaseLine[]; payments: (SupplierPayment & { at: string })[]; receipts: Receipt[]; manual: Manual[]; accounts: LedgerAccount[]; locked: string | null }
+interface Db { v: 1; seq: number; campaigns: Campaign[]; sends: { campaign_id: string; type: 'lead' | 'contact'; id: string; email: string; token: string; unsub: boolean }[]; projects: Project[]; ptasks: ProjectTask[]; times: TimeEntry[]; boms: Bom[]; bomLines: BomLine[]; prod: ProductionOrder[]; suppliers: Supplier[]; orders: PurchaseOrder[]; lines: PurchaseLine[]; payments: (SupplierPayment & { at: string })[]; receipts: Receipt[]; manual: Manual[]; accounts: LedgerAccount[]; locked: string | null }
 const CHART: [string, string, string, string, AccountType, string | null][] = [['1000', 'Cash on hand', 'النقد في الصندوق', 'cash', 'asset', 'cash'], ['1010', 'Bank', 'البنك', 'bank', 'asset', 'bank'], ['1100', 'Accounts receivable', 'الذمم المدينة', 'receivable', 'asset', 'receivable'], ['1300', 'Inventory', 'المخزون', 'inventory', 'asset', 'inventory'],
   ['1400', 'VAT recoverable (input)', 'ضريبة القيمة المضافة المستردة', 'vat_input', 'asset', 'vat_input'], ['2000', 'Accounts payable', 'الذمم الدائنة', 'payable', 'liability', 'payable'], ['2100', 'VAT payable (output)', 'ضريبة القيمة المضافة المستحقة', 'vat_output', 'liability', 'vat_output'],
   ['3000', 'Owner\'s equity', 'حقوق الملاك', 'equity', 'equity', 'equity'], ['3100', 'Retained earnings', 'الأرباح المحتجزة', 'retained', 'equity', 'retained'], ['4000', 'Sales', 'المبيعات', 'sales', 'income', 'sales'], ['4900', 'Sales returns', 'مرتجعات المبيعات', 'sales_returns', 'income', 'sales_returns'],
   ['5000', 'Cost of goods sold', 'تكلفة البضاعة المباعة', 'cogs', 'expense', 'cogs'], ['6000', 'Operating expenses', 'المصروفات التشغيلية', 'opex', 'expense', 'opex'], ['6100', 'Bank charges', 'رسوم بنكية', 'bank_charges', 'expense', null]];
-const seedDb = (): Db => ({ v: 1, seq: 0, boms: [], bomLines: [], prod: [], suppliers: [{ id: 'su-1', name: 'Gulf Beans Trading', trn: '100123456700003', email: 'sales@gulfbeans.example', phone: '+97141234567', address: 'Dubai, Al Quoz', payment_days: 45, note: '', active: true, version: 1 }], orders: [], lines: [], payments: [], receipts: [], manual: [],
+const seedDb = (): Db => ({ v: 1, seq: 0, campaigns: [], sends: [], projects: [], ptasks: [], times: [], boms: [], bomLines: [], prod: [], suppliers: [{ id: 'su-1', name: 'Gulf Beans Trading', trn: '100123456700003', email: 'sales@gulfbeans.example', phone: '+97141234567', address: 'Dubai, Al Quoz', payment_days: 45, note: '', active: true, version: 1 }], orders: [], lines: [], payments: [], receipts: [], manual: [],
   accounts: CHART.map(([code, name_en, name_ar, id, type, system_key]) => ({ id: `acc-${id}`, code, name_en, name_ar, type, system_key, active: true })), locked: null });
 let db: Db = load();
 function load(): Db { try { const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null; if (raw) { const p = JSON.parse(raw) as Db; if (p.v === 1) return p; } } catch { /* fresh */ } return seedDb(); }
@@ -158,4 +158,62 @@ export const fakeManufacturing: ManufacturingApi = {
     let cost = 0; for (const l of comps) { const need_ = l.qty * o.runs; moveStock(l.variant_id, -need_, 'adjust', o.number, 'used in production'); cost += need_ * (vs.find((v) => v.id === l.variant_id)?.cost_fils ?? 0); }
     const out = b.yield_qty * o.runs; moveStock(b.variant_id, out, 'receive', o.number, 'made in production'); setVariantCost(b.variant_id, roundHalfEven(cost / out)); Object.assign(o, { status: 'done', produced_qty: out, cost_fils: cost, completed_at: new Date().toISOString(), version: o.version + 1 }); save();
   },
+};
+
+// ---------------------------------------------------------------- projects (demo)
+const isEdit = () => who().can('project', 'edit'); const me_ = () => who().userId; const pnum = () => new Date().toISOString().slice(0, 10);
+export const fakeProjects: ProjectsApi = {
+  async me() { const h = who(); return { canRead: h.can('project', 'read'), canLog: h.can('project', 'log'), canCreate: h.can('project', 'create'), canEdit: h.can('project', 'edit'), canViewAll: h.can('project', 'view_all') }; },
+  async projects() { need(who().can('project', 'read')); return clone([...db.projects].sort((a, b) => b.code.localeCompare(a.code)).map((p) => (isEdit() ? p : { ...p, hourly_rate_fils: null }))); },
+  async saveProject(id, patch, version) {
+    const h = who(); need(h.can('project', id ? 'edit' : 'create')); const cur = id ? db.projects.find((p) => p.id === id) : undefined; if (id && !cur) throw new ApiError('NOT_FOUND'); if (cur && version !== undefined && cur.version !== version) throw new ApiError('STALE_VERSION');
+    const next = { ...(cur ?? { id: '', code: '', name: '', account_id: null, owner_id: me_(), status: 'planned' as const, start_on: null, due_on: null, budget_minutes: null, hourly_rate_fils: null, note: '', version: 0 }), ...patch } as Project;
+    if (!next.name.trim() || next.name.length > 120 || !['planned', 'active', 'on_hold', 'done', 'cancelled'].includes(next.status) || (next.start_on && next.due_on && next.due_on < next.start_on) || (next.budget_minutes != null && (!Number.isInteger(next.budget_minutes) || next.budget_minutes < 1)) || (next.hourly_rate_fils != null && (!Number.isInteger(next.hourly_rate_fils) || next.hourly_rate_fils < 0))) throw new ApiError('INVALID_INPUT', 'values');
+    if (next.owner_id && !h.users.some((u) => u.id === next.owner_id)) throw new ApiError('INVALID_INPUT', 'owner_id'); next.name = next.name.trim(); next.version += 1;
+    if (!cur) { next.id = nid('pj'); next.code = `PRJ-${String(db.projects.length + 1).padStart(4, '0')}`; db.projects.push(next); } else Object.assign(cur, next); h.audit(id ? 'update' : 'create', 'project', next.id); save(); return next.id;
+  },
+  async tasks(projectId) { need(who().can('project', 'read')); return clone(db.ptasks.filter((t) => t.project_id === projectId)); },
+  async saveTask(id, patch) {
+    need(isEdit()); const cur = id ? db.ptasks.find((t) => t.id === id) : undefined; if (id && !cur) throw new ApiError('NOT_FOUND'); const project_id = patch.project_id ?? cur?.project_id; if (!project_id || !db.projects.some((p) => p.id === project_id)) throw new ApiError('INVALID_INPUT', 'project_id');
+    const next = { ...(cur ?? { id: '', project_id, title: '', assignee_id: null, status: 'todo' as const, due_on: null, estimate_minutes: null }), ...patch } as ProjectTask; if (!next.title.trim() || next.title.length > 200 || !['todo', 'doing', 'done'].includes(next.status) || (next.assignee_id && !who().users.some((u) => u.id === next.assignee_id))) throw new ApiError('INVALID_INPUT', 'values');
+    next.title = next.title.trim(); if (!cur) { next.id = nid('pt'); db.ptasks.push(next); } else Object.assign(cur, next); save(); return next.id;
+  },
+  async deleteTask(id) { need(isEdit()); const i = db.ptasks.findIndex((t) => t.id === id); if (i < 0) throw new ApiError('NOT_FOUND'); db.ptasks.splice(i, 1); save(); },
+  async setTaskStatus(id, status) { need(who().can('project', 'read')); const t = db.ptasks.find((x) => x.id === id); if (!t) throw new ApiError('NOT_FOUND'); if (!(isEdit() || t.assignee_id === me_())) throw new ApiError('FORBIDDEN'); if (!['todo', 'doing', 'done'].includes(status)) throw new ApiError('INVALID_INPUT', 'status'); t.status = status; save(); },
+  async time(projectId) { need(who().can('project', 'read')); const all = isEdit() || who().can('project', 'view_all'); return clone(db.times.filter((e) => e.project_id === projectId && (all || e.user_id === me_())).sort((a, b) => b.work_date.localeCompare(a.work_date))); },
+  async logTime(projectId, taskId, date, minutes, note, billable) {
+    need(who().can('project', 'log')); const p = db.projects.find((x) => x.id === projectId); if (!p) throw new ApiError('NOT_FOUND'); if (p.status === 'done' || p.status === 'cancelled') throw new ApiError('PROJECT_CLOSED'); if (taskId && !db.ptasks.some((t) => t.id === taskId && t.project_id === projectId)) throw new ApiError('INVALID_INPUT', 'task_id');
+    const limit = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > limit || date < new Date(Date.now() - 400 * 86_400_000).toISOString().slice(0, 10)) throw new ApiError('INVALID_INPUT', 'date'); if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new ApiError('INVALID_INPUT', 'minutes');
+    const e: TimeEntry = { id: nid('te'), project_id: projectId, task_id: taskId, user_id: me_(), work_date: date, minutes, note: note.slice(0, 300), billable }; db.times.push(e); save(); return e.id;
+  },
+  async deleteTime(id) { need(who().can('project', 'read')); const e = db.times.find((x) => x.id === id); const all = isEdit() || who().can('project', 'view_all'); if (!e || !(all || e.user_id === me_())) throw new ApiError('NOT_FOUND'); if (!(isEdit() || (e.user_id === me_() && e.work_date >= new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)))) throw new ApiError('FORBIDDEN'); db.times = db.times.filter((x) => x.id !== id); save(); },
+  async summary(projectId): Promise<ProjectSummary> {
+    need(who().can('project', 'read')); const p = db.projects.find((x) => x.id === projectId); if (!p) throw new ApiError('NOT_FOUND'); const es = db.times.filter((e) => e.project_id === projectId); const bill = es.filter((e) => e.billable).reduce((s, e) => s + e.minutes, 0); const ts = db.ptasks.filter((t) => t.project_id === projectId); const people = new Map<string, number>(); for (const e of es) people.set(e.user_id, (people.get(e.user_id) ?? 0) + e.minutes);
+    return { minutes: es.reduce((s, e) => s + e.minutes, 0), billable_minutes: bill, budget_minutes: p.budget_minutes, tasks: ts.length, tasks_done: ts.filter((t) => t.status === 'done').length, billable_fils: isEdit() && p.hourly_rate_fils != null ? roundHalfEven((bill * p.hourly_rate_fils) / 60) : null, by_person: isEdit() || who().can('project', 'view_all') ? [...people].map(([user_id, minutes]) => ({ user_id, minutes })).sort((a, b) => b.minutes - a.minutes) : [] };
+  },
+};
+void pnum;
+
+// ---------------------------------------------------------------- marketing (demo)
+const recipients = (audience: Campaign['audience']) => { const seen = new Set<string>(); const out: ReturnType<typeof marketingFeed> = []; for (const p of marketingFeed().filter((x) => audience === 'both' || (audience === 'contacts') === (x.type === 'contact'))) { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email) || !p.consent || p.optedOut || seen.has(p.email)) continue; seen.add(p.email); out.push(p); } return out; };
+const total = (audience: Campaign['audience']) => marketingFeed().filter((x) => audience === 'both' || (audience === 'contacts') === (x.type === 'contact')).length;
+const withUnsubs = (c: Campaign): Campaign => ({ ...c, unsubscribed: db.sends.filter((s) => s.campaign_id === c.id && s.unsub).length });
+export const fakeMarketing: MarketingApi = {
+  async me() { const h = who(); return { canRead: h.can('campaign', 'read'), canCreate: h.can('campaign', 'create'), canEdit: h.can('campaign', 'edit'), canSend: h.can('campaign', 'send') }; },
+  async campaigns() { need(who().can('campaign', 'read')); return clone([...db.campaigns].reverse().map(withUnsubs)); },
+  async saveCampaign(id, patch) {
+    const h = who(); need(h.can('campaign', id ? 'edit' : 'create')); const cur = id ? db.campaigns.find((c) => c.id === id) : undefined; if (id && !cur) throw new ApiError('NOT_FOUND'); if (cur && cur.status !== 'draft') throw new ApiError('LOCKED');
+    const next = { ...(cur ?? { id: '', name: '', subject: '', body: '', audience: 'both' as const, status: 'draft' as const, recipients: 0, skipped: 0, unsubscribed: 0, sent_at: null, version: 0 }), ...patch } as Campaign;
+    if (!next.name.trim() || next.name.length > 120 || next.subject.length > 200 || next.body.length > 5000 || !['contacts', 'leads', 'both'].includes(next.audience)) throw new ApiError('INVALID_INPUT', 'values'); next.name = next.name.trim(); next.version += 1;
+    if (!cur) { next.id = nid('cm'); db.campaigns.push(next); } else Object.assign(cur, next); h.audit(id ? 'update' : 'create', 'campaign', next.id); save(); return next.id;
+  },
+  async audience(id) { need(who().can('campaign', 'read')); const c = db.campaigns.find((x) => x.id === id); if (!c) throw new ApiError('NOT_FOUND'); const n = recipients(c.audience).length; return { eligible: n, not_eligible: Math.max(0, total(c.audience) - n) }; },
+  async launch(id) {
+    const h = who(); need(h.can('campaign', 'send')); const c = db.campaigns.find((x) => x.id === id); if (!c) throw new ApiError('NOT_FOUND'); if (c.status !== 'draft') throw new ApiError('INVALID_STATE', c.status); if (!c.subject.trim() || !c.body.trim()) throw new ApiError('NOT_READY');
+    const rs = recipients(c.audience); if (!rs.length) throw new ApiError('NO_RECIPIENTS'); if (rs.length > 5000) throw new ApiError('TOO_MANY', String(rs.length));
+    for (const r of rs) db.sends.push({ campaign_id: id, type: r.type, id: r.id, email: r.email, token: (nid('tk') + Math.random().toString(16).slice(2)).replace(/[^0-9a-f]/g, '').padEnd(32, '0').slice(0, 32), unsub: false });
+    Object.assign(c, { status: 'sent', recipients: rs.length, skipped: Math.max(0, total(c.audience) - rs.length), sent_at: new Date().toISOString(), version: c.version + 1 }); h.audit('update', 'campaign', id, 'sent'); save(); return rs.length;
+  },
+  async cancel(id) { need(who().can('campaign', 'edit')); const c = db.campaigns.find((x) => x.id === id && x.status === 'draft'); if (!c) throw new ApiError('NOT_FOUND'); c.status = 'cancelled'; c.version++; save(); },
+  async unsubscribe(token) { const s = db.sends.find((x) => x.token === token); if (!/^[0-9a-f]{32}$/.test(token) || !s) throw new ApiError('NOT_FOUND'); if (!s.unsub) { s.unsub = true; marketingWithdraw(s.type, s.id); save(); } },
 };

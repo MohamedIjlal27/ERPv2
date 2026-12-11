@@ -653,3 +653,16 @@ export const notifyChange = () => listeners.forEach((f) => f());
 export function crmHost() {
   return { linkEnabled: () => db.company.settings.commerce_crm_link === true, contacts: () => fakeApi.list('contact'), contactName: (id: string) => { const c = db.contacts.find((x) => x.id === id); return c ? [c.first_name, c.last_name].filter(Boolean).join(' ') : ''; } };
 }
+
+/** what marketing needs from the CRM side: everyone with an email who has active marketing consent and has not opted out (the demo's equivalent of the database function) */
+export function marketingFeed() {
+  const consented = (type: 'lead' | 'contact', rid: string) => db.consents.some((c) => c.subject_type === type && c.subject_id === rid && c.purpose === 'marketing' && c.granted && !c.withdrawn_at);
+  const people = [...db.contacts.filter((c) => !c.anonymised_at).map((c) => ({ type: 'contact' as const, id: c.id, email: c.email, optedOut: !!c.email_opt_out })), ...db.leads.map((l) => ({ type: 'lead' as const, id: l.id, email: l.email, optedOut: !!l.email_opt_out }))];
+  return people.map((p) => ({ ...p, email: p.email.trim().toLowerCase(), consent: consented(p.type, p.id) }));
+}
+/** the unsubscribe link: marketing consent is withdrawn and the person is marked opted out */
+export function marketingWithdraw(type: 'lead' | 'contact', rid: string) {
+  db.consents.forEach((c) => { if (c.subject_type === type && c.subject_id === rid && c.purpose === 'marketing' && !c.withdrawn_at) c.withdrawn_at = nowIso(); });
+  db.consents.push({ id: id('cn'), company_id: db.company.id, subject_type: type, subject_id: rid, purpose: 'marketing', granted: false, proof: 'unsubscribe link', at: nowIso(), withdrawn_at: nowIso() });
+  const row = (type === 'contact' ? db.contacts : db.leads).find((x) => x.id === rid) as { email_opt_out?: boolean } | undefined; if (row) row.email_opt_out = true; save();
+}

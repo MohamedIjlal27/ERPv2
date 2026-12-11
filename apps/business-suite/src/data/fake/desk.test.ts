@@ -39,3 +39,17 @@ describe('service desk (demo)', () => {
     await as('u-noura'); await desk.saveSla({ urgent: 2, high: 8, normal: 24, low: 72 }); expect((await desk.sla()).urgent).toBe(2); expect(await code(desk.saveSla({ urgent: 0, high: 8, normal: 24, low: 72 }))).toBe('INVALID_INPUT');
   });
 });
+
+import { fakePortal as portal } from './desk';
+describe('help portal (demo)', () => {
+  it('open and close by an admin; a customer opens, follows and replies with the private link; limits and staff view', async () => {
+    await as('u-karim'); expect(await code(desk.savePortal(true, 'help-gulf'))).toBe('FORBIDDEN'); await as('u-noura'); expect(await code(desk.savePortal(true, ''))).toBe('INVALID_INPUT'); expect(await code(desk.savePortal(true, 'A B'))).toBe('INVALID_INPUT'); await desk.savePortal(true, 'help-gulf');
+    await fakeApi.signOut(); const v = { name: 'Portal Customer', email: 'Portal.Customer@Example.Test', subject: 'Cannot print', message: 'The printer jams.' };
+    expect(await code(portal.create('nope', v))).toBe('PORTAL_CLOSED'); expect(await code(portal.create('help-gulf', { ...v, name: '' }))).toBe('INVALID_INPUT'); expect(await code(portal.create('help-gulf', { ...v, email: 'x' }))).toBe('INVALID_INPUT');
+    const r = await portal.create('help-gulf', v); expect(r.token).toMatch(/^[0-9a-f]{32}$/); expect((await portal.status('help-gulf', r.number, r.token)).status).toBe('open'); expect(await code(portal.status('help-gulf', r.number, '0'.repeat(32)))).toBe('NOT_FOUND'); expect(await code(portal.status('help-gulf', r.number, 'short'))).toBe('NOT_FOUND');
+    await portal.reply('help-gulf', r.number, r.token, 'It is the left tray.'); expect((await portal.status('help-gulf', r.number, r.token)).replies.length).toBe(1); expect(await code(portal.reply('help-gulf', r.number, '1'.repeat(32), 'x'))).toBe('NOT_FOUND'); expect(await code(portal.reply('help-gulf', r.number, r.token, ' '))).toBe('INVALID_INPUT');
+    for (let i = 0; i < 4; i++) await portal.create('help-gulf', { ...v, subject: `again ${i}` }); expect(await code(portal.create('help-gulf', v))).toBe('RATE_LIMITED');
+    await as('u-karim'); const t = (await desk.tickets()).find((x) => x.number === r.number)!; expect([t.requester_name, t.requester_email]).toEqual(['Portal Customer', 'portal.customer@example.test']); expect((await desk.comments(t.id)).some((c) => c.from_customer)).toBe(true);
+    await desk.saveTicket(t.id, { status: 'closed' }); await fakeApi.signOut(); expect(await code(portal.reply('help-gulf', r.number, r.token, 'thanks'))).toBe('TICKET_CLOSED'); await as('u-noura'); await desk.savePortal(false, 'help-gulf'); await fakeApi.signOut(); expect(await code(portal.create('help-gulf', v))).toBe('PORTAL_CLOSED');
+  });
+});

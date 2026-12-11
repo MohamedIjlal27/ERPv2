@@ -1,8 +1,8 @@
 import { fakeLlm, type LlmAdapter } from '@/core/scoring';
 import { makeSupabaseApi } from '../supabase/crm';
 import { SbCtx } from '../supabase/ctx';
-import { makeSupabaseAccounting, makeSupabaseManufacturing, makeSupabasePurchasing } from '../supabase/books';
-import { makeSupabaseDesk } from '../supabase/desk';
+import { makeSupabaseAccounting, makeSupabaseManufacturing, makeSupabaseMarketing, makeSupabaseProjects, makeSupabasePurchasing } from '../supabase/books';
+import { makeSupabaseDesk, makeSupabasePortal } from '../supabase/desk';
 import { makeSupabaseHr } from '../supabase/hr';
 import { makeSupabaseShop } from '../supabase/shop';
 import type { Sb, SbError, SbFiles, SbQuery, SbResult } from '../supabase/types';
@@ -90,5 +90,5 @@ export function makeServerSb(baseUrl: string, fetchImpl: typeof fetch = (...a) =
 
 export function createServerKit(baseUrl = process.env.EXPO_PUBLIC_API_URL ?? '') {
   const client = makeServerSb(baseUrl); let llm: LlmAdapter = fakeLlm; const ctx = new SbCtx(client);
-  return { api: makeSupabaseApi(ctx, () => llm), hr: makeSupabaseHr(ctx), shop: makeSupabaseShop(ctx), desk: makeSupabaseDesk(ctx), purchasing: makeSupabasePurchasing(ctx), accounting: makeSupabaseAccounting(ctx), manufacturing: makeSupabaseManufacturing(ctx), setLlm: (a: LlmAdapter) => { llm = a; } };
+  return { api: makeSupabaseApi(ctx, () => llm), hr: makeSupabaseHr(ctx), shop: makeSupabaseShop(ctx), desk: makeSupabaseDesk(ctx), purchasing: makeSupabasePurchasing(ctx), accounting: makeSupabaseAccounting(ctx), manufacturing: makeSupabaseManufacturing(ctx), projects: makeSupabaseProjects(ctx), marketing: makeSupabaseMarketing(ctx), portal: makeSupabasePortal(ctx), setLlm: (a: LlmAdapter) => { llm = a; } };
 }
