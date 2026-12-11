@@ -206,3 +206,15 @@ describe.skipIf(!port)('Supabase adapter (full-text search) against the real dat
     await k.desk.deleteArticle(id); await k.as('sana@demo.ae'); expect((await k.api.searchServer!('quillfe')).length).toBe(0);
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (teams) against the real database', () => {
+  it('admin manages; members share; leaving ends it', async () => {
+    const k = makeKit(port); await k.as('noura@demo.ae'); const users = await k.api.users(); const maya = users.find((u) => u.name === 'Maya')!; const omar = users.find((u) => u.name === 'Omar')!;
+    const id = await k.api.saveTeam(null, 'Int Sales', true); expect(await k.code(k.api.saveTeam(null, ' int sales ', true))).toBe('DUPLICATE_NAME');
+    await k.as('maya@demo.ae'); const lid = await k.api.create('lead', { last_name: 'IntTeamShared' }); expect(await k.code(k.api.teams())).toBe('FORBIDDEN');
+    await k.as('omar@demo.ae'); expect((await k.api.list('lead')).some((l) => l.id === lid)).toBe(false);
+    await k.as('noura@demo.ae'); await k.api.setTeamMembers(id, [maya.id, omar.id]); await k.as('omar@demo.ae'); expect((await k.api.list('lead')).some((l) => l.id === lid)).toBe(true);
+    await k.as('noura@demo.ae'); await k.api.setTeamMembers(id, [maya.id]); await k.as('omar@demo.ae'); expect((await k.api.list('lead')).some((l) => l.id === lid)).toBe(false);
+    await k.as('noura@demo.ae'); await k.api.deleteTeam(id); await k.api.remove('lead', lid);
+  });
+});

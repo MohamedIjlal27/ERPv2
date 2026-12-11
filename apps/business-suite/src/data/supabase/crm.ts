@@ -163,6 +163,10 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
     async deleteAssignmentRule(id) { await ctx.write(() => ctx.rpc('assignment_rule_delete', { p_id: id })); },
     async moveAssignmentRule(id, dir) { await ctx.write(() => ctx.rpc('assignment_rule_move', { p_id: id, p_dir: dir })); },
     async reorderStage(id, dir) { await ctx.write(() => ctx.rpc('stage_move', { p_id: id, p_dir: dir })); },
+    async teams() { ctx.me(); if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); return (await ctx.q<R[]>(sb.from('team_v').select('*').order('name'))).map((t) => ({ id: t.id as string, name: t.name as string, sharing: t.sharing === true, memberIds: (t.member_ids as string[]) ?? [] })); },
+    async saveTeam(id, name, sharing) { return ctx.write(() => ctx.rpc<string>('team_save', { p_id: id, p_name: name, p_sharing: sharing })); },
+    async setTeamMembers(id, userIds) { await ctx.write(() => ctx.rpc('team_set_members', { p_team: id, p_users: userIds })); },
+    async deleteTeam(id) { await ctx.write(() => ctx.rpc('team_delete', { p_id: id })); },
     async roles() { ctx.me(); const rows = await ctx.q<R[]>(sb.from('app_role').select('*').order('name')); return rows.map((r) => ({ id: r.id as string, name: r.name as string, parentId: (r.parent_id as string | null) ?? null }) satisfies Role); },
     async permissionSets() {
       if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); const [sets, fields] = await Promise.all([ctx.q<R[]>(sb.from('permission_set').select('*').order('name')), ctx.q<R[]>(sb.from('field_permission').select('*'))]);

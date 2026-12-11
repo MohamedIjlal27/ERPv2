@@ -8,6 +8,7 @@ import type { Account, Activity, AssignmentRule, Company, Consent, Contact, Emai
 import type { SavedReport, UserRow } from '../types';
 
 export interface Db {
+  teams?: { id: string; name: string; sharing: boolean; memberIds: string[] }[];
   v: 4; seq: number; session: string | null; company: Company; users: UserRow[]; roles: Role[]; sets: PermissionSet[]; defs: CustomFieldDef[]; stages: StageDef[];
   leads: Lead[]; accounts: Account[]; contacts: Contact[]; opportunities: Opportunity[]; history: StageHistory[]; products: Product[]; priceLists: PriceList[];
   quotes: Quote[]; quoteLines: QuoteLine[]; activities: Activity[]; notes: Note[]; emails: EmailLog[]; consents: Consent[]; quotas: ForecastQuota[]; rules: AssignmentRule[];

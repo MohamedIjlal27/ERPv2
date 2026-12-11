@@ -117,3 +117,9 @@ test('invoices: credit note and reminders', async ({ page }) => {
   await page.getByText(/INV-\d{4}-\d{6}/).first().click(); await page.getByTestId('credit-invoice').click(); await page.getByLabel(/^Amount to credit/).fill('200'); await page.getByLabel('Reason').fill('Damaged'); await axe(page, 'credit note'); await page.getByTestId('confirm-credit').click();
   await page.getByText(/INV-\d{4}-\d{6}/).first().click(); await expect(page.getByText(/CN-\d{4}-\d{6}/)).toBeVisible(); await page.keyboard.press('Escape'); await page.getByTestId('remind').click(); await expect(page.getByText(/reminder email/)).toBeVisible(); done();
 });
+
+test('teams: an administrator makes a team with members; others cannot open the page', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/admin/teams'); await page.getByRole('heading', { name: 'Teams' }).waitFor(); await axe(page, 'teams empty');
+  await page.getByTestId('new-team').click(); await page.getByLabel('Team name').fill('Sales A'); await page.getByLabel('Maya').check(); await axe(page, 'team dialog'); await page.getByTestId('save-team').click(); await expect(page.getByText('Sales A').first()).toBeVisible(); await expect(page.getByText('Maya').first()).toBeVisible();
+  await switchUser(page, 'u-maya'); await page.goto('/admin/teams'); await expect(page.getByText('Sales A')).toHaveCount(0); done();
+});

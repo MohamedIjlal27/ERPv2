@@ -40,7 +40,7 @@ function me(): { user: UserRow; p: Principal; ctx: AccessContext } {
   if (!user) throw new ApiError('FORBIDDEN', 'signed_out');
   return { user, p: { id: user.id, roleId: user.role_id, isAdmin: user.is_admin, setIds: user.set_ids, active: user.active }, ctx: ctxNow() };
 }
-const ctxNow = (): AccessContext => ({ roles: db.roles, sets: db.sets, users: db.users.map((u) => ({ id: u.id, roleId: u.role_id })), securable: withCustomSecurable(SECURABLE, db.defs) });
+const ctxNow = (): AccessContext => ({ teams: (db.teams ?? []).map((t) => ({ id: t.id, sharing: t.sharing, memberIds: t.memberIds })), roles: db.roles, sets: db.sets, users: db.users.map((u) => ({ id: u.id, roleId: u.role_id })), securable: withCustomSecurable(SECURABLE, db.defs) });
 const admin = () => { const m = me(); if (!m.user.is_admin) throw new ApiError('FORBIDDEN'); return m; };
 
 type AnyRow = Record<string, unknown> & { id: string; owner_id: string | null; version: number; custom: Record<string, unknown>; created_at: string; updated_at: string };
@@ -513,6 +513,14 @@ export const fakeApi: DataApi = {
     if (c.name?.trim()) db.company.name = c.name.trim(); if (c.trn !== undefined) db.company.trn = c.trn; if (c.default_lang) db.company.default_lang = c.default_lang; audit('update', 'company', db.company.id, before, { name: db.company.name, trn: db.company.trn, default_lang: db.company.default_lang }); save();
   },
   async roles() { me(); return clone(db.roles); },
+  async teams() { admin(); return clone(db.teams ?? []); },
+  async saveTeam(id, name, sharing) {
+    admin(); const nm = name.trim(); if (!nm || nm.length > 80) throw new ApiError('INVALID_INPUT', 'name'); db.teams ??= []; if (db.teams.some((t) => t.name.toLowerCase() === nm.toLowerCase() && t.id !== id)) throw new ApiError('DUPLICATE_NAME');
+    if (id) { const t = db.teams.find((x) => x.id === id); if (!t) throw new ApiError('NOT_FOUND'); t.name = nm; t.sharing = sharing; audit('update', 'team', id, null, { name: nm, sharing }); save(); return id; }
+    const t = { id: this_id('tm'), name: nm, sharing, memberIds: [] as string[] }; db.teams.push(t); audit('create', 'team', t.id, null, { name: nm }); save(); return t.id;
+  },
+  async setTeamMembers(id, userIds) { admin(); const t = (db.teams ?? []).find((x) => x.id === id); if (!t) throw new ApiError('NOT_FOUND'); if (userIds.some((u) => !db.users.some((x) => x.id === u && x.active))) throw new ApiError('INVALID_INPUT', 'users'); t.memberIds = [...new Set(userIds)]; audit('update', 'team', id, null, { members: t.memberIds.length }); save(); },
+  async deleteTeam(id) { admin(); if (!(db.teams ?? []).some((t) => t.id === id)) throw new ApiError('NOT_FOUND'); db.teams = (db.teams ?? []).filter((t) => t.id !== id); audit('delete', 'team', id, null, null); save(); },
   async saveRole(id, name, parentId) {
     admin(); const nm = name.trim(); if (!nm) throw new ApiError('INVALID_INPUT', 'name'); if (db.roles.some((r) => r.name.toLowerCase() === nm.toLowerCase() && r.id !== id)) throw new ApiError('DUPLICATE_NAME');
     if (parentId && !db.roles.some((r) => r.id === parentId)) throw new ApiError('INVALID_INPUT', 'parent_id');

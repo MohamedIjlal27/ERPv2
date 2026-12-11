@@ -104,6 +104,11 @@ export interface DataApi {
   saveSettings(s: Company['settings']): Promise<void>;
   saveCompany(c: { name?: string; trn?: string; default_lang?: 'en' | 'ar' }): Promise<void>;
   roles(): Promise<Role[]>;
+  /** teams (administrators): members share each other's CRM records */
+  teams(): Promise<Team[]>;
+  saveTeam(id: string | null, name: string, sharing: boolean): Promise<string>;
+  setTeamMembers(id: string, userIds: string[]): Promise<void>;
+  deleteTeam(id: string): Promise<void>;
   saveRole(id: string | null, name: string, parentId: string | null): Promise<string>;
   deleteRole(id: string): Promise<void>;
   saveStage(id: string | null, patch: Partial<Omit<StageDef, 'id' | 'position'>>): Promise<string>;
@@ -131,3 +136,4 @@ export interface DataApi {
   exportSubject(type: 'lead' | 'contact', id: string): Promise<unknown>;
   deletionRequests(): Promise<{ id: string; subject_type: string; subject_id: string; status: string; requested_at: string }[]>;
 }
+export interface Team { id: string; name: string; sharing: boolean; memberIds: string[] }

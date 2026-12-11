@@ -16,6 +16,8 @@ export interface Role { id: string; name: string; parentId: string | null }
 export interface Principal { id: string; roleId: string | null; isAdmin: boolean; setIds: string[]; active?: boolean }
 export interface AccessContext {
   roles: Role[]; sets: PermissionSet[]; users: Pick<Principal, 'id' | 'roleId'>[];
+  /** teams whose members share CRM records (see TEAM_OBJECTS) */
+  teams?: { id: string; sharing: boolean; memberIds: string[] }[];
   /** per-company securable fields (the base list plus custom fields flagged sensitive); defaults to SECURABLE */
   securable?: Record<string, string[]>;
 }
@@ -46,12 +48,15 @@ export function roleSubtree(roles: Role[], roleId: string | null): Set<string> {
   return out;
 }
 
+/** the objects whose records team members share; HR, accounting and the rest never use teams */
+export const TEAM_OBJECTS = ['lead', 'account', 'contact', 'opportunity', 'quote', 'activity'];
 /** Can this user see a record owned by `ownerId`? Own records, subordinates' records, or view_all. Peers and managers' records are private. */
 export function canSeeRecord(user: Principal, ctx: AccessContext, object: string, ownerId: string | null): boolean {
   if (!can(user, ctx, object, 'read')) return false;
   if (user.isAdmin || can(user, ctx, object, 'view_all') || can(user, ctx, object, 'modify_all')) return true;
   if (ownerId === null) return false;
   if (ownerId === user.id) return true;
+  if (TEAM_OBJECTS.includes(object) && ctx.teams?.some((t) => t.sharing && t.memberIds.includes(user.id) && t.memberIds.includes(ownerId))) return true;
   const owner = ctx.users.find((u) => u.id === ownerId);
   if (!owner?.roleId || !user.roleId) return false;
   const below = roleSubtree(ctx.roles, user.roleId);

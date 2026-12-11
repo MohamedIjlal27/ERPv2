@@ -128,3 +128,13 @@ describe('audit diff', () => {
     expect(diffRecords({ c: { x: 1 } }, { c: { x: 1 } })).toEqual({ before: {}, after: {} });
   });
 });
+
+describe('team sharing', () => {
+  const roles = [{ id: 'r', name: 'Rep', parentId: null }]; const mk = (id: string): Principal => ({ id, roleId: 'r', isAdmin: false, setIds: ['s'], active: true });
+  const ctx = (teams: AccessContext['teams']): AccessContext => ({ roles, sets: [{ id: 's', name: 'S', grants: { lead: { read: true }, employee: { read: true } }, fields: {} }], users: [{ id: 'a', roleId: 'r' }, { id: 'b', roleId: 'r' }, { id: 'c', roleId: 'r' }], teams });
+  it('members of a sharing team see each other\'s CRM records, no one else, nothing outside the CRM', () => {
+    const t = [{ id: 't', sharing: true, memberIds: ['a', 'b'] }];
+    expect(canSeeRecord(mk('a'), ctx(t), 'lead', 'b')).toBe(true); expect(canSeeRecord(mk('a'), ctx(t), 'lead', 'c')).toBe(false); expect(canSeeRecord(mk('c'), ctx(t), 'lead', 'a')).toBe(false);
+    expect(canSeeRecord(mk('a'), ctx(t), 'employee', 'b')).toBe(false); expect(canSeeRecord(mk('a'), ctx([{ id: 't', sharing: false, memberIds: ['a', 'b'] }]), 'lead', 'b')).toBe(false); expect(canSeeRecord(mk('a'), ctx(undefined), 'lead', 'b')).toBe(false);
+  });
+});

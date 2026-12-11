@@ -218,3 +218,14 @@ describe('credit notes and reminders (demo)', () => {
     await as('u-sami'); expect(await code(inv.remind())).toBe('FORBIDDEN');
   });
 });
+
+import { fakeApi as capi } from './index';
+describe('teams (demo)', () => {
+  it('only an administrator manages teams; members share CRM records; leaving ends it', async () => {
+    await as('u-noura'); const id = await capi.saveTeam(null, 'Sales A', true); expect(await code(capi.saveTeam(null, ' sales a ', true))).toBe('DUPLICATE_NAME'); expect(await code(capi.saveTeam(null, '', true))).toBe('INVALID_INPUT'); expect(await code(capi.setTeamMembers(id, ['nope']))).toBe('INVALID_INPUT');
+    await as('u-maya'); const lid = await capi.create('lead', { last_name: 'TeamShared' }); await as('u-omar'); expect((await capi.list('lead')).some((l) => l.id === lid)).toBe(false); expect(await code(capi.teams())).toBe('FORBIDDEN');
+    await as('u-noura'); await capi.setTeamMembers(id, ['u-maya', 'u-omar']); await as('u-omar'); expect((await capi.list('lead')).some((l) => l.id === lid)).toBe(true);
+    await as('u-noura'); await capi.saveTeam(id, 'Sales A', false); await as('u-omar'); expect((await capi.list('lead')).some((l) => l.id === lid)).toBe(false);
+    await as('u-noura'); await capi.deleteTeam(id); expect((await capi.teams()).length).toBe(0); await capi.remove('lead', lid);
+  });
+});
