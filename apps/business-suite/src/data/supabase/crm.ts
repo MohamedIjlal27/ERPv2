@@ -77,6 +77,7 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
     async create(o, values) { return ctx.write(() => ctx.rpc<string>('record_create', { p_object: o, p_values: values })); },
     async update(o, id, patch, version) { return ctx.write(() => ctx.rpc<number>('record_update', { p_object: o, p_id: id, p_patch: patch, p_version: version })); },
     async remove(o, id) { await ctx.write(() => ctx.rpc('record_delete', { p_object: o, p_id: id })); },
+    async searchServer(q) { ctx.me(); return ctx.rpc('search_all', { p_q: q, p_limit: 8 }); },
     async convertLead(id, o) {
       return ctx.write(() => ctx.rpc<{ account_id: string; contact_id: string; opportunity_id: string | null }>('lead_convert', { p_lead: id, p_opts: { create_opportunity: o.createOpportunity, opportunity_name: o.opportunityName ?? '', owner_id: o.ownerId, account_id: o.accountId ?? null, contact_id: o.contactId ?? null } }));
     },

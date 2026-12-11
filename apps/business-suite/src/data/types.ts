@@ -77,6 +77,8 @@ export interface DataApi {
   create(object: ObjectName, values: Record<string, unknown>): Promise<string>;
   update(object: ObjectName, id: string, patch: Record<string, unknown>, version: number): Promise<number>;
   remove(object: ObjectName, id: string): Promise<void>;
+  /** the database's full-text search over everything the person may see (database mode only; the demo store has none) */
+  searchServer?(q: string): Promise<{ kind: string; id: string; title: string; detail: string }[]>;
   convertLead(id: string, opts: ConvertOptions): Promise<{ account_id: string; contact_id: string; opportunity_id: string | null }>;
   moveStage(oppId: string, stageId: string, version: number, lostReason?: string): Promise<Row>;
   saveQuote(id: string | null, input: QuoteInput, version?: number): Promise<string>;

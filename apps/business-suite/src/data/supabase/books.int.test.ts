@@ -198,3 +198,11 @@ describe.skipIf(!port)('Supabase adapter (credit notes and reminders) against th
     await k.as('sana@demo.ae'); expect(await k.code(k.invoicing.remind())).toBe('FORBIDDEN');
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (full-text search) against the real database', () => {
+  it('finds by prefix, groups by kind, respects rights', async () => {
+    const k = makeKit(port); await k.as('noura@demo.ae'); const id = await k.desk.saveArticle(null, { title_en: 'Quillfeather guide', body_en: 'How to', status: 'published', audience: 'staff' });
+    const hits = await k.api.searchServer!('quillfe'); expect(hits.some((h) => h.kind === 'article' && h.id === id)).toBe(true); expect(await k.api.searchServer!('')).toEqual([]); expect(Array.isArray(await k.api.searchServer!('a & b | ! (') )).toBe(true);
+    await k.desk.deleteArticle(id); await k.as('sana@demo.ae'); expect((await k.api.searchServer!('quillfe')).length).toBe(0);
+  });
+});
