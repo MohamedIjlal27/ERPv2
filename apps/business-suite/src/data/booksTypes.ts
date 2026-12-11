@@ -24,7 +24,7 @@ export interface PurchasingApi {
 
 export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
 export interface LedgerAccount { id: string; code: string; name_en: string; name_ar: string; type: AccountType; system_key: string | null; active: boolean }
-export type EntrySource = 'manual' | 'order' | 'refund' | 'receipt' | 'supplier_payment' | 'reversal' | 'payroll' | 'payroll_payment' | 'asset_purchase' | 'depreciation' | 'asset_disposal';
+export type EntrySource = 'manual' | 'order' | 'refund' | 'receipt' | 'supplier_payment' | 'reversal' | 'payroll' | 'payroll_payment' | 'asset_purchase' | 'depreciation' | 'asset_disposal' | 'invoice' | 'invoice_payment';
 export interface JournalEntry { id: string; number: string; entry_date: string; memo: string; source: EntrySource; source_id: string | null; reverses: string | null; created_at: string }
 export interface JournalLine { id: string; entry_id: string; account_id: string; debit_fils: number; credit_fils: number; memo: string }
 export interface JournalLineInput { account_id: string; debit_fils?: number; credit_fils?: number; memo?: string }
@@ -161,4 +161,28 @@ export interface BankApi {
   /** books the other side of a line (a bank charge, interest) against an account and matches it */
   book(lineId: string, accountId: string, memo?: string): Promise<string>;
   summary(asOf: string): Promise<BankSummary>;
+}
+
+export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'void';
+export interface Invoice { id: string; number: string | null; status: InvoiceStatus; account_id: string | null; quote_id: string | null; customer_name: string; customer_trn: string; customer_address: string; issue_date: string | null; due_date: string | null; subtotal_fils: number; vat_fils: number; total_fils: number; paid_fils: number; notes: string; voided_reason: string | null; version: number }
+export interface InvoiceLine { id: string; invoice_id: string; description: string; qty: number; unit_price_fils: number; discount_bp: number; line_net_fils: number }
+export interface InvoicePayment { id: string; invoice_id: string; amount_fils: number; method: 'bank' | 'cash' | 'card' | 'cheque'; ref: string; paid_on: string }
+export interface InvoiceInput { account_id?: string | null; customer_name?: string; customer_trn?: string; customer_address?: string; due_date?: string | null; notes?: string; lines?: { description: string; qty: number; unit_price_fils: number; discount_bp?: number }[] }
+/** Customer invoices (tax invoices, 5% VAT): draft, issue with a number and the ledger entry, take receipts, void. Needs the company TRN to issue. */
+export interface InvoicingApi {
+  me(): Promise<{ canRead: boolean; canCreate: boolean; canEdit: boolean; canIssue: boolean; canPay: boolean }>;
+  invoices(): Promise<Invoice[]>;
+  lines(invoiceId: string): Promise<InvoiceLine[]>;
+  payments(invoiceId: string): Promise<InvoicePayment[]>;
+  save(id: string | null, input: InvoiceInput, version?: number): Promise<string>;
+  /** a draft from an accepted CRM quote; one live invoice per quote */
+  fromQuote(quoteId: string): Promise<string>;
+  remove(id: string): Promise<void>;
+  /** gives the invoice its number and books it; returns the number */
+  issue(id: string, version?: number): Promise<string>;
+  pay(id: string, amountFils: number, method: InvoicePayment['method'], ref?: string, paidOn?: string): Promise<void>;
+  void(id: string, reason: string): Promise<void>;
+  /** for the pickers: customers and accepted quotes the person can see */
+  customers(): Promise<{ id: string; name: string; trn: string }[]>;
+  acceptedQuotes(): Promise<{ id: string; number: string; account_name: string; grand_total: number; invoiced: boolean }[]>;
 }

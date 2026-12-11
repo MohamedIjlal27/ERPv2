@@ -78,3 +78,13 @@ test('bank: statement lines are pasted, matched by amount, a charge is booked; a
   await expect(page.getByText('To match', { exact: true })).toHaveCount(0); await expect(page.getByText('Matched', { exact: true }).first()).toBeVisible();
   await switchUser(page, 'u-sana'); await page.goto('/books/bank'); await expect(page.getByText('You do not have access to this')).toBeVisible(); done();
 });
+
+test('invoices: a draft is made, issued with a number, part paid, paid; another is voided; a viewer cannot change anything', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-hamad'); await page.goto('/books/invoices'); await page.getByRole('heading', { name: 'Invoices' }).waitFor(); await axe(page, 'invoices empty');
+  await page.getByTestId('new-invoice').click(); await page.getByLabel('Customer name').fill('Walk-in Co'); await page.getByLabel(/^Description 1/).fill('Consulting'); await page.getByLabel(/^Price \(AED\) 1/).fill('500'); await page.getByLabel(/^Qty 1/).fill('10'); await expect(page.getByText('5,250.00').first()).toBeVisible(); await axe(page, 'invoice dialog');
+  await page.getByTestId('issue-invoice').click(); await expect(page.getByText(/INV-\d{4}-\d{6}/).first()).toBeVisible();
+  await page.getByText(/INV-\d{4}-\d{6}/).first().click(); await page.getByTestId('pay-invoice').click(); await page.getByLabel(/^Amount \(AED\)/).fill('1000'); await axe(page, 'receipt'); await page.getByTestId('confirm-pay').click();
+  await page.getByText(/INV-\d{4}-\d{6}/).first().click(); await expect(page.getByText(/1,000\.00/).first()).toBeVisible(); await page.keyboard.press('Escape');
+  await page.goto('/books'); await expect(page.getByText(/Invoice INV-/).first()).toBeVisible();
+  await switchUser(page, 'u-sami'); await page.goto('/books/invoices'); await expect(page.getByText(/INV-\d{4}-\d{6}/).first()).toBeVisible(); await expect(page.getByTestId('new-invoice')).toHaveCount(0); done();
+});

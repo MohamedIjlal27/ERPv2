@@ -1,7 +1,7 @@
 import { fakeLlm, type LlmAdapter } from '@/core/scoring';
 import { makeSupabaseApi } from '../supabase/crm';
 import { SbCtx } from '../supabase/ctx';
-import { makeSupabaseAccounting, makeSupabaseManufacturing, makeSupabaseMarketing, makeSupabaseProjects, makeSupabasePurchasing, makeSupabaseWarehouses, makeSupabaseAssets, makeSupabaseBank } from '../supabase/books';
+import { makeSupabaseAccounting, makeSupabaseManufacturing, makeSupabaseMarketing, makeSupabaseProjects, makeSupabasePurchasing, makeSupabaseWarehouses, makeSupabaseAssets, makeSupabaseBank, makeSupabaseInvoicing } from '../supabase/books';
 import { makeSupabaseDesk, makeSupabasePortal } from '../supabase/desk';
 import { makeSupabaseHr } from '../supabase/hr';
 import { makeSupabaseShop } from '../supabase/shop';
@@ -90,5 +90,5 @@ export function makeServerSb(baseUrl: string, fetchImpl: typeof fetch = (...a) =
 
 export function createServerKit(baseUrl = process.env.EXPO_PUBLIC_API_URL ?? '') {
   const client = makeServerSb(baseUrl); let llm: LlmAdapter = fakeLlm; const ctx = new SbCtx(client);
-  return { api: makeSupabaseApi(ctx, () => llm), hr: makeSupabaseHr(ctx), shop: makeSupabaseShop(ctx), desk: makeSupabaseDesk(ctx), purchasing: makeSupabasePurchasing(ctx), accounting: makeSupabaseAccounting(ctx), manufacturing: makeSupabaseManufacturing(ctx), warehouses: makeSupabaseWarehouses(ctx), assets: makeSupabaseAssets(ctx), bank: makeSupabaseBank(ctx), projects: makeSupabaseProjects(ctx), marketing: makeSupabaseMarketing(ctx), portal: makeSupabasePortal(ctx), setLlm: (a: LlmAdapter) => { llm = a; } };
+  return { api: makeSupabaseApi(ctx, () => llm), hr: makeSupabaseHr(ctx), shop: makeSupabaseShop(ctx), desk: makeSupabaseDesk(ctx), purchasing: makeSupabasePurchasing(ctx), accounting: makeSupabaseAccounting(ctx), manufacturing: makeSupabaseManufacturing(ctx), warehouses: makeSupabaseWarehouses(ctx), assets: makeSupabaseAssets(ctx), bank: makeSupabaseBank(ctx), invoicing: makeSupabaseInvoicing(ctx), projects: makeSupabaseProjects(ctx), marketing: makeSupabaseMarketing(ctx), portal: makeSupabasePortal(ctx), setLlm: (a: LlmAdapter) => { llm = a; } };
 }

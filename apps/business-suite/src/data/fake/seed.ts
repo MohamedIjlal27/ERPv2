@@ -44,7 +44,9 @@ export function seed(now = new Date()): Db {
     { id: 'ps-buyer', name: 'Buyer', grants: { purchasing: { read: true, create: true, edit: true }, shop_catalog: { read: true } }, fields: {} },
     { id: 'ps-stores', name: 'Stores', grants: { purchasing: { read: true, receive: true }, shop_catalog: { read: true }, shop_inventory: { edit: true } }, fields: {} },
     { id: 'ps-purchmgr', name: 'Purchasing manager', grants: { purchasing: { read: true, create: true, edit: true, receive: true, pay: true }, shop_catalog: { read: true } }, fields: {} },
-    { id: 'ps-accountant', name: 'Accountant', grants: { accounting: { read: true, post: true, admin: true } }, fields: {} },
+    { id: 'ps-accountant', name: 'Accountant', grants: { accounting: { read: true, post: true, admin: true }, invoice: { read: true, create: true, edit: true, issue: true, pay: true } }, fields: {} },
+    { id: 'ps-billing', name: 'Billing', grants: { invoice: { read: true, create: true, edit: true, issue: true, pay: true }, account: { read: true }, quote: { read: true } }, fields: {} },
+    { id: 'ps-billview', name: 'Billing viewer', grants: { invoice: { read: true } }, fields: {} },
     { id: 'ps-acctview', name: 'Accounts viewer', grants: { accounting: { read: true } }, fields: {} },
     { id: 'ps-planner', name: 'Production planner', grants: { manufacturing: { read: true, create: true, edit: true }, shop_catalog: { read: true } }, fields: {} },
     { id: 'ps-floor', name: 'Production floor', grants: { manufacturing: { read: true, complete: true }, shop_catalog: { read: true } }, fields: {} },
@@ -58,7 +60,7 @@ export function seed(now = new Date()): Db {
   const users: UserRow[] = [
     u('u-noura', 'Noura', 'r-ceo', true, []), u('u-hamad', 'Hamad', 'r-ceo', false, ['ps-mgr', 'ps-pay', 'ps-accountant']), u('u-karim', 'Karim', 'r-mgr', false, ['ps-supportlead', 'ps-mgr', 'ps-buyer', 'ps-projmgr', 'ps-marketmgr']), u('u-layla', 'Layla', 'r-mgr2', false, ['ps-mgr']),
     u('u-maya', 'Maya', 'r-rep', false, ['ps-support', 'ps-rep', 'ps-projmember', 'ps-marketer']), u('u-omar', 'Omar', 'r-rep', false, ['ps-support', 'ps-rep', 'ps-projmember']), u('u-sana', 'Sana', 'r-rep', false, ['ps-ro']), u('u-dana', 'Dana', 'r-hr', false, ['ps-hr']),
-    u('u-sami', 'Sami', 'r-shop', false, ['ps-shop', 'ps-purchmgr', 'ps-acctview', 'ps-planner']), u('u-reem', 'Reem', 'r-shop', false, ['ps-shopstaff', 'ps-stores', 'ps-floor']),
+    u('u-sami', 'Sami', 'r-shop', false, ['ps-shop', 'ps-purchmgr', 'ps-acctview', 'ps-planner', 'ps-billview']), u('u-reem', 'Reem', 'r-shop', false, ['ps-shopstaff', 'ps-stores', 'ps-floor']),
   ];
   const defs: CustomFieldDef[] = [
     { id: 'cf-1', object: 'account', key: 'tier', label: { en: 'Customer tier', ar: 'فئة العميل' }, type: 'picklist', required: false, options: ['gold', 'silver', 'bronze'], sensitive: false },

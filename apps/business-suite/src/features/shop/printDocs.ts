@@ -1,4 +1,4 @@
-import type { Fulfilment, ShopCustomer, ShopOrder, ShopOrderLine } from '@/data';
+import type { Fulfilment, Invoice, InvoiceLine, ShopCustomer, ShopOrder, ShopOrderLine } from '@/data';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const aed = (fils: number) => (fils / 100).toLocaleString('en-AE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -32,4 +32,17 @@ export function printTaxInvoice(o: ShopOrder, lines: ShopOrderLine[], c: ShopCus
     <table><tr><th>${tr(lang, 'Description', 'الوصف')}</th><th class="n">${tr(lang, 'Qty', 'الكمية')}</th><th class="n">${tr(lang, 'Unit price', 'سعر الوحدة')}</th><th class="n">${tr(lang, 'Amount', 'المبلغ')}</th><th class="n">${tr(lang, 'VAT', 'الضريبة')}</th></tr>${rows}
     ${r('Delivery', 'التوصيل', o.shipping_fils)}${o.discount_fils ? r('Discount', 'الخصم', -o.discount_fils) : ''}${r('Total before VAT', 'الإجمالي قبل الضريبة', o.net_fils)}${r('VAT 5%', 'ضريبة القيمة المضافة 5%', o.vat_fils)}${r('Total (AED)', 'الإجمالي (درهم)', o.total_fils, 'tot')}${o.refunded_fils ? r('Refunded', 'المسترد', -o.refunded_fils) : ''}</table>
     <small>${tr(lang, 'Amounts in UAE dirhams. Prepared from the order record.', 'المبالغ بالدرهم الإماراتي. أُعدت من سجل الطلب.')}</small>`);
+}
+
+/** a customer invoice (tax invoice): supplier and customer details, lines, VAT 5%, what was paid and what is due */
+export function printInvoice(inv: Invoice, lines: InvoiceLine[], company: { name: string; trn: string }, lang: Lang) {
+  const rows = lines.map((l) => `<tr><td>${esc(l.description)}</td><td class="n">${l.qty}</td><td class="n">${aed(l.unit_price_fils)}</td><td class="n">${l.discount_bp ? `${(l.discount_bp / 100).toFixed(2)}%` : ''}</td><td class="n">${aed(l.line_net_fils)}</td></tr>`).join('');
+  const r = (e: string, a: string, v: number, cls = '') => `<tr class="${cls}"><td colspan="3"></td><td>${tr(lang, e, a)}</td><td class="n">${aed(v)}</td></tr>`;
+  open(`${inv.number ?? 'Draft'} tax invoice`, lang, `<h1>${tr(lang, inv.status === 'void' ? 'Tax invoice (void)' : 'Tax invoice', inv.status === 'void' ? 'فاتورة ضريبية (ملغاة)' : 'فاتورة ضريبية')}</h1><p><b>${esc(company.name)}</b><br>${tr(lang, 'Tax registration number', 'رقم التسجيل الضريبي')}: <span dir="ltr">${esc(company.trn || '—')}</span></p>
+    <table><tr><td>${tr(lang, 'Invoice number', 'رقم الفاتورة')}</td><td dir="ltr">${esc(inv.number ?? '')}</td><td>${tr(lang, 'Date', 'التاريخ')}</td><td dir="ltr">${esc(inv.issue_date ?? '')}</td></tr>
+    <tr><td>${tr(lang, 'Customer', 'العميل')}</td><td>${esc(inv.customer_name)}${inv.customer_address ? `<br>${esc(inv.customer_address)}` : ''}</td><td>${tr(lang, 'Customer TRN', 'الرقم الضريبي للعميل')}</td><td dir="ltr">${esc(inv.customer_trn || '—')}</td></tr>
+    <tr><td>${tr(lang, 'Due', 'الاستحقاق')}</td><td dir="ltr">${esc(inv.due_date ?? '')}</td><td colspan="2"></td></tr></table>
+    <table><tr><th>${tr(lang, 'Description', 'الوصف')}</th><th class="n">${tr(lang, 'Qty', 'الكمية')}</th><th class="n">${tr(lang, 'Unit price', 'سعر الوحدة')}</th><th class="n">${tr(lang, 'Discount', 'الخصم')}</th><th class="n">${tr(lang, 'Amount', 'المبلغ')}</th></tr>${rows}
+    ${r('Total before VAT', 'الإجمالي قبل الضريبة', inv.subtotal_fils)}${r('VAT 5%', 'ضريبة القيمة المضافة 5%', inv.vat_fils)}${r('Total (AED)', 'الإجمالي (درهم)', inv.total_fils, 'tot')}${inv.paid_fils ? r('Paid', 'المدفوع', -inv.paid_fils) + r('Balance due', 'المبلغ المستحق', inv.total_fils - inv.paid_fils, 'tot') : ''}</table>
+    ${inv.notes ? `<p>${esc(inv.notes)}</p>` : ''}<small>${tr(lang, 'Amounts in UAE dirhams.', 'المبالغ بالدرهم الإماراتي.')}</small>`);
 }

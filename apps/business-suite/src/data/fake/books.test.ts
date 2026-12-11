@@ -154,3 +154,18 @@ describe('bank reconciliation (demo)', () => {
     await as('u-sana'); expect(await code(bk.lines())).toBe('FORBIDDEN'); expect(await code(bk.autoMatch())).toBe('FORBIDDEN');
   });
 });
+
+import { fakeInvoicing as inv } from './invoicing';
+describe('invoicing (demo)', () => {
+  it('draft totals, issue with number and ledger entry, receipts, void, from an accepted quote, rights', async () => {
+    await as('u-hamad'); expect(await code(inv.save(null, { customer_name: 'x', lines: [] }))).toBe('INVALID_INPUT'); expect(await code(inv.save(null, { customer_name: 'x', customer_trn: '123', lines: [{ description: 'a', qty: 1, unit_price_fils: 1 }] }))).toBe('INVALID_INPUT');
+    const id = await inv.save(null, { customer_name: 'Walk-in Co', lines: [{ description: 'Consulting', qty: 10, unit_price_fils: 50_000, discount_bp: 1000 }, { description: 'Travel', qty: 1, unit_price_fils: 25_000 }] });
+    let i = (await inv.invoices()).find((x) => x.id === id)!; expect([i.subtotal_fils, i.vat_fils, i.total_fils, i.number]).toEqual([475_000, 23_750, 498_750, null]); expect((await acct.entries()).some((e) => e.source === 'invoice')).toBe(false);
+    const num = await inv.issue(id); expect(num).toMatch(/^INV-\d{4}-\d{6}$/); expect(await code(inv.save(id, { notes: 'x' }))).toBe('LOCKED'); expect(await code(inv.issue(id))).toBe('INVALID_STATE'); expect((await acct.entries()).some((e) => e.source === 'invoice')).toBe(true);
+    expect(await code(inv.pay(id, 498_751, 'bank'))).toBe('INVALID_AMOUNT'); await inv.pay(id, 200_000, 'bank', 'TT-1'); expect(await code(inv.void(id, 'oops'))).toBe('INVALID_STATE'); await inv.pay(id, 298_750, 'cash'); i = (await inv.invoices()).find((x) => x.id === id)!; expect(i.status).toBe('paid'); expect(await code(inv.pay(id, 1, 'bank'))).toBe('INVALID_STATE');
+    const id2 = await inv.save(null, { customer_name: 'Void Co', lines: [{ description: 'Item', qty: 1, unit_price_fils: 10_000 }] }); await inv.issue(id2); expect(await code(inv.void(id2, ''))).toBe('REASON_REQUIRED'); await inv.void(id2, 'Issued in error'); expect((await inv.invoices()).find((x) => x.id === id2)!.status).toBe('void');
+    expect((await acct.balanceSheet(today())).balanced).toBe(true); expect((await acct.entries()).filter((e) => e.source === 'reversal').length).toBeGreaterThanOrEqual(1);
+    await as('u-sami'); expect((await inv.invoices()).length).toBeGreaterThan(0); expect(await code(inv.save(null, { customer_name: 'x', lines: [{ description: 'a', qty: 1, unit_price_fils: 1 }] }))).toBe('FORBIDDEN'); expect(await code(inv.pay(id, 1, 'bank'))).toBe('FORBIDDEN');
+    await as('u-sana'); expect(await code(inv.invoices())).toBe('FORBIDDEN');
+  });
+});

@@ -638,7 +638,7 @@ export const reportFieldsFor = (object: string) => Object.keys(REPORT_FIELDS[obj
 export function hrHost() {
   const { user, p, ctx } = me();
   return {
-    userId: user.id, isAdmin: user.is_admin, users: db.users.map((u) => ({ id: u.id, name: u.name })), companyName: db.company.name,
+    userId: user.id, isAdmin: user.is_admin, users: db.users.map((u) => ({ id: u.id, name: u.name })), companyName: db.company.name, companyTrn: (db.company as { trn?: string | null }).trn ?? '',
     can: (object: string, action: Action) => can(p, ctx, object, action),
     holders: (object: string, action: Action) => db.users.filter((u) => u.active && can({ id: u.id, roleId: u.role_id, isAdmin: u.is_admin, setIds: u.set_ids, active: true }, ctx, object, action)).map((u) => u.id),
     /** writes the audit entry without telling screens to reload (a read must not trigger another read) */

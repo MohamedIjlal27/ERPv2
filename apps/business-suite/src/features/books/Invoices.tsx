@@ -1,0 +1,70 @@
+import { useState } from 'react';
+import { View } from 'react-native';
+import { parseAmount } from '@/core/money';
+import { invoicing, type Invoice, type InvoiceLine, type InvoiceStatus } from '@/data';
+import { useI18n, type Pair } from '@/i18n';
+import { Amount, Badge, Banner, Button, Card, DataTable, DeniedState, Dialog, EmptyState, Row as HRow, Select, Stack, Text, TextField } from '@/ui';
+import { Page, useErrorText, useLoad } from '../common';
+import { useSession } from '../session';
+import { printInvoice } from '../shop/printDocs';
+
+const today = () => new Date(Date.now() + 4 * 3_600_000).toISOString().slice(0, 10);
+const ST: Record<InvoiceStatus, { l: Pair; tone: 'neutral' | 'info' | 'success' | 'danger' }> = { draft: { l: { en: 'Draft', ar: 'مسودة' }, tone: 'neutral' }, issued: { l: { en: 'Issued', ar: 'صادرة' }, tone: 'info' }, paid: { l: { en: 'Paid', ar: 'مدفوعة' }, tone: 'success' }, void: { l: { en: 'Void', ar: 'ملغاة' }, tone: 'neutral' } };
+const overdue = (i: Invoice) => i.status === 'issued' && !!i.due_date && i.due_date < today();
+
+export function Invoices() {
+  const { L } = useI18n(); const title = L({ en: 'Invoices', ar: 'الفواتير' }); const me = useLoad(() => invoicing.me(), []); const list = useLoad(() => invoicing.invoices(), []); const quotes = useLoad(() => invoicing.acceptedQuotes().catch(() => []), []);
+  const errText = useErrorText(); const [open, setOpen] = useState<Invoice | 'new' | null>(null); const [err, setErr] = useState<string | null>(null); const [pick, setPick] = useState('');
+  if (me.data && !me.data.canRead) return <Page title={title}><DeniedState /></Page>;
+  const fromQuote = async () => { setErr(null); try { await invoicing.fromQuote(pick); setPick(''); list.reload(); quotes.reload(); } catch (e) { setErr(errText(e)); } };
+  const open_ = (quotes.data ?? []).filter((q) => !q.invoiced);
+  return (
+    <Page title={title} actions={me.data?.canCreate ? <Button label={L({ en: 'New invoice', ar: 'فاتورة جديدة' })} onPress={() => setOpen('new')} testID="new-invoice" /> : undefined}>
+      {err ? <Banner tone="danger" body={err} /> : null}
+      {me.data?.canCreate && open_.length ? <Card style={{ gap: 8 }}><Text variant="h3">{L({ en: 'From an accepted quote', ar: 'من عرض سعر مقبول' })}</Text><HRow gap={2} wrap align="flex-end"><View style={{ flexBasis: 320, flexGrow: 1 }}><Select label={L({ en: 'Quote', ar: 'عرض السعر' })} value={pick} onChange={setPick} placeholder={L({ en: '(choose)', ar: '(اختر)' })} options={open_.map((q) => ({ value: q.id, label: `${q.number} · ${q.account_name}` }))} /></View><Button label={L({ en: 'Make a draft invoice', ar: 'إنشاء مسودة فاتورة' })} disabled={!pick} onPress={() => void fromQuote()} testID="from-quote" /></HRow></Card> : null}
+      <DataTable caption={title} rows={list.data ?? []} rowKey={(i) => i.id} loading={list.loading} onRowPress={setOpen} rowLabel={(i) => `${L({ en: 'Open invoice', ar: 'فتح الفاتورة' })} ${i.number ?? i.customer_name}`} empty={<EmptyState title={L({ en: 'No invoices yet', ar: 'لا توجد فواتير بعد' })} />}
+        columns={[{ key: 'n', label: '#', primary: true, render: (i) => <Text weight="600" style={{ writingDirection: 'ltr' }}>{i.number ?? L({ en: 'Draft', ar: 'مسودة' })}</Text> }, { key: 'c', label: L({ en: 'Customer', ar: 'العميل' }), render: (i) => <Text>{i.customer_name}</Text> }, { key: 'd', label: L({ en: 'Due', ar: 'الاستحقاق' }), render: (i) => <Text style={{ writingDirection: 'ltr' }}>{i.due_date ?? '–'}</Text> },
+          { key: 't', label: L({ en: 'Total', ar: 'الإجمالي' }), align: 'end', render: (i) => <Amount fils={i.total_fils} /> }, { key: 'b', label: L({ en: 'Balance', ar: 'الرصيد' }), align: 'end', render: (i) => <Amount fils={i.status === 'issued' ? i.total_fils - i.paid_fils : 0} /> },
+          { key: 's', label: L({ en: 'Status', ar: 'الحالة' }), render: (i) => overdue(i) ? <Badge tone="danger" label={L({ en: 'Overdue', ar: 'متأخرة' })} /> : <Badge tone={ST[i.status].tone} label={L(ST[i.status].l)} /> }]} />
+      {open ? <InvoiceDialog invoice={open === 'new' ? null : open} me={me.data} onClose={() => setOpen(null)} onChanged={() => { list.reload(); quotes.reload(); }} /> : null}
+    </Page>
+  );
+}
+
+type Row = { description: string; qty: string; price: string; disc: string };
+function InvoiceDialog({ invoice, me, onClose, onChanged }: { invoice: Invoice | null; me: Awaited<ReturnType<typeof invoicing.me>> | null; onClose: () => void; onChanged: () => void }) {
+  const { L, locale } = useI18n(); const errText = useErrorText(); const { session } = useSession(); const custs = useLoad(() => invoicing.customers().catch(() => []), []); const existing = useLoad(() => (invoice ? invoicing.lines(invoice.id) : Promise.resolve([] as InvoiceLine[])), [invoice?.id]); const pays = useLoad(() => (invoice ? invoicing.payments(invoice.id) : Promise.resolve([])), [invoice?.id]);
+  const [acct, setAcct] = useState(invoice?.account_id ?? ''); const [name, setName] = useState(invoice?.customer_name ?? ''); const [trn, setTrn] = useState(invoice?.customer_trn ?? ''); const [due, setDue] = useState(invoice?.due_date ?? ''); const [notes, setNotes] = useState(invoice?.notes ?? ''); const [rows, setRows] = useState<Row[] | null>(null);
+  const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [mode, setMode] = useState<'pay' | 'void' | null>(null); const [amt, setAmt] = useState(''); const [method, setMethod] = useState('bank'); const [ref, setRef] = useState(''); const [reason, setReason] = useState('');
+  const draft = !invoice || invoice.status === 'draft'; const lines: Row[] = rows ?? (invoice ? (existing.data ?? []).map((l) => ({ description: l.description, qty: String(l.qty), price: (l.unit_price_fils / 100).toFixed(2), disc: l.discount_bp ? String(l.discount_bp / 100) : '' })) : [{ description: '', qty: '1', price: '', disc: '' }]);
+  const net = lines.reduce((n, l) => n + Math.round((Math.trunc(Number(l.qty)) || 0) * (parseAmount(l.price) ?? 0) * (1 - (Number(l.disc) || 0) / 100)), 0); const vat = Math.round(net * 0.05);
+  const run = async (f: () => Promise<unknown>, close = false) => { setBusy(true); setErr(null); try { await f(); onChanged(); if (close) onClose(); } catch (e) { setErr(errText(e)); } finally { setBusy(false); } };
+  const input = () => ({ account_id: acct || null, customer_name: name, customer_trn: trn, due_date: due || null, notes, lines: lines.map((l) => ({ description: l.description, qty: Math.trunc(Number(l.qty)), unit_price_fils: parseAmount(l.price) ?? 0, discount_bp: Math.round((Number(l.disc) || 0) * 100) })) });
+  const bad = (!acct && !name.trim()) || lines.some((l) => !l.description.trim() || !(Number(l.qty) >= 1) || parseAmount(l.price) === null); const set = (i: number, p: Partial<Row>) => setRows(lines.map((x, k) => (k === i ? { ...x, ...p } : x)));
+  const balance = invoice ? invoice.total_fils - invoice.paid_fils : 0;
+  return (
+    <Dialog title={invoice ? invoice.number ?? L({ en: 'Draft invoice', ar: 'مسودة فاتورة' }) : L({ en: 'New invoice', ar: 'فاتورة جديدة' })} size="lg" onClose={onClose} footer={<><Button variant="ghost" label={L({ en: 'Close', ar: 'إغلاق' })} onPress={onClose} />
+      {invoice && invoice.status !== 'draft' ? <Button variant="secondary" label={L({ en: 'Print', ar: 'طباعة' })} onPress={() => printInvoice(invoice, existing.data ?? [], { name: session?.company.name ?? '', trn: session?.company.trn ?? '' }, locale)} testID="print-invoice" /> : null}
+      {draft && (me?.canEdit || (!invoice && me?.canCreate)) ? <Button variant="secondary" label={L({ en: 'Save draft', ar: 'حفظ كمسودة' })} loading={busy} disabled={bad} onPress={() => void run(() => invoicing.save(invoice?.id ?? null, input(), invoice?.version), true)} testID="save-invoice" /> : null}
+      {draft && me?.canIssue && (invoice || me.canCreate) ? <Button label={L({ en: 'Issue', ar: 'إصدار' })} loading={busy} disabled={bad} onPress={() => void run(async () => { const id = await invoicing.save(invoice?.id ?? null, input(), invoice?.version); await invoicing.issue(id); }, true)} testID="issue-invoice" /> : null}
+      {invoice?.status === 'draft' && me?.canEdit ? <Button variant="ghost" label={L({ en: 'Delete draft', ar: 'حذف المسودة' })} onPress={() => void run(() => invoicing.remove(invoice.id), true)} /> : null}
+      {invoice?.status === 'issued' && me?.canPay ? <Button label={L({ en: 'Record a receipt', ar: 'تسجيل إيصال' })} onPress={() => { setMode('pay'); setAmt((balance / 100).toFixed(2)); }} testID="pay-invoice" /> : null}
+      {invoice?.status === 'issued' && invoice.paid_fils === 0 && me?.canIssue ? <Button variant="ghost" label={L({ en: 'Void', ar: 'إلغاء' })} onPress={() => setMode('void')} testID="void-invoice" /> : null}</>}>
+      <Stack gap={3}>{err ? <Banner tone="danger" body={err} /> : null}
+        {invoice ? <HRow gap={2} wrap>{overdue(invoice) ? <Badge tone="danger" label={L({ en: 'Overdue', ar: 'متأخرة' })} /> : <Badge tone={ST[invoice.status].tone} label={L(ST[invoice.status].l)} />}{invoice.issue_date ? <Text tone="text-muted">{invoice.issue_date}</Text> : null}</HRow> : null}
+        {draft ? <Select label={L({ en: 'Customer (from CRM)', ar: 'العميل (من العملاء)' })} value={acct} onChange={(v) => { setAcct(v); const c = custs.data?.find((x) => x.id === v); if (c) { setName(c.name); setTrn(c.trn); } }} placeholder={L({ en: '(type a name below instead)', ar: '(اكتب الاسم أدناه)' })} options={(custs.data ?? []).map((c) => ({ value: c.id, label: c.name }))} /> : null}
+        <HRow gap={3} wrap><View style={{ flex: 2, minWidth: 220 }}><TextField label={L({ en: 'Customer name', ar: 'اسم العميل' })} value={name} onChangeText={setName} readOnly={!draft} /></View><View style={{ flex: 1, minWidth: 160 }}><TextField label={L({ en: 'Customer TRN', ar: 'الرقم الضريبي للعميل' })} value={trn} onChangeText={setTrn} ltr readOnly={!draft} hint="15 digits" /></View><View style={{ flex: 1, minWidth: 140 }}><TextField label={L({ en: 'Due date', ar: 'تاريخ الاستحقاق' })} value={due} onChangeText={setDue} ltr readOnly={!draft} hint="YYYY-MM-DD" /></View></HRow>
+        {lines.map((l, i) => <HRow key={i} gap={2} wrap align="flex-end"><View style={{ flexBasis: 220, flexGrow: 3 }}><TextField label={`${L({ en: 'Description', ar: 'الوصف' })} ${i + 1}`} value={l.description} onChangeText={(v) => set(i, { description: v })} readOnly={!draft} /></View><View style={{ flexBasis: 70 }}><TextField label={`${L({ en: 'Qty', ar: 'الكمية' })} ${i + 1}`} value={l.qty} onChangeText={(v) => set(i, { qty: v })} ltr inputMode="numeric" readOnly={!draft} /></View><View style={{ flexBasis: 110 }}><TextField label={`${L({ en: 'Price (AED)', ar: 'السعر (درهم)' })} ${i + 1}`} value={l.price} onChangeText={(v) => set(i, { price: v })} ltr inputMode="decimal" readOnly={!draft} /></View><View style={{ flexBasis: 80 }}><TextField label={`${L({ en: 'Disc. %', ar: 'خصم %' })} ${i + 1}`} value={l.disc} onChangeText={(v) => set(i, { disc: v })} ltr inputMode="decimal" readOnly={!draft} /></View>
+          {draft && lines.length > 1 ? <Button size="sm" variant="ghost" label={L({ en: 'Remove', ar: 'حذف' })} accessibilityLabel={`${L({ en: 'Remove line', ar: 'حذف السطر' })} ${i + 1}`} onPress={() => setRows(lines.filter((_, k) => k !== i))} /> : null}</HRow>)}
+        {draft ? <HRow><Button size="sm" variant="secondary" label={L({ en: 'Add a line', ar: 'إضافة سطر' })} onPress={() => setRows([...lines, { description: '', qty: '1', price: '', disc: '' }])} /></HRow> : null}
+        <TextField label={L({ en: 'Notes', ar: 'ملاحظات' })} value={notes} onChangeText={setNotes} readOnly={!draft} />
+        <Card style={{ gap: 4 }}><HRow justify="space-between"><Text>{L({ en: 'Before VAT', ar: 'قبل الضريبة' })}</Text><Amount fils={draft ? net : invoice!.subtotal_fils} /></HRow><HRow justify="space-between"><Text>{L({ en: 'VAT 5%', ar: 'ضريبة 5%' })}</Text><Amount fils={draft ? vat : invoice!.vat_fils} /></HRow><HRow justify="space-between"><Text weight="600">{L({ en: 'Total', ar: 'الإجمالي' })}</Text><Amount fils={draft ? net + vat : invoice!.total_fils} /></HRow>
+          {invoice && invoice.status !== 'draft' ? <HRow justify="space-between"><Text>{L({ en: 'Paid', ar: 'المدفوع' })}</Text><Amount fils={invoice.paid_fils} /></HRow> : null}</Card>
+        {(pays.data ?? []).map((p) => <HRow key={p.id} justify="space-between"><Text>{p.paid_on} · {p.method}{p.ref ? ` · ${p.ref}` : ''}</Text><Amount fils={p.amount_fils} /></HRow>)}
+        {mode === 'pay' ? <Card style={{ gap: 8 }}><HRow gap={3} wrap align="flex-end"><View style={{ flex: 1, minWidth: 140 }}><TextField label={L({ en: 'Amount (AED)', ar: 'المبلغ (درهم)' })} value={amt} onChangeText={setAmt} ltr inputMode="decimal" /></View><View style={{ flex: 1, minWidth: 140 }}><Select label={L({ en: 'Received by', ar: 'طريقة الاستلام' })} value={method} onChange={setMethod} options={[{ value: 'bank', label: L({ en: 'Bank transfer', ar: 'تحويل بنكي' }) }, { value: 'cash', label: L({ en: 'Cash', ar: 'نقد' }) }, { value: 'card', label: L({ en: 'Card (outside the app)', ar: 'بطاقة (خارج التطبيق)' }) }, { value: 'cheque', label: L({ en: 'Cheque', ar: 'شيك' }) }]} /></View><View style={{ flex: 1, minWidth: 140 }}><TextField label={L({ en: 'Reference', ar: 'المرجع' })} value={ref} onChangeText={setRef} /></View></HRow>
+          <HRow><Button label={L({ en: 'Save receipt', ar: 'حفظ الإيصال' })} loading={busy} disabled={!parseAmount(amt)} onPress={() => void run(() => invoicing.pay(invoice!.id, parseAmount(amt) ?? 0, method as 'bank', ref), true)} testID="confirm-pay" /></HRow></Card> : null}
+        {mode === 'void' ? <Card style={{ gap: 8 }}><TextField label={L({ en: 'Why is it void?', ar: 'سبب الإلغاء' })} value={reason} onChangeText={setReason} /><HRow><Button variant="danger" label={L({ en: 'Void the invoice', ar: 'إلغاء الفاتورة' })} disabled={!reason.trim()} loading={busy} onPress={() => void run(() => invoicing.void(invoice!.id, reason), true)} testID="confirm-void" /></HRow></Card> : null}
+      </Stack>
+    </Dialog>
+  );
+}

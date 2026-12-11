@@ -139,3 +139,15 @@ describe.skipIf(!port)('Supabase adapter (bank reconciliation) against the real 
     await k.as('sana@demo.ae'); expect(await k.bank.lines()).toEqual([]); expect(await k.code(k.bank.autoMatch())).toBe('FORBIDDEN');
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (invoicing) against the real database', () => {
+  it('draft, issue (numbered, booked), receipts, void, rights', async () => {
+    const k = makeKit(port); await k.as('noura@demo.ae'); await k.api.saveCompany({ trn: '100000000000003' }); expect(await k.code(k.invoicing.save(null, { customer_name: 'x', lines: [] }))).toBe('INVALID_INPUT');
+    const id = await k.invoicing.save(null, { customer_name: 'Int Customer', lines: [{ description: 'Consulting', qty: 10, unit_price_fils: 50_000, discount_bp: 1000 }, { description: 'Travel', qty: 1, unit_price_fils: 25_000 }] }); let i = (await k.invoicing.invoices()).find((x) => x.id === id)!; expect([i.subtotal_fils, i.vat_fils, i.total_fils, i.number]).toEqual([475_000, 23_750, 498_750, null]);
+    const num = await k.invoicing.issue(id); expect(num).toMatch(/^INV-\d{4}-\d{6}$/); expect(await k.code(k.invoicing.save(id, { notes: 'x' }))).toBe('LOCKED'); expect((await k.accounting.entries()).some((e) => e.source === 'invoice' && e.source_id === id)).toBe(true);
+    expect(await k.code(k.invoicing.pay(id, 498_751, 'bank'))).toBe('INVALID_AMOUNT'); await k.invoicing.pay(id, 200_000, 'bank', 'TT-1'); expect(await k.code(k.invoicing.void(id, 'oops'))).toBe('INVALID_STATE'); await k.invoicing.pay(id, 298_750, 'cash'); i = (await k.invoicing.invoices()).find((x) => x.id === id)!; expect([i.status, i.paid_fils]).toEqual(['paid', 498_750]);
+    const id2 = await k.invoicing.save(null, { customer_name: 'Void Co', lines: [{ description: 'Item', qty: 1, unit_price_fils: 10_000 }] }); await k.invoicing.issue(id2); expect(await k.code(k.invoicing.void(id2, ''))).toBe('REASON_REQUIRED'); await k.invoicing.void(id2, 'Issued in error'); expect((await k.invoicing.invoices()).find((x) => x.id === id2)!.status).toBe('void');
+    expect((await k.accounting.balanceSheet(new Date().toISOString().slice(0, 10))).balanced).toBe(true);
+    await k.as('sana@demo.ae'); expect(await k.invoicing.invoices()).toEqual([]); expect(await k.code(k.invoicing.save(null, { customer_name: 'x', lines: [{ description: 'a', qty: 1, unit_price_fils: 1 }] }))).toBe('FORBIDDEN');
+  });
+});

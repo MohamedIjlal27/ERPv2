@@ -5,6 +5,7 @@ import { ApiError } from '../types';
 import type { AccountingApi, AccountType, Bom, BomLine, Campaign, MarketingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, TimeEntry, JournalEntry, ManufacturingApi, ProductionOrder, JournalLine, LedgerAccount, PoInput, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment } from '../booksTypes';
 import { hrHost, marketingFeed, marketingWithdraw, notifyChange } from './index';
 import { assetFeed } from './assets';
+import { invoiceFeed } from './invoicing';
 import { payrollFeed } from './hr';
 import { freeStock, ledgerFeed, moveStock, receiveStock, setVariantCost, shopVariants } from './shop';
 
@@ -91,6 +92,10 @@ function derive(): (Entry & { at: string; reverses: string | null; kind: Journal
   for (const p of af.purchases) out.push({ id: `asset_purchase:${p.id}`, number: '', date: p.date, memo: `Asset ${p.number}`, source: 'asset_purchase', kind: 'asset_purchase', at: p.at, reverses: null, lines: lines(acquisitionPosting(p.cost_fils, p.vat_fils, p.from)) });
   for (const d of af.depreciation) out.push({ id: `depreciation:${d.month}`, number: '', date: d.date, memo: `Depreciation ${d.month.slice(0, 7)}`, source: 'depreciation', kind: 'depreciation', at: `${d.date}T23:59:00.000Z`, reverses: null, lines: lines([{ key: 'depreciation', debit_fils: d.total_fils }, { key: 'accum_depr', credit_fils: d.total_fils }]) });
   for (const x of af.disposals) out.push({ id: `asset_disposal:${x.id}`, number: '', date: x.date, memo: `Disposal ${x.number}`, source: 'asset_disposal', kind: 'asset_disposal', at: `${x.date}T12:00:00.000Z`, reverses: null, lines: lines(disposalPosting(x.cost_fils, x.accumulated_fils, x.proceeds_fils, x.to)) });
+  const inv = invoiceFeed();
+  for (const i of inv.issued) out.push({ id: `invoice:${i.id}`, number: '', date: i.date, memo: `Invoice ${i.number} ${i.customer}`, source: 'invoice', kind: 'invoice', at: `${i.date}T08:00:00.000Z`, reverses: null, lines: lines([{ key: 'receivable', debit_fils: i.total_fils }, { key: 'sales', credit_fils: i.subtotal_fils }, { key: 'vat_output', credit_fils: i.vat_fils }]) });
+  for (const p of inv.payments) out.push({ id: `invoice_payment:${p.id}`, number: '', date: p.date, memo: `Receipt ${p.number}`, source: 'invoice_payment', kind: 'invoice_payment', at: p.at, reverses: null, lines: lines([{ key: p.method === 'cash' ? 'cash' : 'bank', debit_fils: p.amount_fils }, { key: 'receivable', credit_fils: p.amount_fils }]) });
+  for (const v of inv.voided) out.push({ id: `invoice_void:${v.id}`, number: '', date: v.date, memo: `Void ${v.number}`, source: 'reversal', kind: 'reversal', at: `${v.date}T20:00:00.000Z`, reverses: `invoice:${v.id}`, lines: lines([{ key: 'receivable', credit_fils: v.total_fils }, { key: 'sales', debit_fils: v.subtotal_fils }, { key: 'vat_output', debit_fils: v.vat_fils }]) });
   for (const m of db.manual) out.push({ id: m.id, number: '', date: m.date, memo: m.memo, source: m.source, kind: m.source, at: m.at, reverses: m.reverses, lines: m.lines });
   out.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id)); const seq: Record<string, number> = {};
   for (const e of out) { const y = e.date.slice(0, 4); seq[y] = (seq[y] ?? 0) + 1; e.number = `JE-${y}-${String(seq[y]).padStart(6, '0')}`; }
@@ -238,3 +243,4 @@ export function bankLedgerLines() {
   return out;
 }
 export const bankAccountId = () => acc('bank');
+export { fakeInvoicing } from './invoicing';
