@@ -116,3 +116,13 @@ describe.skipIf(!port)('Supabase adapter (payroll in the ledger) against the rea
     expect((await k.accounting.balanceSheet('2027-05-31')).balanced).toBe(true); await k.as('sana@demo.ae'); expect(await k.accounting.entries().catch(() => [])).toEqual([]);
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (fixed assets) against the real database', () => {
+  it('register, depreciate with catch-up, dispose with a loss; the ledger follows and balances; viewers read only', async () => {
+    const k = makeKit(port); await k.as('karim@demo.ae'); expect(await k.code(k.assets.register({ name: '', cost_fils: 100, purchased_on: '2027-10-01', life_months: 5 }))).toBe('INVALID_INPUT');
+    const id = await k.assets.register({ name: 'Int van', cost_fils: 1_200_000, purchased_on: '2027-10-15', life_months: 12, paid_from: 'bank', vat_fils: 60_000 }); expect((await k.accounting.entries()).some((e) => e.source === 'asset_purchase' && e.source_id === id)).toBe(true);
+    expect(await k.assets.depreciate('2027-11-30')).toBe(2); expect(await k.assets.depreciate('2027-11-30')).toBe(0); expect((await k.assets.assets()).find((a) => a.id === id)!.accumulated_fils).toBe(200_000); expect(await k.code(k.assets.dispose(id, '2028-03-01', 0, 'bank'))).toBe('DEPRECIATION_DUE');
+    await k.assets.dispose(id, '2027-12-10', 900_000, 'bank'); expect(await k.code(k.assets.dispose(id, '2027-12-11', 0, 'bank'))).toBe('INVALID_STATE'); expect((await k.accounting.balanceSheet('2027-12-31')).balanced).toBe(true);
+    await k.as('sana@demo.ae'); expect(await k.assets.assets()).toEqual([]); expect(await k.code(k.assets.register({ name: 'x', cost_fils: 100, purchased_on: '2027-10-01', life_months: 5 }))).toBe('FORBIDDEN');
+  });
+});

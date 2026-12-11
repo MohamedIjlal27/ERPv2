@@ -1,4 +1,4 @@
-import type { AccountingApi, StockTransfer, Warehouse, WarehousesApi, WarehouseStockRow, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
+import type { AssetsApi, AccountingApi, FixedAsset, StockTransfer, Warehouse, WarehousesApi, WarehouseStockRow, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
 import type { SbCtx } from './ctx';
 
 type R = Record<string, unknown>;
@@ -108,5 +108,17 @@ export function makeSupabaseWarehouses(ctx: SbCtx): WarehousesApi {
       ctx.me(); const [v, p, inv] = await Promise.all([rows('shop_variant_v', (q) => q.order('sku')), rows('shop_product_v'), rows('inventory_v')]);
       return v.filter((x) => x.active !== false).map((x) => ({ id: x.id as string, sku: x.sku as string, product: String(p.find((y) => y.id === x.product_id)?.name_en ?? ''), on_hand: num(inv.find((y) => y.variant_id === x.id)?.on_hand) }));
     },
+  };
+}
+
+export function makeSupabaseAssets(ctx: SbCtx): AssetsApi {
+  const sb = ctx.sb;
+  return {
+    async me() { ctx.me(); return { canRead: ctx.can('accounting', 'read'), canPost: ctx.can('accounting', 'post') }; },
+    async assets() { ctx.me(); return (await ctx.q<R[]>(sb.from('fixed_asset_v').select('*').order('number'))).map((a) => ({ ...a, cost_fils: num(a.cost_fils), salvage_fils: num(a.salvage_fils), life_months: num(a.life_months), proceeds_fils: a.proceeds_fils === null ? null : num(a.proceeds_fils), accumulated_fils: num(a.accumulated_fils) }) as unknown as FixedAsset); },
+    async register(input) { return ctx.write(() => ctx.rpc<string>('asset_register', { p: input })); },
+    async update(id, patch) { await ctx.write(() => ctx.rpc('asset_update', { p_id: id, p: patch })); },
+    async depreciate(month) { return ctx.write(() => ctx.rpc<number>('asset_depreciate', { p_month: month })); },
+    async dispose(id, on, proceeds, to) { await ctx.write(() => ctx.rpc('asset_dispose', { p_id: id, p_on: on, p_proceeds: proceeds, p_to: to })); },
   };
 }

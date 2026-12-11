@@ -24,7 +24,7 @@ export interface PurchasingApi {
 
 export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
 export interface LedgerAccount { id: string; code: string; name_en: string; name_ar: string; type: AccountType; system_key: string | null; active: boolean }
-export type EntrySource = 'manual' | 'order' | 'refund' | 'receipt' | 'supplier_payment' | 'reversal' | 'payroll' | 'payroll_payment';
+export type EntrySource = 'manual' | 'order' | 'refund' | 'receipt' | 'supplier_payment' | 'reversal' | 'payroll' | 'payroll_payment' | 'asset_purchase' | 'depreciation' | 'asset_disposal';
 export interface JournalEntry { id: string; number: string; entry_date: string; memo: string; source: EntrySource; source_id: string | null; reverses: string | null; created_at: string }
 export interface JournalLine { id: string; entry_id: string; account_id: string; debit_fils: number; credit_fils: number; memo: string }
 export interface JournalLineInput { account_id: string; debit_fils?: number; credit_fils?: number; memo?: string }
@@ -128,4 +128,17 @@ export interface WarehousesApi {
   transfer(input: { from_id: string; to_id: string; note?: string; lines: { variant_id: string; qty: number }[] }): Promise<string>;
   /** variants for the pickers, with the company total on hand */
   variants(): Promise<{ id: string; sku: string; product: string; on_hand: number }[]>;
+}
+
+export interface FixedAsset { id: string; number: string; name: string; cost_fils: number; salvage_fils: number; purchased_on: string; life_months: number; status: 'active' | 'disposed'; disposed_on: string | null; proceeds_fils: number | null; note: string; accumulated_fils: number }
+export interface AssetInput { name: string; cost_fils: number; salvage_fils?: number; purchased_on: string; life_months: number; paid_from?: 'bank' | 'cash' | 'payable' | 'none'; vat_fils?: number; note?: string }
+/** Fixed assets: a register with straight-line depreciation by month, posted to the ledger. Rights come from accounting (read to see, post to change). */
+export interface AssetsApi {
+  me(): Promise<{ canRead: boolean; canPost: boolean }>;
+  assets(): Promise<FixedAsset[]>;
+  register(input: AssetInput): Promise<string>;
+  update(id: string, patch: { name?: string; note?: string }): Promise<void>;
+  /** books every month not yet booked up to and including this one; returns how many months were booked */
+  depreciate(month: string): Promise<number>;
+  dispose(id: string, on: string, proceedsFils: number, to: 'bank' | 'cash'): Promise<void>;
 }

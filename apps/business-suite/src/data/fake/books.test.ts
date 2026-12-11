@@ -125,3 +125,17 @@ describe('payroll in the ledger (demo)', () => {
     expect((await acct.balanceSheet('2026-12-31')).balanced).toBe(true); expect((await acct.entries()).some((x) => x.source === 'payroll_payment')).toBe(false);
   });
 });
+
+import { fakeAssets as fa } from './assets';
+import { depreciationAmount } from '@/core/ledger';
+describe('fixed assets (demo)', () => {
+  it('amounts add up; register, catch-up depreciation, disposal with a loss; the ledger follows and balances; rights', async () => {
+    expect([0, 1, 2, 3].map((k) => depreciationAmount(1_000_000, 1, 4, k))).toEqual([249_999, 249_999, 249_999, 250_002]);
+    await as('u-hamad'); expect(await code(fa.register({ name: '', cost_fils: 100, purchased_on: '2026-10-01', life_months: 5 }))).toBe('INVALID_INPUT'); expect(await code(fa.register({ name: 'x', cost_fils: 100, salvage_fils: 100, purchased_on: '2026-10-01', life_months: 5 }))).toBe('INVALID_INPUT');
+    const id = await fa.register({ name: 'Van', cost_fils: 1_200_000, purchased_on: '2026-10-15', life_months: 12, paid_from: 'bank', vat_fils: 60_000 }); expect((await acct.entries()).some((e) => e.source === 'asset_purchase')).toBe(true);
+    expect(await fa.depreciate('2026-11-30')).toBe(2); expect(await fa.depreciate('2026-11-30')).toBe(0); expect((await fa.assets())[0]!.accumulated_fils).toBe(200_000); expect(await code(fa.dispose(id, '2027-03-01', 0, 'bank'))).toBe('DEPRECIATION_DUE');
+    await fa.dispose(id, '2026-12-10', 900_000, 'bank'); expect((await fa.assets())[0]!.status).toBe('disposed'); expect(await code(fa.dispose(id, '2026-12-11', 0, 'bank'))).toBe('INVALID_STATE');
+    const e = (await acct.entries()).find((x) => x.source === 'asset_disposal')!; const ls = await acct.entryLines(e.id); expect(ls.reduce((n, l) => n + l.debit_fils, 0)).toBe(ls.reduce((n, l) => n + l.credit_fils, 0)); expect((await acct.balanceSheet('2026-12-31')).balanced).toBe(true);
+    await as('u-sana'); expect(await code(fa.assets())).toBe('FORBIDDEN'); expect(await code(fa.register({ name: 'x', cost_fils: 100, purchased_on: '2026-10-01', life_months: 5 }))).toBe('FORBIDDEN');
+  });
+});

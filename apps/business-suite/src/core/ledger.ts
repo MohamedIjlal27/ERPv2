@@ -15,6 +15,13 @@ export function refundPosting(amount: number, o: { total_fils: number; net_fils:
 export const receiptPosting = (value: number, vat: number): Posting[] => [{ key: 'inventory', debit_fils: value }, { key: 'vat_input', debit_fils: vat }, { key: 'payable', credit_fils: value + vat }];
 export const supplierPaymentPosting = (amount: number, method: string): Posting[] => [{ key: 'payable', debit_fils: amount }, { key: method === 'cash' ? 'cash' : 'bank', credit_fils: amount }];
 
+/** the amount for the k-th month (0-based): equal shares of cost minus salvage, the rounding left over in the last month */
+export function depreciationAmount(cost: number, salvage: number, life: number, k: number): number {
+  const dep = cost - salvage; if (k < 0 || k >= life) return 0; const base = Math.floor(dep / life); return k === life - 1 ? dep - base * (life - 1) : base;
+}
+export const acquisitionPosting = (cost: number, vat: number, from: string): Posting[] => [{ key: 'fixed_assets', debit_fils: cost }, { key: 'vat_input', debit_fils: vat }, { key: from, credit_fils: cost + vat }];
+export const disposalPosting = (cost: number, accumulated: number, proceeds: number, to: string): Posting[] => { const nbv = cost - accumulated; return [{ key: to, debit_fils: proceeds }, { key: 'accum_depr', debit_fils: accumulated }, { key: 'asset_disposal', debit_fils: Math.max(nbv - proceeds, 0) }, { key: 'asset_disposal', credit_fils: Math.max(proceeds - nbv, 0) }, { key: 'fixed_assets', credit_fils: cost }]; };
+
 /** zero lines are dropped; the rest must be debits or credits (not both) and balance */
 export function checkPostings(lines: Posting[]): { ok: true; lines: Posting[] } | { ok: false; code: 'INVALID_INPUT' | 'UNBALANCED'; detail: string } {
   const kept = lines.filter((l) => (l.debit_fils ?? 0) !== 0 || (l.credit_fils ?? 0) !== 0); let d = 0, c = 0;

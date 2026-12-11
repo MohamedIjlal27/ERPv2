@@ -57,3 +57,12 @@ test('warehouses: a new warehouse, stock is moved into it and back, and a person
   await expect(page.getByText(/TR-\d{4}-\d{6}/).first()).toBeVisible(); await expect(page.getByText('Dubai store').first()).toBeVisible();
   await switchUser(page, 'u-sana'); await page.goto('/shop/warehouses'); await expect(page.getByText('You do not have access to this')).toBeVisible(); done();
 });
+
+test('assets: an asset is registered, depreciation is booked, it is sold; the ledger follows; a colleague without the right is turned away', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-hamad'); await page.goto('/books/assets'); await page.getByRole('heading', { name: 'Fixed assets' }).waitFor(); await axe(page, 'assets empty');
+  await page.getByTestId('new-asset').click(); await page.getByLabel('Name', { exact: true }).fill('Delivery van'); await page.getByLabel(/^Cost \(AED/).fill('12000'); await page.getByLabel(/^Bought on/).fill('2026-10-15'); await axe(page, 'register asset dialog'); await page.getByTestId('save-asset').click();
+  await expect(page.getByText('FA-000001').first()).toBeVisible(); await page.getByTestId('run-depr').click(); await expect(page.getByText(/Depreciation booked for/)).toBeVisible();
+  await page.getByText('FA-000001').first().click(); await page.getByTestId('dispose-asset').click(); await page.getByLabel(/^Proceeds/).fill('9000'); await axe(page, 'dispose dialog'); await page.getByTestId('confirm-dispose').click(); await expect(page.getByText('Sold', { exact: true }).first()).toBeVisible();
+  await page.goto('/books'); await expect(page.getByText(/Disposal FA-/).first()).toBeVisible();
+  await switchUser(page, 'u-sana'); await page.goto('/books/assets'); await expect(page.getByText('You do not have access to this')).toBeVisible(); done();
+});
