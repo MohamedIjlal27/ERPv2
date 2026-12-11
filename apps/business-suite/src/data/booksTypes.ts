@@ -164,7 +164,7 @@ export interface BankApi {
 }
 
 export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'void';
-export interface Invoice { id: string; number: string | null; status: InvoiceStatus; account_id: string | null; quote_id: string | null; customer_name: string; customer_trn: string; customer_address: string; issue_date: string | null; due_date: string | null; subtotal_fils: number; vat_fils: number; total_fils: number; paid_fils: number; notes: string; voided_reason: string | null; version: number }
+export interface Invoice { id: string; number: string | null; status: InvoiceStatus; account_id: string | null; quote_id: string | null; customer_name: string; customer_trn: string; customer_address: string; issue_date: string | null; due_date: string | null; subtotal_fils: number; vat_fils: number; total_fils: number; paid_fils: number; notes: string; voided_reason: string | null; subscription_id?: string | null; version: number }
 export interface InvoiceLine { id: string; invoice_id: string; description: string; qty: number; unit_price_fils: number; discount_bp: number; line_net_fils: number }
 export interface InvoicePayment { id: string; invoice_id: string; amount_fils: number; method: 'bank' | 'cash' | 'card' | 'cheque'; ref: string; paid_on: string }
 export interface InvoiceInput { account_id?: string | null; customer_name?: string; customer_trn?: string; customer_address?: string; due_date?: string | null; notes?: string; lines?: { description: string; qty: number; unit_price_fils: number; discount_bp?: number }[] }
@@ -184,5 +184,14 @@ export interface InvoicingApi {
   void(id: string, reason: string): Promise<void>;
   /** for the pickers: customers and accepted quotes the person can see */
   customers(): Promise<{ id: string; name: string; trn: string }[]>;
+  /** recurring invoices: the same lines every month, quarter or year */
+  subscriptions(): Promise<Subscription[]>;
+  saveSubscription(id: string | null, input: SubscriptionInput, version?: number): Promise<string>;
+  setSubscriptionStatus(id: string, status: Subscription['status']): Promise<void>;
+  /** makes one invoice per due period up to the date (default today); returns how many */
+  runSubscriptions(asOf?: string): Promise<number>;
   acceptedQuotes(): Promise<{ id: string; number: string; account_name: string; grand_total: number; invoiced: boolean }[]>;
 }
+
+export interface Subscription { id: string; account_id: string | null; customer_name: string; customer_trn: string; lines: NonNullable<InvoiceInput['lines']>; period: 'monthly' | 'quarterly' | 'yearly'; next_run: string; end_date: string | null; auto_issue: boolean; status: 'active' | 'paused' | 'ended'; runs: number; notes: string; version: number }
+export interface SubscriptionInput { account_id?: string | null; customer_name?: string; customer_trn?: string; lines?: NonNullable<InvoiceInput['lines']>; period?: Subscription['period']; next_run?: string; end_date?: string | null; auto_issue?: boolean; notes?: string }

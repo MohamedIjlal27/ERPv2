@@ -169,3 +169,15 @@ describe('invoicing (demo)', () => {
     await as('u-sana'); expect(await code(inv.invoices())).toBe('FORBIDDEN');
   });
 });
+
+describe('subscriptions (demo)', () => {
+  it('recurring invoices: run, catch-up, auto issue, end date, pause, rights', async () => {
+    await as('u-hamad'); const l = [{ description: 'Support', qty: 1, unit_price_fils: 100_000 }];
+    const a = await inv.saveSubscription(null, { customer_name: 'Retainer Co', period: 'monthly', next_run: '2030-01-15', lines: l }); const b = await inv.saveSubscription(null, { customer_name: 'Auto Co', period: 'quarterly', next_run: '2030-01-01', end_date: '2030-05-01', auto_issue: true, lines: l });
+    expect(await code(inv.saveSubscription(null, { customer_name: 'x', period: 'monthly', next_run: '2030-01-01', lines: [{ description: 'a', qty: 0, unit_price_fils: 1 }] }))).toBe('INVALID_INPUT');
+    expect(await inv.runSubscriptions('2029-12-31')).toBe(0); expect(await inv.runSubscriptions('2030-01-20')).toBe(2); expect(await inv.runSubscriptions('2030-01-20')).toBe(0); expect(await inv.runSubscriptions('2030-04-20')).toBe(4);
+    const s = await inv.subscriptions(); expect(s.find((x) => x.id === b)!.status).toBe('ended'); expect(s.find((x) => x.id === a)!.next_run).toBe('2030-05-15'); expect((await inv.invoices()).some((i) => i.subscription_id === b && i.status === 'issued')).toBe(true);
+    await inv.setSubscriptionStatus(a, 'paused'); expect(await inv.runSubscriptions('2031-01-01')).toBe(0); expect(await code(inv.setSubscriptionStatus(b, 'active'))).toBe('INVALID_STATE');
+    await as('u-sami'); expect((await inv.subscriptions()).length).toBe(2); expect(await code(inv.runSubscriptions())).toBe('FORBIDDEN');
+  });
+});

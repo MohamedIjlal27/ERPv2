@@ -1,15 +1,16 @@
 import { dubaiDate } from '@kit/dates';
 import { roundHalfEven } from '@/core/money';
 import { ApiError } from '../types';
-import type { Invoice, InvoiceInput, InvoiceLine, InvoicePayment, InvoicingApi } from '../booksTypes';
+import type { Subscription, SubscriptionInput, Invoice, InvoiceInput, InvoiceLine, InvoicePayment, InvoicingApi } from '../booksTypes';
 import { fakeApi, hrHost, notifyChange } from './index';
 
 // Same rules as the database. The demo ledger (fake/books.ts) derives its invoice entries from this record through invoiceFeed().
 const KEY = 'bs:fake:invoicing:v1';
-interface Db { v: 1; seq: number; n: Record<string, number>; inv: Invoice[]; lines: InvoiceLine[]; pays: (InvoicePayment & { at: string })[]; issued_at: Record<string, string>; voided_at: Record<string, string> }
-const seed = (): Db => ({ v: 1, seq: 0, n: {}, inv: [], lines: [], pays: [], issued_at: {}, voided_at: {} });
+interface Db { v: 1; seq: number; n: Record<string, number>; inv: Invoice[]; subs: Subscription[]; lines: InvoiceLine[]; pays: (InvoicePayment & { at: string })[]; issued_at: Record<string, string>; voided_at: Record<string, string> }
+const seed = (): Db => ({ v: 1, seq: 0, n: {}, inv: [], subs: [], lines: [], pays: [], issued_at: {}, voided_at: {} });
 let db: Db = load();
-function load(): Db { try { const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null; if (raw) { const p = JSON.parse(raw) as Db; if (p.v === 1) return p; } } catch { /* fresh */ } return seed(); }
+
+function load(): Db { try { const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null; if (raw) { const p = JSON.parse(raw) as Db; if (p.v === 1) return { ...seed(), ...p }; } } catch { /* fresh */ } return seed(); }
 function save() { try { if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* blocked */ } notifyChange(); }
 export function resetInvoicing() { db = seed(); save(); }
 const clone = <T,>(x: T): T => structuredClone(x);
@@ -34,7 +35,33 @@ export function invoiceFeed() {
     voided: db.inv.filter((i) => i.status === 'void').map((i) => ({ id: i.id, number: i.number!, date: db.voided_at[i.id] ?? today(), subtotal_fils: i.subtotal_fils, vat_fils: i.vat_fils, total_fils: i.total_fils })) };
 }
 
+const addPeriod = (d: string, p: Subscription['period']) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCMonth(t.getUTCMonth() + (p === 'monthly' ? 1 : p === 'quarterly' ? 3 : 12)); return t.toISOString().slice(0, 10); };
+const checkLines = (l: unknown) => { if (!Array.isArray(l) || !l.length || l.length > 100 || l.some((x) => !x.description?.trim() || !Number.isInteger(x.qty) || x.qty < 1 || x.qty > 100000 || !Number.isInteger(x.unit_price_fils) || x.unit_price_fils < 0)) throw new ApiError('INVALID_INPUT', 'lines'); };
+
 export const fakeInvoicing: InvoicingApi = {
+  async subscriptions() { need('read'); return clone(db.subs); },
+  async saveSubscription(id, input: SubscriptionInput, version) {
+    const h = hrHost(); need(id ? 'edit' : 'create'); let s = id ? db.subs.find((x) => x.id === id) : undefined; if (id && !s) throw new ApiError('NOT_FOUND'); if (s && version !== undefined && version !== s.version) throw new ApiError('STALE_VERSION');
+    let a: { name: string; trn: string } | undefined; if (input.account_id) { if (!h.can('account', 'read')) throw new ApiError('INVALID_INPUT', 'account_id'); const r = (await fakeApi.list('account')).find((x) => x.id === input.account_id); if (!r) throw new ApiError('INVALID_INPUT', 'account_id'); a = { name: String(r.name), trn: String((r as { trn?: string }).trn ?? '') }; }
+    if (input.lines) checkLines(input.lines); if (input.period && !['monthly', 'quarterly', 'yearly'].includes(input.period)) throw new ApiError('INVALID_INPUT', 'values');
+    const trn = input.customer_trn ?? a?.trn ?? s?.customer_trn ?? ''; if (trn && !/^\d{15}$/.test(trn)) throw new ApiError('INVALID_INPUT', 'values'); const name = (input.customer_name?.trim() || a?.name || s?.customer_name || '').slice(0, 200); if (!name) throw new ApiError('INVALID_INPUT', 'values');
+    if (!s) { if (!input.lines || !input.next_run || !input.period) throw new ApiError('INVALID_INPUT', 'values'); s = { id: `sub-${++db.seq}`, account_id: null, customer_name: name, customer_trn: trn, lines: input.lines, period: input.period, next_run: input.next_run, end_date: null, auto_issue: false, status: 'active', runs: 0, notes: '', version: 0 }; db.subs.push(s); }
+    Object.assign(s, { account_id: input.account_id !== undefined ? input.account_id : s.account_id, customer_name: name, customer_trn: trn, lines: input.lines ?? s.lines, period: input.period ?? s.period, next_run: input.next_run ?? s.next_run, end_date: input.end_date !== undefined ? input.end_date : s.end_date, auto_issue: input.auto_issue ?? s.auto_issue, notes: input.notes ?? s.notes, version: s.version + 1 });
+    h.audit(id ? 'update' : 'create', 'subscription', s.id); save(); return s.id;
+  },
+  async setSubscriptionStatus(id, status) { need('edit'); const s = db.subs.find((x) => x.id === id); if (!s) throw new ApiError('NOT_FOUND'); if (s.status === 'ended') throw new ApiError('INVALID_STATE'); if (!['active', 'paused', 'ended'].includes(status)) throw new ApiError('INVALID_INPUT', 'status'); s.status = status; s.version++; save(); },
+  async runSubscriptions(asOf) {
+    need('create'); const upto = asOf ?? today(); let n = 0;
+    for (const s of [...db.subs].filter((x) => x.status === 'active' && x.next_run <= upto).sort((a, b) => a.next_run.localeCompare(b.next_run))) {
+      for (let k = 0; k < 12 && s.status === 'active' && s.next_run <= upto; k++) {
+        if (s.end_date && s.next_run > s.end_date) { s.status = 'ended'; break; }
+        const id = await fakeInvoicing.save(null, { account_id: s.account_id, customer_name: s.customer_name, customer_trn: s.customer_trn, notes: `Subscription ${s.next_run}${s.notes ? ` · ${s.notes}` : ''}`, lines: s.lines }); find(id).subscription_id = s.id;
+        if (s.auto_issue) await fakeInvoicing.issue(id); s.next_run = addPeriod(s.next_run, s.period); s.runs++; n++; if (s.end_date && s.next_run > s.end_date) s.status = 'ended';
+      }
+      s.version++;
+    }
+    save(); return n;
+  },
   async me() { const h = hrHost(); return { canRead: h.can('invoice', 'read'), canCreate: h.can('invoice', 'create'), canEdit: h.can('invoice', 'edit'), canIssue: h.can('invoice', 'issue'), canPay: h.can('invoice', 'pay') }; },
   async invoices() { need('read'); return clone([...db.inv].reverse()); },
   async lines(id) { need('read'); return clone(db.lines.filter((l) => l.invoice_id === id)); },

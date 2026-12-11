@@ -52,7 +52,7 @@ const MKT: Item[] = [
   { href: '/marketing', label: { en: 'Campaigns', ar: 'الحملات' }, icon: Megaphone },
 ];
 const BOOKS: Item[] = [
-  { href: '/books', label: { en: 'Journal', ar: 'دفتر اليومية' }, icon: BookOpen }, { href: '/books/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: Landmark }, { href: '/books/chart', label: { en: 'Chart of accounts', ar: 'دليل الحسابات' }, icon: ListTree }, { href: '/books/assets', label: { en: 'Fixed assets', ar: 'الأصول الثابتة' }, icon: Building2 }, { href: '/books/bank', label: { en: 'Bank reconciliation', ar: 'مطابقة البنك' }, icon: Landmark }, { href: '/books/invoices', label: { en: 'Invoices', ar: 'الفواتير' }, icon: FileText },
+  { href: '/books', label: { en: 'Journal', ar: 'دفتر اليومية' }, icon: BookOpen }, { href: '/books/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: Landmark }, { href: '/books/chart', label: { en: 'Chart of accounts', ar: 'دليل الحسابات' }, icon: ListTree }, { href: '/books/assets', label: { en: 'Fixed assets', ar: 'الأصول الثابتة' }, icon: Building2 }, { href: '/books/bank', label: { en: 'Bank reconciliation', ar: 'مطابقة البنك' }, icon: Landmark }, { href: '/books/invoices', label: { en: 'Invoices', ar: 'الفواتير' }, icon: FileText }, { href: '/books/subscriptions', label: { en: 'Subscriptions', ar: 'الاشتراكات' }, icon: FileText },
 ];
 const PHONE_SHOP: Item[] = [SHOP[0]!, SHOP[1]!, SHOP[2]!, SHOP[7]!];
 const PHONE: Item[] = [CRM[0]!, CRM[2]!, CRM[6]!, CRM[1]!];

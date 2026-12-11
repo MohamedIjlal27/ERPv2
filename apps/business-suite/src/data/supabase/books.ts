@@ -1,4 +1,4 @@
-import type { Invoice, InvoiceLine, InvoicePayment, InvoicingApi, BankApi, BankCandidate, BankLine, BankSummary, AssetsApi, AccountingApi, FixedAsset, StockTransfer, Warehouse, WarehousesApi, WarehouseStockRow, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
+import type { Subscription, Invoice, InvoiceLine, InvoicePayment, InvoicingApi, BankApi, BankCandidate, BankLine, BankSummary, AssetsApi, AccountingApi, FixedAsset, StockTransfer, Warehouse, WarehousesApi, WarehouseStockRow, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
 import type { SbCtx } from './ctx';
 
 type R = Record<string, unknown>;
@@ -152,6 +152,10 @@ export function makeSupabaseInvoicing(ctx: SbCtx): InvoicingApi {
     async issue(id, version) { return ctx.write(() => ctx.rpc<string>('invoice_issue', { p_id: id, p_version: version ?? null })); },
     async pay(id, amount, method, ref = '', paidOn) { await ctx.write(() => ctx.rpc('invoice_pay', { p_id: id, p_amount: amount, p_method: method, p_ref: ref, p_paid_on: paidOn ?? null })); },
     async void(id, reason) { await ctx.write(() => ctx.rpc('invoice_void', { p_id: id, p_reason: reason })); },
+    async subscriptions() { ctx.me(); return (await rows('subscription_v', (q) => q.order('next_run'))).map((s) => ({ ...s, runs: num(s.runs), version: num(s.version) }) as unknown as Subscription); },
+    async saveSubscription(id, input, version) { return ctx.write(() => ctx.rpc<string>('subscription_save', { p_id: id, p: input, p_version: version ?? null })); },
+    async setSubscriptionStatus(id, status) { await ctx.write(() => ctx.rpc('subscription_set_status', { p_id: id, p_status: status })); },
+    async runSubscriptions(asOf) { return num(await ctx.write(() => ctx.rpc<number>('subscription_run', { p_asof: asOf ?? null }))); },
     async customers() { ctx.me(); return (await rows('account_v', (q) => q.order('name'))).map((a) => ({ id: a.id as string, name: a.name as string, trn: (a.trn as string | null) ?? '' })); },
     async acceptedQuotes() {
       ctx.me(); const [q, a, i] = await Promise.all([rows('quote_v', (x) => x.eq('status', 'accepted')), rows('account_v'), rows('invoice_v').catch(() => [] as R[])]);

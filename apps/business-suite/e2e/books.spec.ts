@@ -88,3 +88,10 @@ test('invoices: a draft is made, issued with a number, part paid, paid; another 
   await page.goto('/books'); await expect(page.getByText(/Invoice INV-/).first()).toBeVisible();
   await switchUser(page, 'u-sami'); await page.goto('/books/invoices'); await expect(page.getByText(/INV-\d{4}-\d{6}/).first()).toBeVisible(); await expect(page.getByTestId('new-invoice')).toHaveCount(0); done();
 });
+
+test('subscriptions: one is made and run, and a draft invoice appears', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-hamad'); await page.goto('/books/subscriptions'); await page.getByRole('heading', { name: 'Subscriptions' }).waitFor(); await axe(page, 'subscriptions empty');
+  await page.getByTestId('new-sub').click(); await page.getByLabel('Customer name').fill('Retainer Co'); await page.getByLabel('What is billed').fill('Monthly support'); await page.getByLabel(/^Price \(AED\)/).fill('1000'); await page.getByLabel(/^First/).fill('2020-01-15'); await axe(page, 'subscription dialog'); await page.getByTestId('save-sub').click();
+  await expect(page.getByText('Retainer Co').first()).toBeVisible(); await page.getByTestId('run-subs').click(); await expect(page.getByText(/invoice\(s\) made/)).toBeVisible();
+  await page.goto('/books/invoices'); await expect(page.getByText('Retainer Co').first()).toBeVisible(); done();
+});

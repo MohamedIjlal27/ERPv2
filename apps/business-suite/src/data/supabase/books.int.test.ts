@@ -151,3 +151,15 @@ describe.skipIf(!port)('Supabase adapter (invoicing) against the real database',
     await k.as('sana@demo.ae'); expect(await k.invoicing.invoices()).toEqual([]); expect(await k.code(k.invoicing.save(null, { customer_name: 'x', lines: [{ description: 'a', qty: 1, unit_price_fils: 1 }] }))).toBe('FORBIDDEN');
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (subscriptions) against the real database', () => {
+  it('runs, catches up, ends, pauses, rights', async () => {
+    const k = makeKit(port); await k.as('noura@demo.ae'); await k.api.saveCompany({ trn: '100000000000003' }); const l = [{ description: 'Support', qty: 1, unit_price_fils: 100_000 }]; const before = (await k.invoicing.subscriptions()).length;
+    const a = await k.invoicing.saveSubscription(null, { customer_name: 'Int Retainer', period: 'monthly', next_run: '2040-01-15', lines: l }); const b = await k.invoicing.saveSubscription(null, { customer_name: 'Int Auto', period: 'quarterly', next_run: '2040-01-01', end_date: '2040-05-01', auto_issue: true, lines: l });
+    expect(await k.code(k.invoicing.saveSubscription(null, { customer_name: 'x', period: 'monthly', next_run: '2040-01-01', lines: [{ description: 'a', qty: 0, unit_price_fils: 1 }] }))).toBe('INVALID_INPUT');
+    expect(await k.invoicing.runSubscriptions('2040-01-20')).toBeGreaterThanOrEqual(2); expect(await k.invoicing.runSubscriptions('2040-01-20')).toBe(0); await k.invoicing.runSubscriptions('2040-04-20');
+    const s = await k.invoicing.subscriptions(); expect(s.length).toBe(before + 2); expect(s.find((x) => x.id === b)!.status).toBe('ended'); expect(s.find((x) => x.id === a)!.next_run).toBe('2040-05-15');
+    await k.invoicing.setSubscriptionStatus(a, 'paused'); expect(await k.code(k.invoicing.setSubscriptionStatus(b, 'active'))).toBe('INVALID_STATE'); await k.invoicing.setSubscriptionStatus(a, 'ended');
+    await k.as('sana@demo.ae'); expect(await k.invoicing.subscriptions()).toEqual([]); expect(await k.code(k.invoicing.runSubscriptions())).toBe('FORBIDDEN');
+  });
+});
