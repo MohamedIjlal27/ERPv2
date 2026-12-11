@@ -104,6 +104,10 @@ export interface DataApi {
   saveSettings(s: Company['settings']): Promise<void>;
   saveCompany(c: { name?: string; trn?: string; default_lang?: 'en' | 'ar' }): Promise<void>;
   roles(): Promise<Role[]>;
+  /** page layouts: any signed-in person reads them (to draw forms); administrators save and delete */
+  layouts(): Promise<PageLayout[]>;
+  saveLayout(object: string, roleId: string | null, fields: PageLayout['fields']): Promise<string>;
+  deleteLayout(object: string, roleId: string | null): Promise<void>;
   /** teams (administrators): members share each other's CRM records */
   teams(): Promise<Team[]>;
   saveTeam(id: string | null, name: string, sharing: boolean): Promise<string>;
@@ -137,3 +141,4 @@ export interface DataApi {
   deletionRequests(): Promise<{ id: string; subject_type: string; subject_id: string; status: string; requested_at: string }[]>;
 }
 export interface Team { id: string; name: string; sharing: boolean; memberIds: string[] }
+export interface PageLayout { id?: string; object: string; role_id: string | null; fields: { key: string; hidden?: boolean; required?: boolean; heading_en?: string; heading_ar?: string }[]; version?: number }

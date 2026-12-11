@@ -6,7 +6,7 @@ import { scoreBand } from '@/core/scoring';
 import { api, ApiError, type ObjectName, type Row } from '@/data';
 import { useI18n } from '@/i18n';
 import { Badge, Banner, Button, Card, Checkbox, DataTable, DeniedState, Dialog, Row as HRow, Select, Stack, Text, TextField, useTheme, type Column } from '@/ui';
-import { download, Page, RecordForm, useErrorText, useLoad, useLookups } from '../common';
+import { download, Page, RecordForm, useErrorText, useLayoutFields, useLoad, useLookups } from '../common';
 import { KINDS, OBJ, SOURCES, STATUSES, label as optLabel } from './config';
 import { useSession } from '../session';
 
@@ -15,7 +15,7 @@ export const bandTone = (score: number) => ({ hot: 'danger', warm: 'warning', co
 
 export function RecordList({ object, preset }: { object: ObjectName; preset?: Record<string, unknown> }) {
   const { L, money, locale } = useI18n(); const { c } = useTheme(); const router = useRouter(); const { session } = useSession(); const errText = useErrorText();
-  const cfg = OBJ[object]; const lk = useLookups();
+  const cfg = OBJ[object]; const lk = useLookups(); const layoutFields = useLayoutFields(object);
   const rows = useLoad(() => api.list(object), [object]);
   const defs = useLoad(() => api.customFields(object), [object]);
   const [q, setQ] = useState(''); const [mine, setMine] = useState(false); const [filter, setFilter] = useState(''); const [creating, setCreating] = useState(false);
@@ -111,7 +111,7 @@ export function RecordList({ object, preset }: { object: ObjectName; preset?: Re
             <Banner tone="warning" title={L({ en: 'This looks like a record you already have', ar: 'يبدو أن هذا سجل موجود لديك' })} body={dupes.map((d) => { const r = [...(rows.data ?? []), ...lk.contacts].find((x) => x.id === d.id); return `${r ? (OBJ[object].title(r) || '…') : d.id} (${d.score}%)`; }).join(', ')}
               action={<HRow gap={2} wrap><Button size="sm" variant="secondary" label={L({ en: 'Create anyway', ar: 'أنشئ على أي حال' })} onPress={() => pending.current && void create(pending.current.changes, pending.current.custom, true)} /><Button size="sm" variant="ghost" label={L({ en: 'Keep editing', ar: 'تابع التعديل' })} onPress={() => setDupes(null)} /></HRow>} />
           ) : null}
-          <RecordForm fields={cfg.fields} customDefs={defs.data ?? []} lookups={lk} onSubmit={(c1, c2) => void create(c1, c2)} onCancel={() => setCreating(false)} submitLabel={L({ en: 'Create', ar: 'إنشاء' })} serverError={serverError} busy={busy} />
+          <RecordForm fields={layoutFields} customDefs={defs.data ?? []} lookups={lk} onSubmit={(c1, c2) => void create(c1, c2)} onCancel={() => setCreating(false)} submitLabel={L({ en: 'Create', ar: 'إنشاء' })} serverError={serverError} busy={busy} />
         </Dialog>
       ) : null}
     </Page>

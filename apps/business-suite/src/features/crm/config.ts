@@ -2,7 +2,7 @@ import type { Pair } from '@/i18n';
 import type { ObjectName } from '@/data';
 
 export type FieldType = 'text' | 'email' | 'phone' | 'number' | 'money' | 'date' | 'select' | 'lookup' | 'checkbox' | 'textarea';
-export interface FieldDef { key: string; label: Pair; type: FieldType; options?: { value: string; label: Pair }[]; lookup?: 'account' | 'contact' | 'user' | 'opportunity' | 'product'; required?: boolean; ltr?: boolean; readOnlyOnEdit?: boolean }
+export interface FieldDef { key: string; label: Pair; type: FieldType; options?: { value: string; label: Pair }[]; lookup?: 'account' | 'contact' | 'user' | 'opportunity' | 'product'; required?: boolean; ltr?: boolean; readOnlyOnEdit?: boolean; /** a section heading shown above this field (from a page layout) */ heading?: Pair }
 const o = (...v: [string, string, string][]) => v.map(([value, en, ar]) => ({ value, label: { en, ar } }));
 export const SOURCES = o(['web', 'Website', 'الموقع'], ['referral', 'Referral', 'توصية'], ['event', 'Event', 'فعالية'], ['list', 'Purchased list', 'قائمة'], ['partner', 'Partner', 'شريك'], ['other', 'Other', 'أخرى']);
 export const STATUSES = o(['new', 'New', 'جديد'], ['working', 'Working', 'قيد المتابعة'], ['nurturing', 'Nurturing', 'رعاية'], ['qualified', 'Qualified', 'مؤهل'], ['unqualified', 'Unqualified', 'غير مؤهل'], ['converted', 'Converted', 'تم التحويل']);

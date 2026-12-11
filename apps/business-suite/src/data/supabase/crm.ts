@@ -10,7 +10,7 @@ import type { ForecastRow } from '@/core/forecast';
 import type { AutomationRule, AutomationRun, OutboxRow } from '@/core/automation';
 import type { ReportResult } from '@/core/reports';
 import type { AssignmentRule } from '@/core/records';
-import { ApiError, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
+import { ApiError, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
 import { SbCtx, sbError } from './ctx';
 
 const VIEW: Record<ObjectName, string> = { lead: 'lead_v', account: 'account_v', contact: 'contact_v', opportunity: 'opportunity_v', quote: 'quote_v', product: 'product_v', activity: 'activity_v' };
@@ -163,6 +163,9 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
     async deleteAssignmentRule(id) { await ctx.write(() => ctx.rpc('assignment_rule_delete', { p_id: id })); },
     async moveAssignmentRule(id, dir) { await ctx.write(() => ctx.rpc('assignment_rule_move', { p_id: id, p_dir: dir })); },
     async reorderStage(id, dir) { await ctx.write(() => ctx.rpc('stage_move', { p_id: id, p_dir: dir })); },
+    async layouts() { ctx.me(); return ctx.q<PageLayout[]>(sb.from('page_layout_v').select('*')); },
+    async saveLayout(object, roleId, fields) { return ctx.write(() => ctx.rpc<string>('page_layout_save', { p_object: object, p_role: roleId, p_fields: fields })); },
+    async deleteLayout(object, roleId) { await ctx.write(() => ctx.rpc('page_layout_delete', { p_object: object, p_role: roleId })); },
     async teams() { ctx.me(); if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); return (await ctx.q<R[]>(sb.from('team_v').select('*').order('name'))).map((t) => ({ id: t.id as string, name: t.name as string, sharing: t.sharing === true, memberIds: (t.member_ids as string[]) ?? [] })); },
     async saveTeam(id, name, sharing) { return ctx.write(() => ctx.rpc<string>('team_save', { p_id: id, p_name: name, p_sharing: sharing })); },
     async setTeamMembers(id, userIds) { await ctx.write(() => ctx.rpc('team_set_members', { p_team: id, p_users: userIds })); },

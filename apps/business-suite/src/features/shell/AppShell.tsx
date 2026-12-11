@@ -22,7 +22,7 @@ const CRM: Item[] = [
 const ADMIN: Item[] = [
   { href: '/admin/setup', label: { en: 'Setup guide', ar: 'دليل الإعداد' }, icon: ClipboardList, admin: true }, { href: '/admin/assignment', label: { en: 'Lead assignment', ar: 'إسناد العملاء المحتملين' }, icon: Users, admin: true }, { href: '/admin/automation', label: { en: 'Automation', ar: 'الأتمتة' }, icon: Workflow, admin: true }, { href: '/admin/email', label: { en: 'Email outbox', ar: 'البريد الصادر' }, icon: FileText, admin: true }, { href: '/admin/stages', label: { en: 'Pipeline stages', ar: 'مراحل المسار' }, icon: Workflow, admin: true },
   { href: '/admin/users', label: { en: 'Users and roles', ar: 'المستخدمون والأدوار' }, icon: Users, admin: true }, { href: '/admin/teams', label: { en: 'Teams', ar: 'الفرق' }, icon: Users, admin: true }, { href: '/admin/permissions', label: { en: 'Permission sets', ar: 'مجموعات الصلاحيات' }, icon: KeyRound, admin: true },
-  { href: '/admin/fields', label: { en: 'Custom fields', ar: 'الحقول المخصصة' }, icon: ClipboardList, admin: true }, { href: '/admin/audit', label: { en: 'Audit log', ar: 'سجل التدقيق' }, icon: ShieldCheck, admin: true },
+  { href: '/admin/fields', label: { en: 'Custom fields', ar: 'الحقول المخصصة' }, icon: ClipboardList, admin: true }, { href: '/admin/layouts', label: { en: 'Page layouts', ar: 'تخطيط الصفحات' }, icon: ClipboardList, admin: true }, { href: '/admin/audit', label: { en: 'Audit log', ar: 'سجل التدقيق' }, icon: ShieldCheck, admin: true },
   { href: '/admin/privacy', label: { en: 'Privacy centre', ar: 'مركز الخصوصية' }, icon: UserRound, admin: true }, { href: '/admin/settings', label: { en: 'Settings', ar: 'الإعدادات' }, icon: Settings, admin: true },
 ];
 const HR: Item[] = [

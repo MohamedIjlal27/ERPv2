@@ -47,7 +47,7 @@ Report export to CSV,crm,should,yes,yes,"download any report result as CSV (mone
 "Basic forecasting: by period, by owner, by category, quota",crm,must,yes,yes,roll-up through the role hierarchy; no ML
 Forecast adjustments and overrides,crm,could,yes,no,manager override with history
 Roles and permission sets for CRM objects,crm,must,yes,yes,uses foundation
-Custom fields and page layouts per object,crm,must,yes,partial,field order and sections only; no code; custom fields done; layouts not configurable
+Custom fields and page layouts per object,crm,must,yes,yes,"custom fields done; page layouts per object and per role: field order, hidden, required, section headings (built-in required fields cannot be relaxed; hidden is presentation, field-level security is the real control). No drag-and-drop, related-list or button layouts"
 "List views (kanban, table) and filters",crm,must,yes,yes,
 CSV import and export for all objects,crm,must,yes,yes,
 Campaigns and campaign influence,crm,skip,yes,skip,marketing cloud territory; later

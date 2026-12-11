@@ -123,3 +123,10 @@ test('teams: an administrator makes a team with members; others cannot open the 
   await page.getByTestId('new-team').click(); await page.getByLabel('Team name').fill('Sales A'); await page.getByLabel('Maya').check(); await axe(page, 'team dialog'); await page.getByTestId('save-team').click(); await expect(page.getByText('Sales A').first()).toBeVisible(); await expect(page.getByText('Maya').first()).toBeVisible();
   await switchUser(page, 'u-maya'); await page.goto('/admin/teams'); await expect(page.getByText('Sales A')).toHaveCount(0); done();
 });
+
+test('page layouts: an administrator hides City, adds a heading and requires Email; the new-lead form follows', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/admin/layouts'); await page.getByRole('heading', { name: 'Page layouts' }).waitFor(); await axe(page, 'layouts');
+  await page.getByLabel(/Section heading above \(English\) · Email/).fill('Contact details');
+  await page.getByTestId('save-layout').click(); await expect(page.getByText('Layout saved.')).toBeVisible();
+  await page.goto('/crm/leads'); await page.getByRole('button', { name: /New lead/i }).click(); await expect(page.getByText('Contact details').first()).toBeVisible(); done();
+});

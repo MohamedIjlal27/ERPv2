@@ -218,3 +218,12 @@ describe.skipIf(!port)('Supabase adapter (teams) against the real database', () 
     await k.as('noura@demo.ae'); await k.api.deleteTeam(id); await k.api.remove('lead', lid);
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (page layouts) against the real database', () => {
+  it('save, replace, per role, validation, rights', async () => {
+    const k = makeKit(port); await k.as('noura@demo.ae'); const roleId = (await k.api.roles())[0]!.id; expect(await k.code(k.api.saveLayout('lead', null, []))).toBe('INVALID_INPUT'); expect(await k.code(k.api.saveLayout('lead', null, [{ key: 'Bad Key' }]))).toBe('INVALID_INPUT');
+    const id = await k.api.saveLayout('lead', null, [{ key: 'email', required: true }]); expect(await k.api.saveLayout('lead', null, [{ key: 'last_name' }])).toBe(id); await k.api.saveLayout('lead', roleId, [{ key: 'city', hidden: true }]);
+    await k.as('maya@demo.ae'); expect((await k.api.layouts()).filter((l) => l.object === 'lead').length).toBe(2); expect(await k.code(k.api.saveLayout('lead', null, [{ key: 'a' }]))).toBe('FORBIDDEN');
+    await k.as('noura@demo.ae'); await k.api.deleteLayout('lead', roleId); await k.api.deleteLayout('lead', null); expect((await k.api.layouts()).filter((l) => l.object === 'lead').length).toBe(0);
+  });
+});

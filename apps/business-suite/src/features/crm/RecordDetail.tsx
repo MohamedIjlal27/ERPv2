@@ -1,6 +1,6 @@
 import { Attachments } from '../Attachments';
 import { ContactOrders } from '../shop/ContactOrders';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Link, useRouter } from 'expo-router';
 import { Sparkles } from 'lucide-react-native';
@@ -10,7 +10,7 @@ import type { Reason, Suggestion } from '@/core/scoring';
 import { api, ApiError, type AttachParent, type ObjectName, type Row } from '@/data';
 import { useI18n, type Pair } from '@/i18n';
 import { Amount, Badge, Banner, Button, Card, Checkbox, DeniedState, Dialog, Path, Row as HRow, Select, Skeleton, Stack, Tabs, Text, TextField, useTheme } from '@/ui';
-import { download, display, Page, RecordForm, useErrorText, useLoad, useLookups } from '../common';
+import { download, display, Page, RecordForm, useErrorText, useLayoutFields, useLoad, useLookups } from '../common';
 import { useSession } from '../session';
 import { OBJ, SOURCES, STATUSES, label as optLabel } from './config';
 import { bandTone, statusTone } from './RecordList';
@@ -20,7 +20,7 @@ const key = () => `k-${Date.now().toString(36)}-${Math.random().toString(36).sli
 
 export function RecordDetail({ object, id }: { object: ObjectName; id: string }) {
   const { L, money, locale } = useI18n(); const { c } = useTheme(); const router = useRouter(); const { session } = useSession(); const errText = useErrorText(); const lk = useLookups();
-  const cfg = OBJ[object];
+  const cfg = OBJ[object]; const layoutFields = useLayoutFields(object);
   const rec = useLoad(() => api.get(object, id), [object, id]);
   const defs = useLoad(() => api.customFields(object), [object]);
   const [tab, setTab] = useState<'details' | 'activity' | 'related' | 'privacy'>('details');
@@ -77,9 +77,9 @@ export function RecordDetail({ object, id }: { object: ObjectName; id: string })
       {(object === 'lead' || object === 'opportunity') && !converted ? <AiPanel type={object} id={id} row={row} onChanged={rec.reload} /> : null}
       <Tabs label={L({ en: 'Record sections', ar: 'أقسام السجل' })} options={tabs} value={tab} onChange={setTab} />
       {tab === 'details' ? (
-        editing ? <Card><RecordForm fields={cfg.fields} customDefs={defs.data ?? []} initial={row} lookups={lk} onSubmit={save} onCancel={() => setEditing(false)} submitLabel={L({ en: 'Save changes', ar: 'حفظ التغييرات' })} serverError={null} busy={busy} /></Card>
+        editing ? <Card><RecordForm fields={layoutFields} customDefs={defs.data ?? []} initial={row} lookups={lk} onSubmit={save} onCancel={() => setEditing(false)} submitLabel={L({ en: 'Save changes', ar: 'حفظ التغييرات' })} serverError={null} busy={busy} /></Card>
         : <Card><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
-          {cfg.fields.map((f) => <View key={f.key} style={{ flexBasis: 260, flexGrow: 1, gap: 2 }}><Text variant="caption" tone="text-muted">{L(f.label)}</Text><Text style={f.type === 'email' || f.type === 'phone' ? { writingDirection: 'ltr' } : undefined} tone={f.key in row ? 'text' : 'text-muted'}>{display(f, row, L, money, lk)}</Text></View>)}
+          {layoutFields.map((f) => <Fragment key={f.key}>{f.heading ? <View style={{ flexBasis: '100%' }}><Text variant="h3" level={3}>{L(f.heading)}</Text></View> : null}<View style={{ flexBasis: 260, flexGrow: 1, gap: 2 }}><Text variant="caption" tone="text-muted">{L(f.label)}</Text><Text style={f.type === 'email' || f.type === 'phone' ? { writingDirection: 'ltr' } : undefined} tone={f.key in row ? 'text' : 'text-muted'}>{display(f, row, L, money, lk)}</Text></View></Fragment>)}
           {(defs.data ?? []).map((d) => <View key={d.id} style={{ flexBasis: 260, flexGrow: 1, gap: 2 }}><Text variant="caption" tone="text-muted">{locale === 'ar' ? d.label.ar : d.label.en}</Text><Text>{row.custom[d.key] === undefined || row.custom[d.key] === null || row.custom[d.key] === '' ? '–' : d.type === 'currency' ? money(row.custom[d.key] as number) : String(row.custom[d.key])}</Text></View>)}
         </View></Card>
       ) : null}

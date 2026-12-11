@@ -513,6 +513,14 @@ export const fakeApi: DataApi = {
     if (c.name?.trim()) db.company.name = c.name.trim(); if (c.trn !== undefined) db.company.trn = c.trn; if (c.default_lang) db.company.default_lang = c.default_lang; audit('update', 'company', db.company.id, before, { name: db.company.name, trn: db.company.trn, default_lang: db.company.default_lang }); save();
   },
   async roles() { me(); return clone(db.roles); },
+  async layouts() { me(); return clone(db.layouts ?? []); },
+  async saveLayout(object, roleId, fields) {
+    admin(); if (!['lead', 'account', 'contact', 'opportunity', 'quote', 'product', 'activity'].includes(object)) throw new ApiError('INVALID_INPUT', 'values'); if (roleId && !db.roles.some((r) => r.id === roleId)) throw new ApiError('INVALID_INPUT', 'role_id');
+    const seen = new Set<string>(); if (!Array.isArray(fields) || !fields.length || fields.length > 80 || fields.some((f) => !/^[a-z][a-z0-9_]{0,59}$/.test(f.key ?? '') || seen.has(f.key) || !seen.add(f.key) || (f.heading_en ?? '').length > 80 || (f.heading_ar ?? '').length > 80 || (f.hidden !== undefined && typeof f.hidden !== 'boolean') || (f.required !== undefined && typeof f.required !== 'boolean'))) throw new ApiError('INVALID_INPUT', 'fields');
+    db.layouts ??= []; const ex = db.layouts.find((l) => l.object === object && l.role_id === roleId); if (ex) { ex.fields = clone(fields); ex.version++; audit('update', 'page_layout', ex.id, null, { object }); save(); return ex.id; }
+    const l = { id: this_id('pl'), object, role_id: roleId, fields: clone(fields), version: 1 }; db.layouts.push(l); audit('create', 'page_layout', l.id, null, { object }); save(); return l.id;
+  },
+  async deleteLayout(object, roleId) { admin(); const n = (db.layouts ?? []).length; db.layouts = (db.layouts ?? []).filter((l) => !(l.object === object && l.role_id === roleId)); if (db.layouts.length === n) throw new ApiError('NOT_FOUND'); save(); },
   async teams() { admin(); return clone(db.teams ?? []); },
   async saveTeam(id, name, sharing) {
     admin(); const nm = name.trim(); if (!nm || nm.length > 80) throw new ApiError('INVALID_INPUT', 'name'); db.teams ??= []; if (db.teams.some((t) => t.name.toLowerCase() === nm.toLowerCase() && t.id !== id)) throw new ApiError('DUPLICATE_NAME');

@@ -229,3 +229,12 @@ describe('teams (demo)', () => {
     await as('u-noura'); await capi.deleteTeam(id); expect((await capi.teams()).length).toBe(0); await capi.remove('lead', lid);
   });
 });
+
+describe('page layouts (demo)', () => {
+  it('administrator saves a default and a role layout, validation, rights', async () => {
+    await as('u-noura'); const roleId = (await capi.roles())[0]!.id; expect(await code(capi.saveLayout('lead', null, []))).toBe('INVALID_INPUT'); expect(await code(capi.saveLayout('lead', null, [{ key: 'Bad Key' }]))).toBe('INVALID_INPUT'); expect(await code(capi.saveLayout('invoice', null, [{ key: 'a' }]))).toBe('INVALID_INPUT');
+    const id = await capi.saveLayout('lead', null, [{ key: 'email', required: true }]); expect(await capi.saveLayout('lead', null, [{ key: 'last_name' }])).toBe(id); await capi.saveLayout('lead', roleId, [{ key: 'city', hidden: true }]); expect((await capi.layouts()).filter((l) => l.object === 'lead').length).toBe(2);
+    await as('u-maya'); expect((await capi.layouts()).length).toBe(2); expect(await code(capi.saveLayout('lead', null, [{ key: 'a' }]))).toBe('FORBIDDEN'); expect(await code(capi.deleteLayout('lead', null))).toBe('FORBIDDEN');
+    await as('u-noura'); await capi.deleteLayout('lead', roleId); await capi.deleteLayout('lead', null); expect((await capi.layouts()).length).toBe(0); expect(await code(capi.deleteLayout('lead', null))).toBe('NOT_FOUND');
+  });
+});

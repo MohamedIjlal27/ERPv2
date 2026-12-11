@@ -4,7 +4,9 @@ import { Platform, ScrollView, View } from 'react-native';
 import { westernDigits, isValidYmd } from '@kit/dates';
 import { filsToInput, parseAmount } from '@/core/money';
 import type { CustomFieldDef } from '@/core/customFields';
-import { api, ApiError, type Row } from '@/data';
+import { api, ApiError, type ObjectName, type PageLayout, type Row } from '@/data';
+import { applyLayout, pickLayout } from '@/core/layout';
+import { useSession } from './session';
 import { useI18n, type Pair } from '@/i18n';
 import { Banner, Button, Checkbox, PAGE_MAX, Row as HRow, Select, Stack, Text, TextField, useWide } from '@/ui';
 import { OBJ, label as optLabel, type FieldDef } from './crm/config';
@@ -142,6 +144,11 @@ export function fromForm(fields: FieldDef[], values: FormValues, L: (p: Pair) =>
   }
   return { out, errors };
 }
+/** the built-in fields of a CRM object, arranged by the page layout that applies to this person (their role's, else the default) */
+export function useLayoutFields(object: ObjectName): FieldDef[] {
+  const { session } = useSession(); const layouts = useLoad(() => api.layouts().catch(() => [] as PageLayout[]), []);
+  return useMemo(() => applyLayout(OBJ[object].fields, pickLayout(layouts.data ?? [], object, session?.user.role_id ?? null)), [object, layouts.data, session?.user.role_id]);
+}
 export function RecordForm({ fields, customDefs, initial, lookups, onSubmit, onCancel, submitLabel, serverError, busy, lockKeys }: {
   fields: FieldDef[]; customDefs: CustomFieldDef[]; initial?: Row | null; lookups: Lookups; onSubmit: (changes: Record<string, unknown>, custom: Record<string, unknown>) => void; onCancel?: () => void; submitLabel: string; serverError?: string | null; busy?: boolean; lockKeys?: string[];
 }) {
@@ -180,12 +187,15 @@ export function RecordForm({ fields, customDefs, initial, lookups, onSubmit, onC
       {serverError ? <Banner tone="danger" body={serverError} /> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
         {fields.map((f) => {
+          const heading = f.heading ? <View key={`h-${f.key}`} style={{ flexBasis: '100%' }}><Text variant="h3" level={3}>{L(f.heading)}</Text></View> : null;
+          const el = (() => {
           const readOnly = !!lockKeys?.includes(f.key) || (!!initial && !!f.readOnlyOnEdit);
           const lab = L(f.label); const err = errs[f.key];
           if (f.type === 'checkbox') return cell(<Checkbox label={lab} checked={v[f.key] === true} onChange={(x) => set(f.key, x)} disabled={readOnly} />, f.key);
           if (f.type === 'select') return cell(<Select label={lab} value={String(v[f.key] ?? '')} onChange={(x) => set(f.key, x)} options={f.options!.map((o) => ({ value: o.value, label: L(o.label) }))} placeholder="" error={err} disabled={readOnly} />, f.key);
           if (f.type === 'lookup') return cell(<Select label={lab} value={String(v[f.key] ?? '')} onChange={(x) => set(f.key, x)} options={lookupOptions(f)} error={err} disabled={readOnly} />, f.key);
           return cell(<TextField label={lab} value={String(v[f.key] ?? '')} onChangeText={(x) => set(f.key, x)} error={err} multiline={f.type === 'textarea'} inputMode={f.type === 'email' ? 'email' : f.type === 'phone' ? 'tel' : f.type === 'money' ? 'decimal' : f.type === 'number' ? 'numeric' : 'text'} ltr={f.ltr || f.type === 'date' || f.type === 'money' || f.type === 'number'} required={f.required} readOnly={readOnly} placeholder={f.type === 'date' ? '2027-01-31' : undefined} />, f.key);
+        })(); return heading ? [heading, el] : el;
         })}
         {customDefs.map((d) => {
           const lab = locale === 'ar' ? d.label.ar : d.label.en; const err = errs[`custom.${d.key}`];
