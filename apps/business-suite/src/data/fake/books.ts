@@ -4,6 +4,7 @@ import { roundHalfEven } from '@/core/money';
 import { ApiError } from '../types';
 import type { AccountingApi, AccountType, Bom, BomLine, Campaign, MarketingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, TimeEntry, JournalEntry, ManufacturingApi, ProductionOrder, JournalLine, LedgerAccount, PoInput, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment } from '../booksTypes';
 import { hrHost, marketingFeed, marketingWithdraw, notifyChange } from './index';
+import { payrollFeed } from './hr';
 import { freeStock, ledgerFeed, moveStock, receiveStock, setVariantCost, shopVariants } from './shop';
 
 const KEY = 'bs:fake:books:v1';
@@ -13,11 +14,12 @@ interface Db { v: 1; seq: number; campaigns: Campaign[]; sends: { campaign_id: s
 const CHART: [string, string, string, string, AccountType, string | null][] = [['1000', 'Cash on hand', 'النقد في الصندوق', 'cash', 'asset', 'cash'], ['1010', 'Bank', 'البنك', 'bank', 'asset', 'bank'], ['1100', 'Accounts receivable', 'الذمم المدينة', 'receivable', 'asset', 'receivable'], ['1300', 'Inventory', 'المخزون', 'inventory', 'asset', 'inventory'],
   ['1400', 'VAT recoverable (input)', 'ضريبة القيمة المضافة المستردة', 'vat_input', 'asset', 'vat_input'], ['2000', 'Accounts payable', 'الذمم الدائنة', 'payable', 'liability', 'payable'], ['2100', 'VAT payable (output)', 'ضريبة القيمة المضافة المستحقة', 'vat_output', 'liability', 'vat_output'],
   ['3000', 'Owner\'s equity', 'حقوق الملاك', 'equity', 'equity', 'equity'], ['3100', 'Retained earnings', 'الأرباح المحتجزة', 'retained', 'equity', 'retained'], ['4000', 'Sales', 'المبيعات', 'sales', 'income', 'sales'], ['4900', 'Sales returns', 'مرتجعات المبيعات', 'sales_returns', 'income', 'sales_returns'],
-  ['5000', 'Cost of goods sold', 'تكلفة البضاعة المباعة', 'cogs', 'expense', 'cogs'], ['6000', 'Operating expenses', 'المصروفات التشغيلية', 'opex', 'expense', 'opex'], ['6100', 'Bank charges', 'رسوم بنكية', 'bank_charges', 'expense', null]];
+  ['5000', 'Cost of goods sold', 'تكلفة البضاعة المباعة', 'cogs', 'expense', 'cogs'], ['6000', 'Operating expenses', 'المصروفات التشغيلية', 'opex', 'expense', 'opex'], ['6100', 'Bank charges', 'رسوم بنكية', 'bank_charges', 'expense', null],
+  ['2200', 'Salaries payable', 'الرواتب المستحقة', 'salaries_payable', 'liability', 'salaries_payable'], ['2210', 'Employee deductions payable', 'خصومات الموظفين المستحقة', 'deductions_payable', 'liability', 'deductions_payable'], ['6200', 'Salaries and wages', 'الرواتب والأجور', 'salaries', 'expense', 'salaries']];
 const seedDb = (): Db => ({ v: 1, seq: 0, campaigns: [], sends: [], projects: [], ptasks: [], times: [], boms: [], bomLines: [], prod: [], suppliers: [{ id: 'su-1', name: 'Gulf Beans Trading', trn: '100123456700003', email: 'sales@gulfbeans.example', phone: '+97141234567', address: 'Dubai, Al Quoz', payment_days: 45, note: '', active: true, version: 1 }], orders: [], lines: [], payments: [], receipts: [], manual: [],
   accounts: CHART.map(([code, name_en, name_ar, id, type, system_key]) => ({ id: `acc-${id}`, code, name_en, name_ar, type, system_key, active: true })), locked: null });
 let db: Db = load();
-function load(): Db { try { const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null; if (raw) { const p = JSON.parse(raw) as Db; if (p.v === 1) return p; } } catch { /* fresh */ } return seedDb(); }
+function load(): Db { try { const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null; if (raw) { const p = JSON.parse(raw) as Db; if (p.v === 1) { for (const [code, name_en, name_ar, id, type, system_key] of CHART) if (system_key && !p.accounts.some((a) => a.system_key === system_key)) { let c = Number(code); while (p.accounts.some((a) => a.code === String(c))) c++; p.accounts.push({ id: `acc-${id}`, code: String(c), name_en, name_ar, type, system_key, active: true }); } return p; } } } catch { /* fresh */ } return seedDb(); }
 function save() { try { if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* blocked */ } notifyChange(); }
 export function resetBooks(_now = new Date()) { db = seedDb(); save(); }
 const clone = <T,>(x: T): T => structuredClone(x);
@@ -78,6 +80,11 @@ function derive(): (Entry & { at: string; reverses: string | null; kind: Journal
   for (const o of feed.orders) { let done = 0; for (const e of feed.events.filter((x) => x.order_id === o.id).sort((a, b) => a.at.localeCompare(b.at))) { const amt = e.kind === 'refunded' ? o.total_fils - done : Number(/^(\d+) fils/.exec(e.note)?.[1] ?? 0); if (amt > 0) { done += amt; out.push({ id: `refund:${e.id}`, number: '', date: dubaiDate(new Date(e.at)), memo: `Refund ${o.number}`, source: 'refund', kind: 'refund', at: e.at, reverses: null, lines: lines(refundPosting(amt, o)) }); } } }
   for (const r of db.receipts) out.push({ id: `receipt:${r.id}`, number: '', date: dubaiDate(new Date(r.at)), memo: `Goods received ${db.orders.find((o) => o.id === r.order_id)?.number ?? ''}`, source: 'receipt', kind: 'receipt', at: r.at, reverses: null, lines: lines(receiptPosting(r.value_fils, r.vat_fils)) });
   for (const p of db.payments) out.push({ id: `supplier_payment:${p.id}`, number: '', date: p.paid_on, memo: `Supplier payment ${db.orders.find((o) => o.id === p.order_id)?.number ?? ''}`, source: 'supplier_payment', kind: 'supplier_payment', at: p.at, reverses: null, lines: lines(supplierPaymentPosting(p.amount_fils, p.method)) });
+  for (const p of payrollFeed()) {
+    const end = new Date(Date.UTC(Number(p.month.slice(0, 4)), Number(p.month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+    if (p.gross_fils > 0) out.push({ id: `payroll:${p.id}`, number: '', date: end, memo: `Payroll ${p.month.slice(0, 7)}`, source: 'payroll', kind: 'payroll', at: `${end}T23:59:00.000Z`, reverses: null, lines: lines([{ key: 'salaries', debit_fils: p.gross_fils }, { key: 'salaries_payable', credit_fils: p.gross_fils - p.deductions_fils }, { key: 'deductions_payable', credit_fils: p.deductions_fils }]) });
+    if (p.paid_at && p.gross_fils - p.deductions_fils > 0) out.push({ id: `payroll_payment:${p.id}`, number: '', date: dubaiDate(new Date(p.paid_at)), memo: `Salaries paid ${p.month.slice(0, 7)}`, source: 'payroll_payment', kind: 'payroll_payment', at: p.paid_at, reverses: null, lines: lines([{ key: 'salaries_payable', debit_fils: p.gross_fils - p.deductions_fils }, { key: 'bank', credit_fils: p.gross_fils - p.deductions_fils }]) });
+  }
   for (const m of db.manual) out.push({ id: m.id, number: '', date: m.date, memo: m.memo, source: m.source, kind: m.source, at: m.at, reverses: m.reverses, lines: m.lines });
   out.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id)); const seq: Record<string, number> = {};
   for (const e of out) { const y = e.date.slice(0, 4); seq[y] = (seq[y] ?? 0) + 1; e.number = `JE-${y}-${String(seq[y]).padStart(6, '0')}`; }

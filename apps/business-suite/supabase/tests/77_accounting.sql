@@ -49,8 +49,8 @@ select t_raises(format($$select journal_post(current_date - 5, 'old', '[{"accoun
 select journal_post(current_date, 'today is open', format('[{"account_id":"%s","debit_fils":100},{"account_id":"%s","credit_fils":100}]', (select id from acc where k = 'bank'), (select id from acc where k = 'equity'))::jsonb);
 select accounting_lock(null);
 -- chart of accounts
-insert into ids select 'acct', ledger_account_save(null, '{"code":"6200","name_en":"Rent","type":"expense"}');
-select t_raises($$select ledger_account_save(null, '{"code":"6200","name_en":"Dup","type":"expense"}')$$, 'DUPLICATE_CODE', 'account codes are unique');
+insert into ids select 'acct', ledger_account_save(null, '{"code":"6300","name_en":"Rent","type":"expense"}');
+select t_raises($$select ledger_account_save(null, '{"code":"6300","name_en":"Dup","type":"expense"}')$$, 'DUPLICATE_CODE', 'account codes are unique');
 select t_raises($$select ledger_account_save(null, '{"code":"x","name_en":"Bad","type":"expense"}')$$, 'INVALID_INPUT', 'a code is 3 to 8 digits');
 select t_raises(format($$select ledger_account_save('%s', '{"active":false}')$$, (select id from acc where k = 'bank')), 'SYSTEM_ACCOUNT', 'accounts the system posts to cannot be switched off');
 select ledger_account_save((select id from acc where k = 'bank'), '{"name_en":"Main bank account"}');

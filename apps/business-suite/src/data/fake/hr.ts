@@ -106,6 +106,10 @@ function load(): Db {
   return seedDb();
 }
 function save() { try { if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* blocked */ } notifyChange(); }
+/** Final pay sheets and their first salary-file export, as totals only: the demo ledger derives its payroll entries from this. */
+export function payrollFeed() {
+  return db.sheets.filter((s) => s.status === 'final').map((s) => { const ls = db.sheetLines.filter((l) => l.sheet_id === s.id); return { id: s.id, month: s.month, gross_fils: ls.reduce((n, l) => n + l.basic_fils + l.allowances_fils, 0), deductions_fils: ls.reduce((n, l) => n + l.deductions_fils, 0), paid_at: db.wps.filter((w) => w.sheet_id === s.id).map((w) => w.at).sort()[0] ?? null }; });
+}
 export function resetHr(now = new Date()) { db = seedDb(now); ready = null; save(); }
 let ready: Promise<void> | null = null;
 /** Encrypts the demo values on first use so the stored record only ever holds ciphertext. */

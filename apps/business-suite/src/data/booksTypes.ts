@@ -24,7 +24,7 @@ export interface PurchasingApi {
 
 export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
 export interface LedgerAccount { id: string; code: string; name_en: string; name_ar: string; type: AccountType; system_key: string | null; active: boolean }
-export type EntrySource = 'manual' | 'order' | 'refund' | 'receipt' | 'supplier_payment' | 'reversal';
+export type EntrySource = 'manual' | 'order' | 'refund' | 'receipt' | 'supplier_payment' | 'reversal' | 'payroll' | 'payroll_payment';
 export interface JournalEntry { id: string; number: string; entry_date: string; memo: string; source: EntrySource; source_id: string | null; reverses: string | null; created_at: string }
 export interface JournalLine { id: string; entry_id: string; account_id: string; debit_fils: number; credit_fils: number; memo: string }
 export interface JournalLineInput { account_id: string; debit_fils?: number; credit_fils?: number; memo?: string }

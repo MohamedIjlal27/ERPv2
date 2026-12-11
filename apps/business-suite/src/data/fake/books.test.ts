@@ -51,7 +51,7 @@ describe('accounting (demo)', () => {
     expect((await acct.entries()).some((e) => e.source === 'refund')).toBe(true);
   });
   it('chart of accounts: codes unique, system accounts protected, used accounts keep their type', async () => {
-    await as('u-hamad'); const id = await acct.saveAccount(null, { code: '6200', name_en: 'Rent', type: 'expense' }); expect(await code(acct.saveAccount(null, { code: '6200', name_en: 'Dup', type: 'expense' }))).toBe('DUPLICATE_CODE'); expect(await code(acct.saveAccount(null, { code: 'x', name_en: 'Bad', type: 'expense' }))).toBe('INVALID_INPUT');
+    await as('u-hamad'); const id = await acct.saveAccount(null, { code: '6300', name_en: 'Rent', type: 'expense' }); expect(await code(acct.saveAccount(null, { code: '6300', name_en: 'Dup', type: 'expense' }))).toBe('DUPLICATE_CODE'); expect(await code(acct.saveAccount(null, { code: 'x', name_en: 'Bad', type: 'expense' }))).toBe('INVALID_INPUT');
     const bank = (await acct.accounts()).find((a) => a.system_key === 'bank')!; expect(await code(acct.saveAccount(bank.id, { active: false }))).toBe('SYSTEM_ACCOUNT'); await acct.saveAccount(bank.id, { name_en: 'Main bank' });
     await acct.postJournal(today(), 'Rent', [{ account_id: id, debit_fils: 100 }, { account_id: bank.id, credit_fils: 100 }]); expect(await code(acct.saveAccount(id, { type: 'asset' }))).toBe('ACCOUNT_IN_USE');
   });
@@ -114,5 +114,14 @@ describe('warehouses (demo)', () => {
     expect(await code(wh.saveWarehouse(dxb, { active: false }))).toBe('IN_USE'); expect(await code(wh.saveWarehouse(main.id, { active: false }))).toBe('IN_USE');
     await wh.transfer({ from_id: dxb, to_id: main.id, lines: [{ variant_id: v.id, qty: 4 }] }); expect(await qty(dxb)).toBeUndefined(); await wh.saveWarehouse(dxb, { active: false });
     await as('u-sana'); expect(await wh.transfers()).toEqual([]); expect(await code(wh.saveWarehouse(null, { code: 'X', name_en: 'x' }))).toBe('FORBIDDEN');
+  });
+});
+
+import { fakeHr as hr } from './hr';
+describe('payroll in the ledger (demo)', () => {
+  it('finalising a sheet books the month; the salary file books the payment once; the books balance', async () => {
+    await as('u-hamad'); const id = await hr.savePaySheet('2026-10-01', [{ employee_id: 'e-fatma', basic_fils: 700_000, allowances_fils: 100_000, deductions_fils: 50_000, bank_routing: '' }]); expect((await acct.entries()).some((e) => e.source === 'payroll')).toBe(false);
+    await hr.finalizePaySheet(id); const e = (await acct.entries()).find((x) => x.source === 'payroll')!; expect(e.entry_date).toBe('2026-10-31'); const ls = await acct.entryLines(e.id); expect(ls.reduce((n, l) => n + l.debit_fils, 0)).toBe(800_000); expect(ls.reduce((n, l) => n + l.credit_fils, 0)).toBe(800_000);
+    expect((await acct.balanceSheet('2026-12-31')).balanced).toBe(true); expect((await acct.entries()).some((x) => x.source === 'payroll_payment')).toBe(false);
   });
 });

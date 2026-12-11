@@ -106,3 +106,13 @@ describe.skipIf(!port)('Supabase adapter (warehouses) against the real database'
     await k.as('bea@other.ae'); expect((await k.warehouses.warehouses()).every((w) => w.code !== 'IW-DXB')).toBe(true);
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (payroll in the ledger) against the real database', () => {
+  it('finalising a pay sheet books the month in the ledger by itself, as totals only', async () => {
+    const k = makeKit(port); await k.as('noura@demo.ae'); const emps = await k.hr.employees(); const maya = emps.find((e) => e.name_en === 'Maya')!; const karim = emps.find((e) => e.name_en === 'Karim')!;
+    const id = await k.hr.savePaySheet('2027-05-01', [{ employee_id: maya.id, basic_fils: 1_000_000, allowances_fils: 200_000, deductions_fils: 50_000 }, { employee_id: karim.id, basic_fils: 800_000 }]);
+    expect((await k.accounting.entries()).some((e) => e.source === 'payroll' && e.source_id === id)).toBe(false); await k.hr.finalizePaySheet(id);
+    const e = (await k.accounting.entries()).find((x) => x.source === 'payroll' && x.source_id === id)!; expect(e.entry_date).toBe('2027-05-31'); const ls = await k.accounting.entryLines(e.id); expect(ls.reduce((n, l) => n + l.debit_fils, 0)).toBe(2_000_000); expect(ls.reduce((n, l) => n + l.credit_fils, 0)).toBe(2_000_000);
+    expect((await k.accounting.balanceSheet('2027-05-31')).balanced).toBe(true); await k.as('sana@demo.ae'); expect(await k.accounting.entries().catch(() => [])).toEqual([]);
+  });
+});
