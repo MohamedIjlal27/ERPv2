@@ -230,3 +230,11 @@ export const fakeMarketing: MarketingApi = {
   async cancel(id) { need(who().can('campaign', 'edit')); const c = db.campaigns.find((x) => x.id === id && x.status === 'draft'); if (!c) throw new ApiError('NOT_FOUND'); c.status = 'cancelled'; c.version++; save(); },
   async unsubscribe(token) { const s = db.sends.find((x) => x.token === token); if (!/^[0-9a-f]{32}$/.test(token) || !s) throw new ApiError('NOT_FOUND'); if (!s.unsub) { s.unsub = true; marketingWithdraw(s.type, s.id); save(); } },
 };
+
+/** ledger lines on the bank account, for the demo bank reconciliation (ids are entry id # position) */
+export function bankLedgerLines() {
+  const bank = acc('bank'); const out: { id: string; entry_id: string; number: string; date: string; memo: string; net_fils: number }[] = [];
+  for (const e of derive()) e.lines.forEach((l, i) => { if (l.account_id === bank) out.push({ id: `${e.id}#${i}`, entry_id: e.id, number: e.number, date: e.date, memo: e.memo, net_fils: l.debit_fils - l.credit_fils }); });
+  return out;
+}
+export const bankAccountId = () => acc('bank');

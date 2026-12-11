@@ -139,3 +139,18 @@ describe('fixed assets (demo)', () => {
     await as('u-sana'); expect(await code(fa.assets())).toBe('FORBIDDEN'); expect(await code(fa.register({ name: 'x', cost_fils: 100, purchased_on: '2026-10-01', life_months: 5 }))).toBe('FORBIDDEN');
   });
 });
+
+import { fakeBank as bk } from './bank';
+describe('bank reconciliation (demo)', () => {
+  it('import skips repeats; matches by amount; auto-match only when sure; booking a charge; summary; rights', async () => {
+    await as('u-hamad'); const accts = await acct.accounts(); const bankA = accts.find((a) => a.system_key === 'bank')!; const eq = accts.find((a) => a.system_key === 'equity')!; const opex = accts.find((a) => a.system_key === 'opex')!;
+    const d = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    await acct.postJournal(d(5), 'Customer transfer', [{ account_id: bankA.id, debit_fils: 500_000 }, { account_id: eq.id, credit_fils: 500_000 }]);
+    const rows = [{ date: d(4), description: 'TRANSFER IN', reference: '', amount_fils: 500_000 }, { date: d(3), description: 'BANK CHARGE', reference: '', amount_fils: -2_500 }, { date: d(3), description: 'BANK CHARGE', reference: '', amount_fils: -2_500 }];
+    expect(await bk.import(rows)).toEqual({ added: 3, skipped: 0 }); expect(await bk.import(rows)).toEqual({ added: 0, skipped: 3 }); expect(await code(bk.import([{ date: 'nope', description: '', reference: '', amount_fils: 5 }]))).toBe('INVALID_INPUT');
+    expect(await bk.autoMatch()).toBe(1); const ls = await bk.lines(); expect(ls.filter((l) => l.status === 'matched')).toHaveLength(1); const fee = ls.find((l) => l.status === 'unmatched')!; expect(await code(bk.match(fee.id, ls.find((l) => l.status === 'matched')!.journal_line_id!))).toBe('AMOUNT_MISMATCH');
+    await bk.book(fee.id, opex.id, 'Bank charge'); await bk.ignore((await bk.lines()).find((l) => l.status === 'unmatched')!.id); const s = await bk.summary(d(0)); expect(s.unmatched_statement_count).toBe(0);
+    expect((await acct.balanceSheet(d(0))).balanced).toBe(true); const m = (await bk.lines()).find((l) => l.status === 'matched')!; await bk.unmatch(m.id); expect((await bk.lines()).find((l) => l.id === m.id)!.status).toBe('unmatched');
+    await as('u-sana'); expect(await code(bk.lines())).toBe('FORBIDDEN'); expect(await code(bk.autoMatch())).toBe('FORBIDDEN');
+  });
+});

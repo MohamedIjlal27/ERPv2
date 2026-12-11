@@ -142,3 +142,23 @@ export interface AssetsApi {
   depreciate(month: string): Promise<number>;
   dispose(id: string, on: string, proceedsFils: number, to: 'bank' | 'cash'): Promise<void>;
 }
+
+export interface BankLine { id: string; line_date: string; description: string; reference: string; amount_fils: number; status: 'unmatched' | 'matched' | 'ignored'; journal_line_id: string | null }
+export interface BankCandidate { journal_line_id: string; entry_id: string; number: string; entry_date: string; memo: string; net_fils: number }
+export interface BankSummary { as_of: string; ledger_balance_fils: number; statement_total_fils: number; unmatched_statement_fils: number; unmatched_statement_count: number; unmatched_ledger_fils: number; unmatched_ledger_count: number; reconciled: boolean }
+/** Bank reconciliation: statement lines are matched to ledger lines on the bank account. Rights come from accounting (read to see, post to change). Positive means money in. */
+export interface BankApi {
+  me(): Promise<{ canRead: boolean; canPost: boolean }>;
+  lines(): Promise<BankLine[]>;
+  /** adds the lines that are not there yet (same date, amount and text) */
+  import(rows: { date: string; description: string; reference: string; amount_fils: number }[]): Promise<{ added: number; skipped: number }>;
+  candidates(lineId: string): Promise<BankCandidate[]>;
+  match(lineId: string, journalLineId: string): Promise<void>;
+  unmatch(lineId: string): Promise<void>;
+  ignore(lineId: string): Promise<void>;
+  /** pairs every statement line that has exactly one ledger line of the same amount within 5 days; returns how many */
+  autoMatch(): Promise<number>;
+  /** books the other side of a line (a bank charge, interest) against an account and matches it */
+  book(lineId: string, accountId: string, memo?: string): Promise<string>;
+  summary(asOf: string): Promise<BankSummary>;
+}

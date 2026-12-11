@@ -66,3 +66,15 @@ test('assets: an asset is registered, depreciation is booked, it is sold; the le
   await page.goto('/books'); await expect(page.getByText(/Disposal FA-/).first()).toBeVisible();
   await switchUser(page, 'u-sana'); await page.goto('/books/assets'); await expect(page.getByText('You do not have access to this')).toBeVisible(); done();
 });
+
+test('bank: statement lines are pasted, matched by amount, a charge is booked; a colleague without the right is turned away', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-hamad'); await page.goto('/books'); await page.getByTestId('new-entry').click();
+  await page.getByLabel(/^Account 1/).selectOption({ label: '1010 · Bank' }); await page.getByLabel(/^Debit \(AED\) 1/).fill('777'); await page.getByLabel(/^Account 2/).selectOption({ label: '3000 · Owner\'s equity' }); await page.getByLabel(/^Credit \(AED\) 2/).fill('777'); await page.getByTestId('post-entry').click();
+  await page.goto('/books/bank'); await page.getByRole('heading', { name: 'Bank reconciliation' }).waitFor(); await axe(page, 'bank empty');
+  const d = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  await page.getByTestId('bank-csv').fill(`Date,Description,Amount\n${d(0)},TRANSFER IN,777.00\n${d(0)},BANK CHARGE,-25.00`); await page.getByTestId('bank-import').click(); await expect(page.getByText(/Added 2 lines/)).toBeVisible();
+  await page.getByTestId('auto-match').click(); await expect(page.getByText('1 lines matched.')).toBeVisible(); await expect(page.getByText('To match').first()).toBeVisible(); await axe(page, 'bank lines');
+  await page.getByRole('button', { name: /Open statement line .*BANK CHARGE/ }).or(page.getByRole('row', { name: /BANK CHARGE/ })).or(page.getByRole('listitem').filter({ hasText: 'BANK CHARGE' })).first().click(); await page.getByLabel('Other account').selectOption({ label: '6100 · Bank charges' }); await axe(page, 'bank line dialog'); await page.getByTestId('book-line').click();
+  await expect(page.getByText('To match', { exact: true })).toHaveCount(0); await expect(page.getByText('Matched', { exact: true }).first()).toBeVisible();
+  await switchUser(page, 'u-sana'); await page.goto('/books/bank'); await expect(page.getByText('You do not have access to this')).toBeVisible(); done();
+});

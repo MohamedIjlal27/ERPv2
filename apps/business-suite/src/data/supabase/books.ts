@@ -1,4 +1,4 @@
-import type { AssetsApi, AccountingApi, FixedAsset, StockTransfer, Warehouse, WarehousesApi, WarehouseStockRow, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
+import type { BankApi, BankCandidate, BankLine, BankSummary, AssetsApi, AccountingApi, FixedAsset, StockTransfer, Warehouse, WarehousesApi, WarehouseStockRow, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
 import type { SbCtx } from './ctx';
 
 type R = Record<string, unknown>;
@@ -120,5 +120,21 @@ export function makeSupabaseAssets(ctx: SbCtx): AssetsApi {
     async update(id, patch) { await ctx.write(() => ctx.rpc('asset_update', { p_id: id, p: patch })); },
     async depreciate(month) { return ctx.write(() => ctx.rpc<number>('asset_depreciate', { p_month: month })); },
     async dispose(id, on, proceeds, to) { await ctx.write(() => ctx.rpc('asset_dispose', { p_id: id, p_on: on, p_proceeds: proceeds, p_to: to })); },
+  };
+}
+
+export function makeSupabaseBank(ctx: SbCtx): BankApi {
+  const sb = ctx.sb;
+  return {
+    async me() { ctx.me(); return { canRead: ctx.can('accounting', 'read'), canPost: ctx.can('accounting', 'post') }; },
+    async lines() { ctx.me(); return (await ctx.q<R[]>(sb.from('bank_line_v').select('*').order('line_date', { ascending: false }).limit(1000))).map((b) => ({ ...b, amount_fils: num(b.amount_fils) }) as unknown as BankLine); },
+    async import(rows) { return ctx.write(() => ctx.rpc<{ added: number; skipped: number }>('bank_import', { p_lines: rows })); },
+    async candidates(lineId) { ctx.me(); return (await ctx.rpc<R[]>('bank_candidates', { p_line: lineId })).map((c) => ({ ...c, net_fils: num(c.net_fils) }) as unknown as BankCandidate); },
+    async match(lineId, jl) { await ctx.write(() => ctx.rpc('bank_match', { p_line: lineId, p_journal_line: jl })); },
+    async unmatch(lineId) { await ctx.write(() => ctx.rpc('bank_unmatch', { p_line: lineId })); },
+    async ignore(lineId) { await ctx.write(() => ctx.rpc('bank_ignore', { p_line: lineId })); },
+    async autoMatch() { return ctx.write(() => ctx.rpc<number>('bank_auto_match', {})); },
+    async book(lineId, accountId, memo = '') { return ctx.write(() => ctx.rpc<string>('bank_book', { p_line: lineId, p_account: accountId, p_memo: memo })); },
+    async summary(asOf) { ctx.me(); const r = await ctx.rpc<BankSummary>('bank_reconciliation', { p_asof: asOf }); return { ...r, ledger_balance_fils: num(r.ledger_balance_fils), statement_total_fils: num(r.statement_total_fils), unmatched_statement_fils: num(r.unmatched_statement_fils), unmatched_ledger_fils: num(r.unmatched_ledger_fils) }; },
   };
 }

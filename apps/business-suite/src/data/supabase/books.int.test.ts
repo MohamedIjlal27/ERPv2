@@ -126,3 +126,16 @@ describe.skipIf(!port)('Supabase adapter (fixed assets) against the real databas
     await k.as('sana@demo.ae'); expect(await k.assets.assets()).toEqual([]); expect(await k.code(k.assets.register({ name: 'x', cost_fils: 100, purchased_on: '2027-10-01', life_months: 5 }))).toBe('FORBIDDEN');
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (bank reconciliation) against the real database', () => {
+  it('import skips repeats; match, auto-match, book a charge; summary; viewers read only', async () => {
+    const k = makeKit(port); await k.as('karim@demo.ae'); const accts = await k.accounting.accounts(); const bankA = accts.find((a) => a.system_key === 'bank')!; const eq = accts.find((a) => a.system_key === 'equity')!; const opex = accts.find((a) => a.system_key === 'opex')!;
+    const d = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10); await k.accounting.postJournal(d(5), 'Int bank transfer', [{ account_id: bankA.id, debit_fils: 777_700 }, { account_id: eq.id, credit_fils: 777_700 }]);
+    const rows = [{ date: d(4), description: 'INT TRANSFER IN', reference: '', amount_fils: 777_700 }, { date: d(3), description: 'INT CHARGE', reference: '', amount_fils: -1_234 }];
+    expect(await k.bank.import(rows)).toEqual({ added: 2, skipped: 0 }); expect(await k.bank.import(rows)).toEqual({ added: 0, skipped: 2 }); expect(await k.code(k.bank.import([{ date: 'nope', description: '', reference: '', amount_fils: 5 }]))).toBe('INVALID_INPUT');
+    const find = async (t: string) => (await k.bank.lines()).find((l) => l.description === t)!; const tin = await find('INT TRANSFER IN'); expect((await k.bank.candidates(tin.id)).length).toBeGreaterThanOrEqual(1); expect(await k.bank.autoMatch()).toBeGreaterThanOrEqual(1); expect((await find('INT TRANSFER IN')).status).toBe('matched');
+    const fee = await find('INT CHARGE'); expect(await k.code(k.bank.match(fee.id, (await find('INT TRANSFER IN')).journal_line_id!))).toBe('AMOUNT_MISMATCH'); await k.bank.book(fee.id, opex.id, 'Bank charge'); expect((await find('INT CHARGE')).status).toBe('matched');
+    expect((await k.accounting.balanceSheet(d(0))).balanced).toBe(true); expect((await k.bank.summary(d(0))).unmatched_statement_count).toBeGreaterThanOrEqual(0);
+    await k.as('sana@demo.ae'); expect(await k.bank.lines()).toEqual([]); expect(await k.code(k.bank.autoMatch())).toBe('FORBIDDEN');
+  });
+});
