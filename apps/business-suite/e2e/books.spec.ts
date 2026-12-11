@@ -101,3 +101,13 @@ test('knowledge base: an editor writes and publishes a public article; staff can
   await page.getByTestId('new-article').click(); await page.getByLabel('Title (English)').fill('How to reset your password'); await page.getByLabel('Text (English)').fill('Use the Forgot password link.'); await axe(page, 'kb dialog'); await page.getByTestId('save-article').click();
   await expect(page.getByText('How to reset your password').first()).toBeVisible(); await expect(page.getByText('Draft').first()).toBeVisible(); done();
 });
+
+test('e-signature: staff ask for a signature, the signer opens the private link without signing in, a wrong name is refused, the right one signs', async ({ page, browser }) => {
+  const done = guard(page); await signIn(page, 'u-karim'); await page.goto('/crm/esign'); await page.getByRole('heading', { name: 'E-signature' }).waitFor(); await axe(page, 'esign empty');
+  await page.getByTestId('new-sign').click(); await page.getByLabel('Title', { exact: true }).fill('NDA'); await page.getByLabel('Text to be signed').fill('Both sides keep this confidential.'); await page.getByLabel('Signer full name').fill('Sara Partner'); await page.getByLabel('Signer email').fill('sara@example.test'); await axe(page, 'esign dialog'); await page.getByTestId('create-sign').click();
+  const link = (await page.getByTestId('sign-link').textContent())!.trim(); expect(link).toContain('/sign/');
+  await page.goto(new URL(link).pathname); await expect(page.getByTestId('sign-body')).toContainText('Both sides keep this confidential.'); await axe(page, 'sign page');
+  await page.getByTestId('sign-name').fill('Someone Else'); await page.getByLabel(/I have read the text above/).selectOption({ label: 'Yes, I agree' }).catch(async () => { await page.getByLabel(/I have read the text above/).click(); await page.getByRole('option', { name: 'Yes, I agree' }).click(); });
+  await page.getByTestId('sign-go').click(); await expect(page.getByText(/does not match|NAME_MISMATCH|name/i).first()).toBeVisible();
+  await page.getByTestId('sign-name').fill('sara partner'); await page.getByTestId('sign-go').click(); await expect(page.getByText('Signed').first()).toBeVisible(); void browser; done();
+});

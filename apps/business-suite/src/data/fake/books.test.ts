@@ -192,3 +192,17 @@ describe('knowledge base (demo)', () => {
     await as('u-sana'); expect(await code(kbDesk.articles())).toBe('FORBIDDEN'); expect(await code(kbDesk.saveArticle(null, { title_en: 'x', body_en: 'x' }))).toBe('FORBIDDEN');
   });
 });
+
+import { fakeEsign as es } from './esign';
+describe('e-signature (demo)', () => {
+  it('request, public view, name check, consent, once, decline, cancel, rights', async () => {
+    await as('u-karim'); expect(await code(es.create({ kind: 'document', title: '', body: 'x', signer_name: 'A', signer_email: 'a@b.co' }))).toBe('INVALID_INPUT'); expect(await code(es.create({ kind: 'document', title: 't', body: 'x', signer_name: 'A', signer_email: 'nope' }))).toBe('INVALID_INPUT');
+    const id = await es.create({ kind: 'document', title: 'NDA', body: 'Keep it secret.', signer_name: 'Sara Partner', signer_email: 'Sara@Example.test' }); const r = (await es.requests()).find((x) => x.id === id)!; expect([r.signer_email, r.status, r.body_sha256.length]).toEqual(['sara@example.test', 'pending', 64]);
+    expect((await es.view(r.token)).status).toBe('pending'); expect(await code(es.view('0'.repeat(32)))).toBe('NOT_FOUND'); expect(await code(es.sign(r.token, 'Sara Partner', false))).toBe('CONSENT_REQUIRED'); expect(await code(es.sign(r.token, 'Someone Else', true))).toBe('NAME_MISMATCH');
+    await es.sign(r.token, '  sara   PARTNER ', true); expect((await es.view(r.token)).signed_name).toBe('sara PARTNER'); expect(await code(es.sign(r.token, 'Sara Partner', true))).toBe('ALREADY_SIGNED'); expect(await code(es.decline(r.token, 'no'))).toBe('INVALID_STATE');
+    const id2 = await es.create({ kind: 'document', title: 'B', body: 'x', signer_name: 'Bo Lee', signer_email: 'bo@example.test' }); const r2 = (await es.requests()).find((x) => x.id === id2)!; await es.decline(r2.token, 'Price'); expect((await es.requests()).find((x) => x.id === id2)!.decline_reason).toBe('Price');
+    const id3 = await es.create({ kind: 'document', title: 'C', body: 'x', signer_name: 'Cy Lo', signer_email: 'cy@example.test' }); await es.cancel(id3); expect(await code(es.cancel(id3))).toBe('INVALID_STATE');
+    const q = (await es.quotes())[0]; if (q) { const qid = await es.create({ kind: 'quote', quote_id: q.id, signer_name: 'Omar C', signer_email: 'o@example.test' }); expect((await es.requests()).find((x) => x.id === qid)!.body).toContain('Total AED'); }
+    await as('u-sana'); expect(await code(es.requests())).toBe('FORBIDDEN'); expect(await code(es.create({ kind: 'document', title: 't', body: 'x', signer_name: 'A', signer_email: 'a@b.co' }))).toBe('FORBIDDEN');
+  });
+});

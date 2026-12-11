@@ -197,3 +197,11 @@ Feature score **88.2%**; must-haves done **91 of 102** (11 open). "Inventory per
 Limits: sales, reservations and production still draw from the main warehouse only (stock held elsewhere is refused with `STOCK_IN_OTHER_WAREHOUSE` until moved back); no per-warehouse reorder levels, picking or in-transit state. The demo store does not enforce that last refusal.
 
 Not started: bank reconciliation, fixed assets and depreciation, payroll postings to the ledger, quotes and invoices to customers from CRM, subscriptions, a document or knowledge base, e-signature.
+
+## Round 8 (2026-12-11): payroll postings, fixed assets, bank reconciliation, invoices, subscriptions, knowledge base, e-signature
+
+Feature score **88.5%**; must-haves done **91 of 102** (the same 11 are open; the new rows are should/could and all done). New: payroll booked to the ledger, fixed assets with depreciation, bank reconciliation (CSV or pasted), customer tax invoices (by hand or from an accepted quote) with receipts and voids, recurring subscriptions, a bilingual knowledge base with public help articles, and simple e-signature through a private link.
+
+Limits: invoices have no credit notes, reminders or e-invoicing network; subscriptions run from a button (no scheduler) and drift after short months; the knowledge base has no attachments or version history; e-signature is a simple electronic signature (typed name, consent, text hash), not a qualified one; payroll postings are totals only; depreciation is straight-line whole months; bank reconciliation handles one account and no bank feeds. Accountant and lawyer review is still needed for VAT, payroll, depreciation and signature use.
+
+Not built in this app: server-rendered storefront, record sharing and teams, configurable page layouts, database full-text search. Verdict: still **not shippable** (11 must-haves open and the items that need your accounts, devices and reviewers).

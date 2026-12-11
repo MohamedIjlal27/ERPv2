@@ -195,3 +195,20 @@ export interface InvoicingApi {
 
 export interface Subscription { id: string; account_id: string | null; customer_name: string; customer_trn: string; lines: NonNullable<InvoiceInput['lines']>; period: 'monthly' | 'quarterly' | 'yearly'; next_run: string; end_date: string | null; auto_issue: boolean; status: 'active' | 'paused' | 'ended'; runs: number; notes: string; version: number }
 export interface SubscriptionInput { account_id?: string | null; customer_name?: string; customer_trn?: string; lines?: NonNullable<InvoiceInput['lines']>; period?: Subscription['period']; next_run?: string; end_date?: string | null; auto_issue?: boolean; notes?: string }
+
+export interface EsignRequest { id: string; kind: 'quote' | 'document'; quote_id: string | null; title: string; body: string; body_sha256: string; signer_name: string; signer_email: string; token: string; status: 'pending' | 'signed' | 'declined' | 'cancelled'; expires_at: string; signed_name: string | null; signed_at: string | null; decline_reason: string | null; created_at: string; expired: boolean }
+export interface EsignView { title: string; body: string; sha256: string; signer_name: string; status: 'pending' | 'signed' | 'declined' | 'cancelled' | 'expired'; signed_name: string | null; signed_at: string | null; expires_at: string; company: string }
+export interface EsignInput { kind: 'quote' | 'document'; quote_id?: string; title?: string; body?: string; signer_name: string; signer_email: string; days?: number }
+/** Simple electronic signature through a private link: no sign-in for the signer. Whether it binds in a given case needs a lawyer's view. */
+export interface EsignApi {
+  me(): Promise<{ canRead: boolean; canCreate: boolean }>;
+  requests(): Promise<EsignRequest[]>;
+  create(input: EsignInput): Promise<string>;
+  cancel(id: string): Promise<void>;
+  /** the signer's side: by token only */
+  view(token: string): Promise<EsignView>;
+  sign(token: string, typedName: string, agree: boolean): Promise<void>;
+  decline(token: string, reason: string): Promise<void>;
+  /** quotes the person can pick */
+  quotes(): Promise<{ id: string; number: string; account_name: string }[]>;
+}

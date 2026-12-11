@@ -219,3 +219,14 @@ Files on records: `attachment` table closed to direct access, with `attachment_a
 - `warehouse` (one main per company, created by `bootstrap_warehouse`), `stock_location` (only stock in extra warehouses; the main warehouse is `inventory.on_hand` minus the others), `stock_transfer` + `stock_transfer_line` (numbered `TR-year-sequence`, immutable, audited).
 - Functions: `warehouse_stock`, `warehouse_save`, `stock_transfer_create` (locks the inventory row, refuses `INSUFFICIENT_STOCK`, same warehouse, duplicate lines). Right: `shop_inventory` edit to change, read/edit or catalogue read to see (`can_see_stock()`).
 - Trigger `inventory_guard_locations` refuses an `on_hand` below what other warehouses hold (`STOCK_IN_OTHER_WAREHOUSE`), so no existing flow could oversell stock that sits elsewhere.
+
+## Payroll postings, fixed assets, bank reconciliation (migrations 024 to 026)
+
+- Triggers book a final pay sheet (Dr salaries, Cr salaries payable and deductions payable) and the WPS export (Dr salaries payable, Cr bank). Fixed assets: register, monthly `asset_depreciate` (key `depr:YYYY-MM`), `asset_dispose`. Bank: `bank_import` (deduped by hash), `bank_match`, `bank_auto_match`, `bank_book`, `bank_reconciliation`. New system accounts are created by bootstrap functions that choose the next free code. `journal_entry.source` check extended each time.
+
+## Customer invoices, subscriptions, knowledge base, e-signature (migrations 027 to 030)
+
+- Invoices: `invoice`, `invoice_line`, `invoice_payment`, counter `INV-year-sequence`; `invoice_issue` books receivable/sales/output VAT and needs the company TRN; `invoice_pay` books bank or cash against receivable; `invoice_void` reverses. Rights: object `invoice` (read, create, edit, issue, pay); sets Billing, Billing viewer; Accountant extended.
+- Subscriptions: `subscription_run(asof)` makes one invoice per due period (max 12 catch-up) inside the caller's rights; run by a button, no scheduler yet (a cron calling it per company is the upgrade).
+- Knowledge base: `kb_article` (EN/AR, staff or public, draft or published), `portal_articles(slug)` for the public help page.
+- E-signature: `esign_request` with a 128-bit-ish random token, text snapshot and SHA-256, anonymous `esign_view`/`esign_sign`/`esign_decline`. Simple electronic signature only; legal effect needs a lawyer.

@@ -174,3 +174,15 @@ describe.skipIf(!port)('Supabase adapter (knowledge base) against the real datab
     await k.as('sana@demo.ae'); expect(await k.desk.articles()).toEqual([]); expect(await k.code(k.desk.saveArticle(null, { title_en: 'x', body_en: 'x' }))).toBe('FORBIDDEN');
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (e-signature) against the real database', () => {
+  it('request, public view, name check, sign once, decline, cancel, rights', async () => {
+    const k = makeKit(port); await k.as('noura@demo.ae'); expect(await k.code(k.esign.create({ kind: 'document', title: '', body: 'x', signer_name: 'A', signer_email: 'a@b.co' }))).toBe('INVALID_INPUT');
+    const id = await k.esign.create({ kind: 'document', title: 'Int NDA', body: 'Keep it secret.', signer_name: 'Sara Partner', signer_email: 'Sara@Example.test' }); const r = (await k.esign.requests()).find((x) => x.id === id)!; expect([r.signer_email, r.status, r.body_sha256.length]).toEqual(['sara@example.test', 'pending', 64]);
+    k.anon(); expect((await k.esign.view(r.token)).status).toBe('pending'); expect(await k.code(k.esign.view('0'.repeat(32)))).toBe('NOT_FOUND'); expect(await k.code(k.esign.sign(r.token, 'Sara Partner', false))).toBe('CONSENT_REQUIRED'); expect(await k.code(k.esign.sign(r.token, 'Someone Else', true))).toBe('NAME_MISMATCH');
+    await k.esign.sign(r.token, '  sara   PARTNER ', true); expect((await k.esign.view(r.token)).signed_name).toBe('sara PARTNER'); expect(await k.code(k.esign.sign(r.token, 'Sara Partner', true))).toBe('ALREADY_SIGNED');
+    await k.as('noura@demo.ae'); const id2 = await k.esign.create({ kind: 'document', title: 'Int B', body: 'x', signer_name: 'Bo Lee', signer_email: 'bo@example.test' }); const r2 = (await k.esign.requests()).find((x) => x.id === id2)!; k.anon(); await k.esign.decline(r2.token, 'Price');
+    await k.as('noura@demo.ae'); expect((await k.esign.requests()).find((x) => x.id === id2)!.decline_reason).toBe('Price'); const id3 = await k.esign.create({ kind: 'document', title: 'Int C', body: 'x', signer_name: 'Cy Lo', signer_email: 'cy@example.test' }); await k.esign.cancel(id3); expect(await k.code(k.esign.cancel(id3))).toBe('INVALID_STATE');
+    await k.as('sana@demo.ae'); expect(await k.esign.requests()).toEqual([]); expect(await k.code(k.esign.create({ kind: 'document', title: 't', body: 'x', signer_name: 'A', signer_email: 'a@b.co' }))).toBe('FORBIDDEN');
+  });
+});

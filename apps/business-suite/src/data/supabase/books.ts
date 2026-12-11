@@ -1,4 +1,4 @@
-import type { Subscription, Invoice, InvoiceLine, InvoicePayment, InvoicingApi, BankApi, BankCandidate, BankLine, BankSummary, AssetsApi, AccountingApi, FixedAsset, StockTransfer, Warehouse, WarehousesApi, WarehouseStockRow, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
+import type { EsignApi, EsignRequest, EsignView, Subscription, Invoice, InvoiceLine, InvoicePayment, InvoicingApi, BankApi, BankCandidate, BankLine, BankSummary, AssetsApi, AccountingApi, FixedAsset, StockTransfer, Warehouse, WarehousesApi, WarehouseStockRow, BalanceSheet, Bom, BomLine, Campaign, MarketingApi, ManufacturingApi, Project, ProjectsApi, ProjectSummary, ProjectTask, ProductionOrder, TimeEntry, JournalEntry, JournalLine, LedgerAccount, LedgerView, ProfitLoss, PurchaseLine, PurchaseOrder, PurchasingApi, Supplier, SupplierPayment, TrialRow, VatSummary } from '../booksTypes';
 import type { SbCtx } from './ctx';
 
 type R = Record<string, unknown>;
@@ -161,5 +161,19 @@ export function makeSupabaseInvoicing(ctx: SbCtx): InvoicingApi {
       ctx.me(); const [q, a, i] = await Promise.all([rows('quote_v', (x) => x.eq('status', 'accepted')), rows('account_v'), rows('invoice_v').catch(() => [] as R[])]);
       return q.map((x) => ({ id: x.id as string, number: x.number as string, account_name: String(a.find((y) => y.id === x.account_id)?.name ?? ''), grand_total: num(x.grand_total), invoiced: i.some((y) => y.quote_id === x.id && y.status !== 'void') }));
     },
+  };
+}
+
+export function makeSupabaseEsign(ctx: SbCtx): EsignApi {
+  const sb = ctx.sb;
+  return {
+    async me() { ctx.me(); return { canRead: ctx.can('esign', 'read'), canCreate: ctx.can('esign', 'create') }; },
+    async requests() { ctx.me(); return ctx.q<EsignRequest[]>(sb.from('esign_request_v').select('*').order('created_at', { ascending: false }).limit(300)); },
+    async create(input) { return ctx.write(() => ctx.rpc<string>('esign_request_create', { p: input })); },
+    async cancel(id) { await ctx.write(() => ctx.rpc('esign_request_cancel', { p_id: id })); },
+    async view(token) { return ctx.rpc<EsignView>('esign_view', { p_token: token }); },
+    async sign(token, name, agree) { await ctx.rpc('esign_sign', { p_token: token, p_name: name, p_agree: agree }); },
+    async decline(token, reason) { await ctx.rpc('esign_decline', { p_token: token, p_reason: reason }); },
+    async quotes() { ctx.me(); const [q, a] = await Promise.all([ctx.q<R[]>(sb.from('quote_v').select('*').order('number', { ascending: false }).limit(200)), ctx.q<R[]>(sb.from('account_v').select('*')).catch(() => [] as R[])]); return q.map((x) => ({ id: x.id as string, number: x.number as string, account_name: String(a.find((y) => y.id === x.account_id)?.name ?? '') })); },
   };
 }

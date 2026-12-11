@@ -224,3 +224,12 @@ Found and fixed on the way: an effect that re-ran on every render (a new error f
 
 - DB `83_warehouses.sql` (24 checks): main warehouse per company, code rules, transfer numbers, total unchanged, cannot move more than held, same warehouse refused, closing rules, guard against selling stock held elsewhere, rights, company isolation.
 - Demo store test, adapter test (real database and through the Node server), Playwright at 390 and 1440 with axe (new warehouse, move stock, no-access user).
+
+## Payroll postings, fixed assets, bank reconciliation (migrations 024 to 026)
+
+- DB `84_payroll_ledger.sql`, `85_fixed_assets.sql`, `86_bank_reconciliation.sql`: pay sheet final posts once, WPS export posts the payment, depreciation by whole months with catch-up and rounding in the last month, disposal gain/loss, statement import dedupe, matching rules (amount, 5-day window, rivals), reconciliation summary, rights, company isolation. Unit tests for `parseBankCsv`. Demo store, adapter (both kits) and Playwright (assets, bank) at 390 and 1440 with axe.
+
+## Customer invoices, subscriptions, knowledge base, e-signature (migrations 027 to 030)
+
+- DB `87_invoicing.sql` (32): totals, draft without number, issue numbering and ledger entry, TRN required, receipts and over-payment refused, void by reversal only when unpaid, invoice from an accepted quote (one live per quote), rights, isolation. `88_subscriptions.sql`: due dates, catch-up, no double billing, auto issue, end date, pause, rights. `89_knowledge_base.sql`: drafts, publish right, audience, public list for an open portal only. `91_esign.sql`: token view without sign-in, name check, consent, sign once, expiry, decline, cancel, rights, isolation.
+- Demo store tests, adapter tests (real database and through the Node server) and Playwright at 390 and 1440 with axe for each (including the signer page opened without a session).
