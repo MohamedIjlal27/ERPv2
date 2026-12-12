@@ -19,4 +19,9 @@ export async function studioScenario(api: DataApi, as: (who: 'admin' | 'staff') 
   await s.snapshot(mine, 'First draft'); expect((await s.versions(mine)).some((v) => v.name === 'First draft')).toBe(true); d = await s.design(mine); expect(d.scene.pages[0]!.els[1]!.text).toBe('Big Eid sale');
   const copy = await s.duplicate(mine); expect((await s.design(copy)).name).toContain('copy'); await s.remove(copy); expect(await code(s.design(copy))).toBe('NOT_FOUND'); expect(await code(s.remove(tpl.id))).toBe('FORBIDDEN');
   await as('admin'); await s.remove(mine); await s.setTemplate(tpl.id, false); await s.remove(tpl.id); await s.deleteKit(kit);
+  // review: the designer sends it, another administrator decides, editing an approved design makes it a draft again
+  await as('staff'); const rd = await s.save(null, { name: 'Review me', w: 1080, h: 1080, kit_id: null, scene: blankScene() }, null); await s.submit(rd.id); expect(await code(s.submit(rd.id))).toBe('INVALID_STATE'); expect(await code(s.decide(rd.id, true, ''))).toBe('FORBIDDEN');
+  await as('admin'); expect(await code(s.decide(rd.id, false, ''))).toBe('INVALID_INPUT'); await s.decide(rd.id, false, 'Bigger logo'); let cur = await s.design(rd.id); expect(cur.status).toBe('changes_requested'); expect(cur.review_note).toBe('Bigger logo');
+  await as('staff'); await s.submit(rd.id); await as('admin'); await s.decide(rd.id, true, 'Good'); cur = await s.design(rd.id); expect(cur.status).toBe('approved');
+  await as('staff'); const sc2 = blankScene('#eeeeee'); await s.save(rd.id, { name: 'Review me', w: 1080, h: 1080, kit_id: null, scene: sc2 }, cur.version); expect((await s.design(rd.id)).status).toBe('draft');
 }

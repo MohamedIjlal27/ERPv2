@@ -199,3 +199,21 @@ test('studio: layouts, shapes, gradients, drag with snapping, shortcuts and a do
   await page.getByRole('button', { name: 'Background', exact: true }).click(); await page.getByRole('button', { name: 'Gradient 1' }).click(); await page.getByRole('button', { name: 'Dots' }).click(); await axe(page, 'studio background');
   await page.getByTestId('open-export').click(); await page.getByRole('button', { name: 'Size 2x' }).click(); const dl = page.waitForEvent('download'); await page.getByTestId('export-png').click(); expect((await dl).suggestedFilename()).toMatch(/@2x\.png$/); done();
 });
+
+test('studio: design doctor fixes, personalise for customers, Arabic mirror, campaign pack and review', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-maya'); await page.goto('/crm/studio'); await page.getByRole('button', { name: 'New design' }).click(); await page.getByLabel('Name', { exact: true }).fill('Smart poster'); await page.getByLabel('Start from').selectOption({ label: 'Announcement (1080×1080)' }); await page.getByRole('button', { name: 'Create' }).click(); await page.getByTestId('canvas').waitFor();
+  await page.getByRole('button', { name: 'Checks', exact: true }).click(); await expect(page.getByText(/Score \d+\/100/)).toBeVisible(); await axe(page, 'studio doctor');
+  await page.getByRole('button', { name: 'Elements', exact: true }).click(); await page.getByRole('button', { name: 'Add QR code' }).click(); await page.getByLabel('Link or text in the code').fill('https://example.com/menu');
+  await page.getByRole('button', { name: 'Checks', exact: true }).click(); await expect(page.getByText(/no campaign tag/)).toBeVisible(); await page.getByTestId('doctor-fix-all').click(); await expect(page.getByText(/no campaign tag/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Smart tools', exact: true }).click(); await axe(page, 'studio smart tools'); await page.getByRole('button', { name: 'Add field First name' }).click(); await page.getByTestId('tool-merge').click(); await axe(page, 'studio personalise');
+  await page.getByRole('checkbox').first().check(); await expect(page.getByText('Preview of the first one')).toBeVisible(); await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await page.getByTestId('tool-pack').click(); await axe(page, 'studio pack'); await page.getByTestId('do-pack').click(); await expect(page.getByText(/designs were made/)).toBeVisible(); await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await page.getByTestId('tool-arabic').click(); await axe(page, 'studio arabic'); await page.getByTestId('do-arabic').click(); await expect(page).toHaveURL(/crm\/studio\/.+/); await expect(page.getByTestId('canvas')).toBeVisible();
+  await page.goto('/crm/studio'); await page.getByText('Smart poster', { exact: true }).first().click().catch(() => undefined); done();
+});
+
+test('studio: send for review, the designer cannot approve', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-maya'); await page.goto('/crm/studio'); await page.getByRole('button', { name: 'New design' }).click(); await page.getByLabel('Name', { exact: true }).fill('Needs approval'); await page.getByRole('button', { name: 'Create' }).click(); await page.getByTestId('canvas').waitFor();
+  await page.getByTestId('send-review').click(); await expect(page.getByText('In review').first()).toBeVisible(); await page.getByRole('button', { name: 'Back to designs' }).click(); await expect(page.getByText('In review').first()).toBeVisible();
+  await expect(page.getByTestId('open-review')).toHaveCount(0); done();
+});

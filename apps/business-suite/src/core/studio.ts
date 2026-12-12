@@ -6,7 +6,7 @@ export interface El {
   id: string; type: ElType; x: number; y: number; w: number; h: number; rot?: number; opacity?: number; locked?: boolean; zone?: 'locked' | 'editable'; name?: string;
   fill?: string; stroke?: string; sw?: number; radius?: number; text?: string; font?: string; size?: number; weight?: number; color?: string; align?: 'left' | 'center' | 'right'; dir?: 'ltr' | 'rtl';
   /** shape key, second gradient colour and angle, drop shadow (blur, offset, colour), text spacing and style, curved text, flip, image filters and fit */
-  shape?: string; fill2?: string; ga?: number; sh?: number; sx?: number; sy?: number; sc?: string; ls?: number; lh?: number; italic?: boolean; underline?: boolean; upper?: boolean; curve?: number;
+  alt?: string; shape?: string; fill2?: string; ga?: number; sh?: number; sx?: number; sy?: number; sc?: string; ls?: number; lh?: number; italic?: boolean; underline?: boolean; upper?: boolean; curve?: number;
   fx?: boolean; fy?: boolean; fb?: number; fc?: number; fs?: number; fg?: number; fbl?: number; fit?: 'cover' | 'contain'; src?: string; data?: string;
 }
 export interface Page { id: string; bg: string; bg2?: string; bga?: number; pat?: 'dots' | 'stripes' | 'grid'; patc?: string; els: El[] }
@@ -69,6 +69,7 @@ export function validateScene(s: Scene, W: number, H: number): string | null {
       if (e.type === 'shape' && !(e.shape && e.shape in SHAPES)) return 'element';
       for (const [k, lo, hi] of NUMS) { const v = e[k]; if (v !== undefined && !(typeof v === 'number' && v >= lo && v <= hi)) return 'number'; }
       if (e.text !== undefined && e.text.length > 2000) return 'text';
+      if (e.alt !== undefined && (typeof e.alt !== 'string' || e.alt.length > 300)) return 'text';
       if (e.src !== undefined && e.src !== '' && !/^(data:image\/(png|jpeg|webp|svg\+xml);base64,|https:\/\/)/.test(e.src)) return 'image';
     }
   }
@@ -123,7 +124,7 @@ export function pageToSvg(p: Page, W: number, H: number, qr?: QrMatrix, noBg = f
     if (e.rot) tf.push(`rotate(${e.rot} ${cx} ${cy})`); if (e.fx || e.fy) tf.push(`translate(${e.fx ? 2 * cx : 0} ${e.fy ? 2 * cy : 0}) scale(${e.fx ? -1 : 1} ${e.fy ? -1 : 1})`);
     const op = e.opacity !== undefined && e.opacity < 1 ? ` opacity="${e.opacity}"` : ''; let filt = '';
     if (e.sh || e.sx || e.sy) { defs.push(`<filter id="s${k}" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="${e.sx ?? 0}" dy="${e.sy ?? 0}" stdDeviation="${n2((e.sh ?? 0) / 2)}" flood-color="${esc(e.sc ?? '#000000')}" flood-opacity="0.45"/></filter>`); filt = ` filter="url(#s${k})"`; }
-    const g = `<g${tf.length ? ` transform="${tf.join(' ')}"` : ''}${op}${filt}>`; const st = e.stroke ? ` stroke="${esc(e.stroke)}" stroke-width="${e.sw ?? 1}" stroke-linejoin="round"` : '';
+    const g = `<g${tf.length ? ` transform="${tf.join(' ')}"` : ''}${op}${filt}>${e.alt ? `<title>${esc(e.alt)}</title>` : ''}`; const st = e.stroke ? ` stroke="${esc(e.stroke)}" stroke-width="${e.sw ?? 1}" stroke-linejoin="round"` : '';
     if (e.fill2 && e.fill && e.type !== 'text' && e.type !== 'line' && e.type !== 'image') defs.push(gradDef(`g${k}`, e.fill, e.fill2, e.ga ?? 90));
     if (e.type === 'rect') body.push(`${g}<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.radius ?? 0}" fill="${grad(e)}"${st}/></g>`);
     else if (e.type === 'ellipse') body.push(`${g}<ellipse cx="${cx}" cy="${cy}" rx="${e.w / 2}" ry="${e.h / 2}" fill="${grad(e)}"${st}/></g>`);

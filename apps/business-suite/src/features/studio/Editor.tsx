@@ -10,14 +10,16 @@ import { Page, useErrorText } from '../common';
 import { Chip } from './controls';
 import { canExport, exportDesign } from './exportDesign';
 import { Inspector } from './Inspector';
-import { BackgroundPanel, BrandPanel, ElementsPanel, LayersPanel, PhotosPanel, TemplatesPanel, TextPanel, type PanelCtx } from './Panels';
+import { BackgroundPanel, BrandPanel, DoctorPanel, ElementsPanel, SmartPanel, LayersPanel, PhotosPanel, TemplatesPanel, TextPanel, type PanelCtx } from './Panels';
 import { qrMatrix } from './qr';
 import { SvgView } from './SvgView';
+import { ArabicDlg, MergeDlg, PackDlg, ReviewDlg } from './Tools';
+import { checkDesign, fixAll, fixIssue, score as scoreOf, type Issue } from '@/core/studioChecks';
 
 type Mode = 'move' | 'marquee' | null;
 interface DragState { mode: Mode; ids: string[]; start: Scene; orig: Map<string, El>; box: Box | null; moved: boolean; x0: number; y0: number }
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-const TABS = ['templates', 'elements', 'text', 'photos', 'background', 'layers', 'brand'] as const;
+const TABS = ['templates', 'elements', 'text', 'photos', 'background', 'layers', 'brand', 'doctor', 'smart'] as const;
 type Tab = (typeof TABS)[number];
 
 /** A grab point on the selection box. dx/dy are screen pixels since the grab. */
@@ -30,7 +32,7 @@ export function Editor() {
   const { L } = useI18n(); const { c } = useTheme(); const wide = useWide(); const router = useRouter(); const errText = useErrorText(); const id = String(useLocalSearchParams<{ id: string }>().id ?? '');
   const [d, setD] = useState<Design | null>(null); const [me, setMe] = useState<{ admin: boolean; userId: string } | null>(null); const [kit, setKit] = useState<BrandKit | null>(null); const [scene, setScene] = useState<Scene | null>(null);
   const [pi, setPi] = useState(0); const [sel, setSel] = useState<string[]>([]); const [zoom, setZoom] = useState(1); const [avail, setAvail] = useState(600); const [err, setErr] = useState<string | null>(null); const [status, setStatus] = useState<'saved' | 'saving' | 'unsaved'>('saved');
-  const [tab, setTab] = useState<Tab>('templates'); const [dlg, setDlg] = useState<null | 'versions' | 'resize' | 'captions' | 'export'>(null); const [guides, setGuides] = useState<{ gx: number[]; gy: number[] }>({ gx: [], gy: [] }); const [marquee, setMarquee] = useState<Box | null>(null); const [editing, setEditing] = useState<string | null>(null); const [snapOn, setSnapOn] = useState(true); const [, bump] = useState(0);
+  const [tab, setTab] = useState<Tab>('templates'); const [dlg, setDlg] = useState<null | 'versions' | 'resize' | 'captions' | 'export' | 'merge' | 'arabic' | 'pack' | 'review'>(null); const [extra, setExtra] = useState<string[]>([]); const [guides, setGuides] = useState<{ gx: number[]; gy: number[] }>({ gx: [], gy: [] }); const [marquee, setMarquee] = useState<Box | null>(null); const [editing, setEditing] = useState<string | null>(null); const [snapOn, setSnapOn] = useState(true); const [, bump] = useState(0);
   const past = useRef<Scene[]>([]); const future = useRef<Scene[]>([]); const lastKey = useRef(''); const lastAt = useRef(0); const ver = useRef(0); const dirty = useRef(false); const clip = useRef<El[]>([]); const lastTap = useRef({ id: '', at: 0 });
   const sceneRef = useRef<Scene | null>(null); sceneRef.current = scene; const dRef = useRef<Design | null>(null); dRef.current = d; const selRef = useRef<string[]>([]); selRef.current = sel; const piRef = useRef(0); piRef.current = pi;
 
@@ -110,18 +112,28 @@ export function Editor() {
 
   const palette = (kit?.colors ?? []).map((x) => x.hex); const brandOnly = !!kit?.brand_only; const fonts = brandOnly ? (kit?.fonts ?? []) : [...new Set([...(kit?.fonts ?? []), ...FONTS])]; const free = !brandOnly;
   const bad = kit?.brand_only && scene ? brandViolations(scene, palette, kit.fonts) : [];
+  const cctx = { W, H, palette, fonts: kit?.fonts ?? [], disclaimer: kit?.disclaimer ?? '', isTemplateCopy: tplCopy, name: d?.name };
+  const issues: Issue[] = useMemo(() => (scene ? checkDesign(scene, cctx) : []), [scene, d?.name, kit, tplCopy]); // eslint-disable-line react-hooks/exhaustive-deps
   const xml = useMemo(() => (page ? pageToSvg(page, W, H, qrMatrix) : ''), [page, W, H]);
   const title = d?.name ?? L({ en: 'Design', ar: 'تصميم' });
   if (!d || !scene || !page) return <Page title={title}>{err ? <Banner tone="danger" body={err} /> : <Text>…</Text>}</Page>;
+  const reload = async () => { try { const n = await api.studio.design(id); setD((x) => (x ? { ...x, status: n.status, review_note: n.review_note, reviewed_at: n.reviewed_at } : x)); } catch (e) { setErr(errText(e)); } };
+  const isOwner = d.owner_id === me?.userId; const canSubmit = !d.is_template && (isOwner || !!me?.admin) && (d.status === 'draft' || d.status === 'changes_requested'); const canDecide = !!me?.admin && d.status === 'in_review' && !isOwner;
+  const STATUS: Record<string, [string, string, 'neutral' | 'info' | 'success' | 'warning']> = { draft: ['Draft', 'مسودة', 'neutral'], in_review: ['In review', 'قيد المراجعة', 'info'], approved: ['Approved', 'معتمد', 'success'], changes_requested: ['Changes requested', 'مطلوب تعديل', 'warning'] };
   const tplAdmin = !!me?.admin && d.is_template; const mayZone = tplAdmin || (!!me?.admin && !d.template_id);
-  const ctx: PanelCtx = { W, H, page, kit, palette, fonts, free, tplCopy, sel, bad, add, setPage, applyStarter, setEls: (n) => setEls(n), select: setSel, patchSel: (p) => patchIds(sel, (e) => ({ ...e, ...p })), selEls };
+  const swatches = free ? [...new Set([...palette, ...extra])] : palette;
+  const runFix = (i: Issue) => { const n = fixIssue(scene, i, cctx); if (n !== scene) commit(n); }; const runFixAll = () => { const n = fixAll(scene, cctx); if (JSON.stringify(n) !== JSON.stringify(scene)) commit(n); };
+  const focus = (p: number, id?: string) => { setPi(p); setSel(id ? [id] : []); };
+  const ctx: PanelCtx = { issues, score: scoreOf(issues), fixIssue: runFix, fixEverything: runFixAll, tool: setDlg, extra, setExtra, focus, tokensUsed: false, W, H, page, kit, palette: swatches, fonts, free, tplCopy, sel, bad, add, setPage, applyStarter, setEls: (n) => setEls(n), select: setSel, patchSel: (p) => patchIds(sel, (e) => ({ ...e, ...p })), selEls };
   const single = selEls.length === 1 ? selEls[0]! : null; const ub = selEls.length ? unionBox(selEls.map(bbox)) : null; const ed = editing ? els.find((e) => e.id === editing) : null;
-  const TABNAME: Record<Tab, [string, string]> = { templates: ['Layouts', 'تخطيطات'], elements: ['Elements', 'عناصر'], text: ['Text', 'نص'], photos: ['Photos', 'صور'], background: ['Background', 'الخلفية'], layers: ['Layers', 'الطبقات'], brand: ['Brand', 'العلامة'] };
-  const panel = tab === 'templates' ? <TemplatesPanel ctx={ctx} /> : tab === 'elements' ? <ElementsPanel ctx={ctx} /> : tab === 'text' ? <TextPanel ctx={ctx} /> : tab === 'photos' ? <PhotosPanel ctx={ctx} /> : tab === 'background' ? <BackgroundPanel ctx={ctx} /> : tab === 'layers' ? <LayersPanel ctx={ctx} /> : <BrandPanel ctx={ctx} />;
+  const TABNAME: Record<Tab, [string, string]> = { templates: ['Layouts', 'تخطيطات'], elements: ['Elements', 'عناصر'], text: ['Text', 'نص'], photos: ['Photos', 'صور'], background: ['Background', 'الخلفية'], layers: ['Layers', 'الطبقات'], brand: ['Brand', 'العلامة'], doctor: ['Checks', 'الفحص'], smart: ['Smart tools', 'أدوات ذكية'] };
+  const panel = tab === 'templates' ? <TemplatesPanel ctx={ctx} /> : tab === 'elements' ? <ElementsPanel ctx={ctx} /> : tab === 'text' ? <TextPanel ctx={ctx} /> : tab === 'photos' ? <PhotosPanel ctx={ctx} /> : tab === 'background' ? <BackgroundPanel ctx={ctx} /> : tab === 'layers' ? <LayersPanel ctx={ctx} /> : tab === 'doctor' ? <DoctorPanel ctx={ctx} /> : tab === 'smart' ? <SmartPanel ctx={ctx} /> : <BrandPanel ctx={ctx} />;
 
   return (
-    <Page title={title} actions={<HRow gap={2} wrap><Badge tone={status === 'saved' ? 'success' : status === 'saving' ? 'info' : 'warning'} label={status === 'saved' ? L({ en: 'Saved', ar: 'تم الحفظ' }) : status === 'saving' ? L({ en: 'Saving…', ar: 'جارٍ الحفظ…' }) : L({ en: 'Unsaved', ar: 'غير محفوظ' })} /><Button variant="secondary" label={L({ en: 'Back to designs', ar: 'العودة للتصاميم' })} onPress={() => router.push('/crm/studio' as never)} /></HRow>}>
+    <Page title={title} actions={<HRow gap={2} wrap>{!d.is_template ? <Badge tone={STATUS[d.status]![2]} label={L({ en: STATUS[d.status]![0], ar: STATUS[d.status]![1] })} /> : null}<Badge tone={status === 'saved' ? 'success' : status === 'saving' ? 'info' : 'warning'} label={status === 'saved' ? L({ en: 'Saved', ar: 'تم الحفظ' }) : status === 'saving' ? L({ en: 'Saving…', ar: 'جارٍ الحفظ…' }) : L({ en: 'Unsaved', ar: 'غير محفوظ' })} /><Button variant="secondary" label={L({ en: 'Back to designs', ar: 'العودة للتصاميم' })} onPress={() => router.push('/crm/studio' as never)} /></HRow>}>
       {err ? <Banner tone="danger" body={err} /> : null}
+      {d.status === 'changes_requested' ? <Banner tone="warning" title={L({ en: 'Changes requested', ar: 'مطلوب تعديل' })} body={d.review_note} /> : null}
+      {d.status === 'approved' && d.review_note ? <Banner tone="success" body={`${L({ en: 'Approved', ar: 'معتمد' })}: ${d.review_note}`} /> : null}
       {tplCopy ? <Banner tone="info" body={L({ en: 'This design came from a template. Locked parts cannot be changed; edit the open parts.', ar: 'جاء هذا التصميم من قالب. لا يمكن تغيير الأجزاء المقفلة؛ عدّل الأجزاء المفتوحة.' })} /> : null}
       {d.is_template ? <Banner tone="warning" body={L({ en: 'You are editing a template. Mark each element as locked or editable for staff.', ar: 'أنت تعدّل قالبا. حدد كل عنصر كمقفل أو قابل للتعديل للموظفين.' })} /> : null}
       <HRow gap={2} wrap>
@@ -131,6 +143,9 @@ export function Editor() {
         <Chip label={L({ en: 'Snap', ar: 'التقاط' })} a11y={L({ en: 'Snap to guides', ar: 'الالتقاط بالأدلة' })} on={snapOn} onPress={() => setSnapOn(!snapOn)} />
         <Button size="sm" variant="secondary" label={L({ en: 'Versions', ar: 'النسخ' })} onPress={() => setDlg('versions')} testID="open-versions" /><Button size="sm" variant="secondary" label={L({ en: 'Resize', ar: 'تغيير المقاس' })} onPress={() => setDlg('resize')} /><Button size="sm" variant="secondary" label={L({ en: 'Caption ideas', ar: 'أفكار للنص' })} onPress={() => setDlg('captions')} />
         {me?.admin && !d.template_id ? <Button size="sm" variant="secondary" label={d.is_template ? L({ en: 'Stop being a template', ar: 'إلغاء كقالب' }) : L({ en: 'Save as template', ar: 'حفظ كقالب' })} onPress={() => void (async () => { try { await persist(); await api.studio.setTemplate(d.id, !d.is_template); setD({ ...d, is_template: !d.is_template }); } catch (e) { setErr(errText(e)); } })()} testID="toggle-template" /> : null}
+        {canSubmit ? <Button size="sm" variant="secondary" label={L({ en: 'Send for review', ar: 'أرسل للمراجعة' })} onPress={() => void (async () => { try { await persist(); await api.studio.submit(d.id); await reload(); } catch (e) { setErr(errText(e)); } })()} testID="send-review" /> : null}
+        {canDecide ? <Button size="sm" variant="secondary" label={L({ en: 'Review', ar: 'مراجعة' })} onPress={() => setDlg('review')} testID="open-review" /> : null}
+        <Chip label={`${L({ en: 'Checks', ar: 'الفحص' })} ${scoreOf(issues)}`} a11y={`${L({ en: 'Checks', ar: 'الفحص' })} ${scoreOf(issues)}`} on={tab === 'doctor'} onPress={() => setTab('doctor')} />
         <Button size="sm" label={L({ en: 'Download', ar: 'تنزيل' })} onPress={() => setDlg('export')} testID="open-export" />
       </HRow>
       {(() => { const leftCol = (
@@ -175,7 +190,7 @@ export function Editor() {
         </View>
 ); const rightCol = (
         <View style={{ width: wide ? 330 : '100%', gap: 12 }}>
-          {selEls.length ? <Inspector els={selEls} ids={sel} all={els} ctx={{ palette, fonts, free, mayZone, tplCopy, W, H }} patch={(p, key) => patchIds(sel, (e) => ({ ...e, ...p }), key)} patchAll={(f) => patchIds(sel, f)} setAll={(n) => setEls(n)} />
+          {selEls.length ? <Inspector els={selEls} ids={sel} all={els} ctx={{ palette: swatches, fonts, free, mayZone, tplCopy, W, H }} patch={(p, key) => patchIds(sel, (e) => ({ ...e, ...p }), key)} patchAll={(f) => patchIds(sel, f)} setAll={(n) => setEls(n)} />
             : <Card style={{ gap: 6 }}><Text variant="h3" level={2}>{L({ en: 'This page', ar: 'هذه الصفحة' })}</Text><Text tone="text-muted">{W} × {H}px · {els.length} {L({ en: 'elements', ar: 'عناصر' })}</Text><Text tone="text-muted">{L({ en: 'Click anything on the page to change it. Drag on empty space to select several things at once.', ar: 'انقر أي عنصر لتعديله. اسحب على مساحة فارغة لتحديد عدة عناصر.' })}</Text></Card>}
         </View>
 ); return (
@@ -184,17 +199,21 @@ export function Editor() {
       {dlg === 'versions' ? <Versions design={d} onClose={() => setDlg(null)} onRestore={(s) => { commit(s); setDlg(null); }} onErr={setErr} flush={() => persist()} /> : null}
       {dlg === 'resize' ? <ResizeDlg design={d} scene={scene} onClose={() => setDlg(null)} onDone={(nid) => router.push(`/crm/studio/${nid}` as never)} onErr={setErr} /> : null}
       {dlg === 'captions' ? <Captions kit={kit} onClose={() => setDlg(null)} onUse={(t) => { add({ ...makeEl('text', W, H), text: t, size: Math.round(W * 0.03), weight: 400, w: Math.round(W * 0.8), h: 200 }); setDlg(null); }} /> : null}
-      {dlg === 'export' ? <ExportDlg scene={scene} pi={pi} w={W} h={H} name={d.name} onClose={() => setDlg(null)} onErr={setErr} /> : null}
+      {dlg === 'merge' ? <MergeDlg scene={scene} pi={pi} w={W} h={H} name={d.name} onClose={() => setDlg(null)} onErr={setErr} /> : null}
+      {dlg === 'arabic' ? <ArabicDlg design={d} scene={scene} onClose={() => setDlg(null)} onErr={setErr} /> : null}
+      {dlg === 'pack' ? <PackDlg design={d} scene={scene} onClose={() => setDlg(null)} onErr={setErr} /> : null}
+      {dlg === 'review' ? <ReviewDlg id={d.id} onClose={() => setDlg(null)} onDone={() => { setDlg(null); void reload(); }} onErr={setErr} /> : null}
+      {dlg === 'export' ? <ExportDlg approved={d.status === 'approved' || d.is_template} scene={scene} pi={pi} w={W} h={H} name={d.name} onClose={() => setDlg(null)} onErr={setErr} /> : null}
     </Page>
   );
 }
 
-function ExportDlg({ scene, pi, w, h, name, onClose, onErr }: { scene: Scene; pi: number; w: number; h: number; name: string; onClose: () => void; onErr: (m: string | null) => void }) {
+function ExportDlg({ approved, scene, pi, w, h, name, onClose, onErr }: { approved: boolean; scene: Scene; pi: number; w: number; h: number; name: string; onClose: () => void; onErr: (m: string | null) => void }) {
   const { L } = useI18n(); const [scale, setScale] = useState(1); const [transparent, setTransparent] = useState(false); const [all, setAll] = useState(false); const [busy, setBusy] = useState(false);
   const go = async (k: 'png' | 'jpg' | 'svg' | 'pdf') => { setBusy(true); onErr(null); try { const pages = all && k !== 'pdf' ? scene.pages.map((_, i) => i) : [pi]; for (const p of pages) await exportDesign(k, scene, p, w, h, name, { scale, transparent }); onClose(); } catch (e) { onErr(String((e as Error).message ?? e)); } finally { setBusy(false); } };
   return (
     <Dialog title={L({ en: 'Download', ar: 'تنزيل' })} size="sm" onClose={onClose} footer={<Button variant="ghost" label={L({ en: 'Close', ar: 'إغلاق' })} onPress={onClose} />}>
-      <Stack gap={3}>{!canExport() ? <Banner tone="info" body={L({ en: 'Downloads work in the web app.', ar: 'التنزيل متاح في تطبيق الويب.' })} /> : null}
+      <Stack gap={3}>{!approved ? <Banner tone="warning" body={L({ en: 'This design has not been approved yet. Send it for review before it goes out.', ar: 'لم يُعتمد هذا التصميم بعد. أرسله للمراجعة قبل النشر.' })} /> : null}{!canExport() ? <Banner tone="info" body={L({ en: 'Downloads work in the web app.', ar: 'التنزيل متاح في تطبيق الويب.' })} /> : null}
         <Text tone="text-muted">{w * scale} × {h * scale}px</Text>
         <HRow gap={1} wrap>{[1, 2, 3].map((k) => <Chip key={k} label={`${k}x`} on={scale === k} a11y={`${L({ en: 'Size', ar: 'الحجم' })} ${k}x`} onPress={() => setScale(k)} />)}</HRow>
         <Checkbox label={L({ en: 'Transparent background (PNG)', ar: 'خلفية شفافة (PNG)' })} checked={transparent} onChange={setTransparent} />{scene.pages.length > 1 ? <Checkbox label={L({ en: 'Every page (PNG, JPG, SVG)', ar: 'كل الصفحات (PNG وJPG وSVG)' })} checked={all} onChange={setAll} /> : null}

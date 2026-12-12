@@ -34,3 +34,19 @@ select t_raises($$select design_save(null, '{"name":"B","w":1080,"h":1080,"pages
 select t_raises($$select design_save(null, '{"name":"B","w":1080,"h":1080,"pages":[{"id":"p1","bg":"#ffffff","els":[{"id":"t","type":"text","x":1,"y":1,"w":10,"h":10,"curve":99999}]}]}', null)$$, 'INVALID_INPUT', 'number out of range');
 select t_raises($$select design_save(null, '{"name":"B","w":1080,"h":1080,"pages":[{"id":"p1","bg":"#ffffff","els":[{"id":"r","type":"rect","x":1,"y":1,"w":10,"h":10,"fill2":"blue"}]}]}', null)$$, 'INVALID_INPUT', 'gradient colour must be hex');
 select t_raises(format($$select design_save(null, '{"name":"B","w":1080,"h":1080,"kit_id":"%s","pages":[{"id":"p1","bg":"#ffffff","els":[{"id":"r","type":"rect","x":1,"y":1,"w":10,"h":10,"fill":"#2f6fb3","fill2":"#ff0000"}]}]}', null)$$, (select v from ids where k = 'kit')), 'OFF_BRAND', 'gradient end colour is checked in brand-only kits');
+-- review: the designer sends it, another administrator decides, editing an approved design puts it back to draft
+reset role; set role authenticated; set request.jwt.claim.sub = :'rep1';
+insert into ids select 'rv', design_save(null, '{"name":"Review me","w":1080,"h":1080,"pages":[{"id":"p1","bg":"#ffffff","els":[]}]}', null) ->> 'id';
+select design_submit((select v::uuid from ids where k = 'rv'));
+select t_raises(format($$select design_submit('%s')$$, (select v from ids where k = 'rv')), 'INVALID_STATE', 'already in review');
+select t_raises(format($$select design_decide('%s', true, '')$$, (select v from ids where k = 'rv')), 'FORBIDDEN', 'the designer cannot approve');
+set request.jwt.claim.sub = :'admin';
+select t_raises(format($$select design_decide('%s', false, '')$$, (select v from ids where k = 'rv')), 'INVALID_INPUT', 'asking for changes needs a note');
+select design_decide((select v::uuid from ids where k = 'rv'), false, 'Make the logo bigger');
+select t_eq((select status from design_v where id = (select v::uuid from ids where k = 'rv')), 'changes_requested', 'changes requested');
+set request.jwt.claim.sub = :'rep1';
+select design_submit((select v::uuid from ids where k = 'rv'));
+set request.jwt.claim.sub = :'admin'; select design_decide((select v::uuid from ids where k = 'rv'), true, 'Looks good');
+select t_eq((select status from design_v where id = (select v::uuid from ids where k = 'rv')), 'approved', 'approved');
+set request.jwt.claim.sub = :'rep1'; select design_save((select v::uuid from ids where k = 'rv'), '{"name":"Review me","w":1080,"h":1080,"pages":[{"id":"p1","bg":"#eeeeee","els":[]}]}', (select (design_save((select v::uuid from ids where k = 'rv'), '{"name":"Review me","w":1080,"h":1080,"pages":[{"id":"p1","bg":"#ffffff","els":[]}]}', (select version from design_v where id = (select v::uuid from ids where k = 'rv'))) ->> 'version')::int));
+select t_eq((select status from design_v where id = (select v::uuid from ids where k = 'rv')), 'draft', 'editing an approved design puts it back to draft');

@@ -2,16 +2,18 @@ import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { makeEl, newId, pageToSvg, SHAPES, TYPE_NAME, type El, type ElType, type Page, type Scene } from '@/core/studio';
 import { STARTERS, defaultBrand, type Starter } from '@/core/studioStarters';
+import { TOKENS, type Issue } from '@/core/studioChecks';
 import type { BrandKit } from '@/data';
 import { useI18n } from '@/i18n';
-import { Banner, Button, Row as HRow, Select, Stack, Text } from '@/ui';
+import { Badge, Banner, Button, Card, Row as HRow, Select, Stack, Text } from '@/ui';
 import { ColorField, Chip } from './controls';
-import { pickImage } from './exportDesign';
+import { pickImage, pictureColors } from './exportDesign';
 import { qrMatrix } from './qr';
 import { SvgView } from './SvgView';
 
 export interface PanelCtx {
   W: number; H: number; page: Page; kit: BrandKit | null; palette: string[]; fonts: string[]; free: boolean; tplCopy: boolean; sel: string[]; bad: string[];
+  issues: Issue[]; score: number; fixIssue: (i: Issue) => void; fixEverything: () => void; tool: (k: 'merge' | 'arabic' | 'pack') => void; extra: string[]; setExtra: (c: string[]) => void; focus: (page: number, id?: string) => void; tokensUsed: boolean;
   add: (e: El) => void; setPage: (p: Partial<Page>) => void; applyStarter: (s: Scene, w: number, h: number) => void; setEls: (els: El[]) => void; select: (ids: string[]) => void; patchSel: (p: Partial<El>) => void; selEls: El[];
 }
 const tile = (children: React.ReactNode, label: string, onPress: () => void, w = 64, h = 64) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: w, height: h, borderWidth: 1, borderColor: '#d4d4d8', borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff', overflow: 'hidden' }}>{children}</Pressable>;
@@ -79,7 +81,11 @@ export function PhotosPanel({ ctx }: { ctx: PanelCtx }) {
       {err ? <Banner tone="warning" body={L({ en: 'Picture upload works in the web app.', ar: 'رفع الصور متاح في تطبيق الويب.' })} /> : null}
       <Button label={L({ en: 'Upload a picture', ar: 'ارفع صورة' })} onPress={() => void pickImage().then((s) => { if (!s) { setErr(true); return; } setErr(false); ctx.add({ ...makeEl('image', W, H), src: s }); })} testID="upload-image" />
       <Button variant="secondary" label={L({ en: 'Add empty picture frame', ar: 'أضف إطار صورة فارغ' })} onPress={() => ctx.add({ ...makeEl('image', W, H), name: 'Picture frame' })} />
-      <Button variant="secondary" label={L({ en: 'Add round picture frame', ar: 'أضف إطار صورة دائري' })} onPress={() => { const s = Math.round(W * 0.4); ctx.add({ ...makeEl('image', W, H), w: s, h: s, radius: s / 2, name: 'Round frame' }); }} /></Stack>
+      <Button variant="secondary" label={L({ en: 'Add round picture frame', ar: 'أضف إطار صورة دائري' })} onPress={() => { const s = Math.round(W * 0.4); ctx.add({ ...makeEl('image', W, H), w: s, h: s, radius: s / 2, name: 'Round frame' }); }} />
+      <Text variant="h3" level={3}>{L({ en: 'Colours from a picture', ar: 'ألوان من صورة' })}</Text><Text tone="text-muted">{L({ en: 'Pick a logo or photo and get its main colours as swatches you can use anywhere in this design. The picture stays on your device.', ar: 'اختر شعارا أو صورة لتحصل على ألوانها الرئيسية كعينات تستخدمها في التصميم. تبقى الصورة على جهازك.' })}</Text>
+      {ctx.free ? <Button variant="secondary" label={L({ en: 'Read colours from a picture', ar: 'اقرأ الألوان من صورة' })} testID="pic-colors" onPress={() => void pickImage().then(async (src) => { if (!src) { setErr(true); return; } setErr(false); ctx.setExtra(await pictureColors(src)); })} /> : <Banner tone="info" body={L({ en: 'This kit is brand-only, so extra colours are not allowed.', ar: 'هذه الهوية للعلامة فقط فلا تُسمح ألوان إضافية.' })} />}
+      {ctx.extra.length ? <HRow gap={1} wrap>{ctx.extra.map((c) => tile(<View style={{ width: 48, height: 48, backgroundColor: c }} />, `${L({ en: 'Picture colour', ar: 'لون الصورة' })} ${c}`, () => ctx.setPage({ bg: c }), 52, 52))}</HRow> : null}
+      {ctx.extra.length ? <Text variant="caption" tone="text-muted">{L({ en: 'Click to use as the page colour. They also appear in every colour picker.', ar: 'انقر لاستخدامه لونا للصفحة. وتظهر أيضا في كل منتقي ألوان.' })}</Text> : null}</Stack>
   );
 }
 
@@ -120,6 +126,32 @@ export function BrandPanel({ ctx }: { ctx: PanelCtx }) {
       <Text variant="h3" level={3}>{L({ en: 'Fonts', ar: 'الخطوط' })}</Text>
       {k.fonts.map((f) => <Button key={f} variant="ghost" label={f} accessibilityLabel={`${L({ en: 'Use font', ar: 'استخدم الخط' })} ${f}`} onPress={() => ctx.setEls(ctx.page.els.map((x) => (ctx.sel.includes(x.id) && x.type === 'text' ? { ...x, font: f } : x)))} />)}
       {k.disclaimer ? <Text variant="caption" tone="text-muted">{L({ en: 'Legal line', ar: 'السطر القانوني' })}: {k.disclaimer}</Text> : null}
+    </Stack>
+  );
+}
+
+const SEV = { error: 'danger', warn: 'warning', info: 'info' } as const;
+export function DoctorPanel({ ctx }: { ctx: PanelCtx }) {
+  const { L } = useI18n(); const n = ctx.issues.length; const fixable = ctx.issues.filter((i) => i.fixable).length;
+  return (
+    <Stack gap={2}><HRow gap={2} wrap><Badge tone={ctx.score >= 90 ? 'success' : ctx.score >= 70 ? 'warning' : 'danger'} label={`${L({ en: 'Score', ar: 'النتيجة' })} ${ctx.score}/100`} /><Text tone="text-muted">{n ? `${n} ${L({ en: 'things to look at', ar: 'ملاحظات' })}` : L({ en: 'Looks good.', ar: 'يبدو جيدا.' })}</Text></HRow>
+      <Text tone="text-muted">{L({ en: 'Checks readability, brand colours and fonts, the legal line, text near the edge, placeholders, picture descriptions and QR campaign tags.', ar: 'يفحص سهولة القراءة وألوان العلامة وخطوطها والسطر القانوني والنص القريب من الحافة والنصوص المؤقتة ووصف الصور ووسوم حملة QR.' })}</Text>
+      {fixable ? <Button label={L({ en: 'Fix everything I can', ar: 'أصلح كل ما أستطيع' })} onPress={ctx.fixEverything} testID="doctor-fix-all" /> : null}
+      {ctx.issues.map((i, k) => <Card key={`${i.key}${i.el}${k}`} style={{ gap: 6 }}><HRow gap={2} wrap><Badge tone={SEV[i.sev]} label={i.sev === 'error' ? L({ en: 'Fix', ar: 'مهم' }) : i.sev === 'warn' ? L({ en: 'Check', ar: 'راجع' }) : L({ en: 'Tip', ar: 'نصيحة' })} /><View style={{ flex: 1, minWidth: 150 }}><Text>{L({ en: i.en, ar: i.ar })}</Text></View></HRow>
+        <HRow gap={2} wrap>{i.el ? <Button size="sm" variant="ghost" label={L({ en: 'Show', ar: 'أرني' })} accessibilityLabel={`${L({ en: 'Show', ar: 'أرني' })} ${k + 1}`} onPress={() => ctx.focus(i.page, i.el)} /> : null}{i.fixable ? <Button size="sm" variant="secondary" label={L({ en: 'Fix this', ar: 'أصلحه' })} accessibilityLabel={`${L({ en: 'Fix this', ar: 'أصلحه' })} ${k + 1}`} onPress={() => ctx.fixIssue(i)} /> : null}</HRow></Card>)}
+    </Stack>
+  );
+}
+
+export function SmartPanel({ ctx }: { ctx: PanelCtx }) {
+  const { L } = useI18n(); const card = (title: string, body: string, label: string, k: 'merge' | 'arabic' | 'pack', testID: string) => <Card style={{ gap: 6 }}><Text variant="h3" level={3}>{title}</Text><Text tone="text-muted">{body}</Text><Button variant="secondary" label={label} onPress={() => ctx.tool(k)} testID={testID} /></Card>;
+  return (
+    <Stack gap={2}>
+      {card(L({ en: 'Personalise for customers', ar: 'تخصيص للعملاء' }), L({ en: 'Put {{first_name}}, {{company}} and other fields in your text or QR link, then make one version per customer from your CRM contacts.', ar: 'ضع {{first_name}} و{{company}} وغيرها في النص أو رابط QR ثم أنشئ نسخة لكل عميل من جهات CRM.' }), L({ en: 'Personalise', ar: 'خصّص' }), 'merge', 'tool-merge')}
+      {card(L({ en: 'Arabic version', ar: 'النسخة العربية' }), L({ en: 'Mirrors the layout for right-to-left reading and sets the text direction. A small glossary swaps common words; the rest needs a person to write the Arabic.', ar: 'يعكس التخطيط للقراءة من اليمين لليسار ويضبط اتجاه النص. قاموس صغير يبدل كلمات شائعة والباقي يحتاج من يكتب العربية.' }), L({ en: 'Make Arabic version', ar: 'أنشئ النسخة العربية' }), 'arabic', 'tool-arabic')}
+      {card(L({ en: 'Campaign pack', ar: 'حزمة الحملة' }), L({ en: 'Make every format for a campaign in one go: social posts, stories, covers, print. Each one is its own design you can fine-tune.', ar: 'أنشئ كل صيغ الحملة دفعة واحدة: منشورات وقصص وأغلفة ومطبوعات. كل واحد تصميم مستقل يمكنك ضبطه.' }), L({ en: 'Make a pack', ar: 'أنشئ حزمة' }), 'pack', 'tool-pack')}
+      <Text variant="caption" tone="text-muted">{L({ en: 'Fields you can use', ar: 'الحقول المتاحة' })}: {TOKENS.map(([k]) => `{{${k}}}`).join(' ')} · {'{{first_name|there}}'}</Text>
+      <HRow gap={1} wrap>{TOKENS.map(([k, en, ar]) => <Button key={k} size="sm" variant="ghost" label={L({ en, ar })} accessibilityLabel={`${L({ en: 'Add field', ar: 'أضف حقل' })} ${L({ en, ar })}`} onPress={() => ctx.add({ ...makeEl('text', ctx.W, ctx.H), text: `{{${k}${k === 'first_name' ? '|there' : ''}}}`, size: Math.round(ctx.W * 0.05), font: ctx.fonts[0] ?? 'Inter', color: ctx.palette[2] ?? '#111111', name: `Field ${k}` })} />)}</HRow>
     </Stack>
   );
 }

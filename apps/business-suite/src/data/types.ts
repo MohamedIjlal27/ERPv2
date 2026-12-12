@@ -229,7 +229,8 @@ export interface BookingApi {
 export type { BkShift };
 
 export interface BrandKit { id: string; name: string; colors: { name: string; hex: string }[]; fonts: string[]; tone: string; disclaimer: string; brand_only: boolean }
-export interface DesignRow { id: string; name: string; w: number; h: number; kit_id: string | null; template_id: string | null; is_template: boolean; owner_id: string | null; version: number; created_at: string; updated_at: string }
+export type DesignStatus = 'draft' | 'in_review' | 'approved' | 'changes_requested';
+export interface DesignRow { status: DesignStatus; review_note: string; reviewed_at: string | null; id: string; name: string; w: number; h: number; kit_id: string | null; template_id: string | null; is_template: boolean; owner_id: string | null; version: number; created_at: string; updated_at: string }
 export interface Design extends DesignRow { scene: Scene }
 export interface DesignVersion { id: string; n: number; name: string; created_at: string; scene: Scene; w: number; h: number }
 export interface DesignInput { name: string; w: number; h: number; kit_id: string | null; scene: Scene }
@@ -238,6 +239,8 @@ export interface StudioApi {
   kits(): Promise<BrandKit[]>; saveKit(id: string | null, k: Omit<BrandKit, 'id'>): Promise<string>; deleteKit(id: string): Promise<void>;
   designs(): Promise<DesignRow[]>; design(id: string): Promise<Design>; save(id: string | null, input: DesignInput, version: number | null): Promise<{ id: string; version: number }>;
   snapshot(id: string, name: string): Promise<void>; versions(id: string): Promise<DesignVersion[]>; duplicate(id: string): Promise<string>; remove(id: string): Promise<void>;
+  /** send for approval; an administrator other than the designer approves or asks for changes (a note is needed). Editing an approved design makes it a draft again. */
+  submit(id: string): Promise<void>; decide(id: string, approve: boolean, note: string): Promise<void>;
   setTemplate(id: string, on: boolean): Promise<void>; fromTemplate(templateId: string, name: string): Promise<string>;
 }
 

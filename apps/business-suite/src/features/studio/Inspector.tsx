@@ -2,6 +2,8 @@ import { View } from 'react-native';
 import { alignMany, distribute, SHAPES, TYPE_NAME, type Align, type El } from '@/core/studio';
 import { useI18n } from '@/i18n';
 import { Button, Card, Row as HRow, Select, Stack, Text, TextField } from '@/ui';
+import { slug, withUtm } from '@/core/studioChecks';
+import { useState } from 'react';
 import { pickImage } from './exportDesign';
 import { Chip, ColorField, Num, Section } from './controls';
 
@@ -31,7 +33,8 @@ export function Inspector({ els, ids, all, ctx, patch, patchAll, setAll }: { els
           {e.fill2 ? <ColorField label={L({ en: 'Gradient end', ar: 'نهاية التدرج' })} value={e.fill2} onChange={(v) => patch({ fill2: v })} palette={ctx.palette} free={ctx.free} /> : null}</> : null}
         {t === 'rect' ? <Num label={L({ en: 'Corner radius', ar: 'استدارة الزوايا' })} value={e.radius ?? 0} min={0} max={2000} w={120} onChange={(v) => patch({ radius: v }, 'rad')} /> : null}</Section> : null}
       {one && t === 'line' ? <Section title={L({ en: 'Line', ar: 'الخط' })}><ColorField label={L({ en: 'Line colour', ar: 'لون الخط' })} value={e.stroke} onChange={(v) => patch({ stroke: v })} palette={ctx.palette} free={ctx.free} /><Num label={L({ en: 'Thickness', ar: 'السماكة' })} value={e.sw ?? 2} min={1} max={200} onChange={(v) => patch({ sw: v }, 'sw')} /></Section> : null}
-      {one && t === 'qr' ? <Section title={L({ en: 'QR code', ar: 'رمز QR' })}><TextField label={L({ en: 'Link or text in the code', ar: 'الرابط أو النص داخل الرمز' })} value={e.data ?? ''} onChangeText={(v) => patch({ data: v.slice(0, 300) }, 'qr')} ltr /></Section> : null}
+      {one && t === 'qr' ? <Section title={L({ en: 'QR code', ar: 'رمز QR' })}><TextField label={L({ en: 'Link or text in the code', ar: 'الرابط أو النص داخل الرمز' })} value={e.data ?? ''} onChangeText={(v) => patch({ data: v.slice(0, 300) }, 'qr')} ltr /><Utm value={e.data ?? ''} onApply={(v) => patch({ data: v.slice(0, 300) })} /></Section> : null}
+      {one && (t === 'image' || t === 'qr' || t === 'shape') ? <Section title={L({ en: 'Accessibility', ar: 'إمكانية الوصول' })} open={false}><TextField label={L({ en: 'Description for screen readers', ar: 'وصف لقارئات الشاشة' })} value={e.alt ?? ''} onChangeText={(v) => patch({ alt: v.slice(0, 300) || undefined }, 'alt')} /></Section> : null}
       {one && t === 'image' ? <Section title={L({ en: 'Picture', ar: 'الصورة' })}>
         <HRow gap={2} wrap><Button size="sm" variant="secondary" label={e.src ? L({ en: 'Replace picture', ar: 'استبدال الصورة' }) : L({ en: 'Choose picture', ar: 'اختر صورة' })} onPress={() => void pickImage().then((s) => s && patch({ src: s }))} /><Chip label={L({ en: 'Fill frame', ar: 'ملء الإطار' })} on={e.fit !== 'contain'} onPress={() => patch({ fit: 'cover' })} /><Chip label={L({ en: 'Fit inside', ar: 'احتواء' })} on={e.fit === 'contain'} onPress={() => patch({ fit: 'contain' })} /><Chip label={L({ en: 'Make round', ar: 'جعلها دائرية' })} onPress={() => patch({ radius: Math.min(e.w, e.h) / 2 })} /></HRow>
         <HRow gap={2} wrap><Num label={L({ en: 'Brightness %', ar: 'السطوع %' })} value={e.fb ?? 100} min={0} max={300} onChange={(v) => patch({ fb: v }, 'fb')} /><Num label={L({ en: 'Contrast %', ar: 'التباين %' })} value={e.fc ?? 100} min={0} max={300} onChange={(v) => patch({ fc: v }, 'fc')} /><Num label={L({ en: 'Saturation %', ar: 'التشبع %' })} value={e.fs ?? 100} min={0} max={300} onChange={(v) => patch({ fs: v }, 'fs')} /><Num label={L({ en: 'Black and white %', ar: 'أبيض وأسود %' })} value={e.fg ?? 0} min={0} max={100} onChange={(v) => patch({ fg: v }, 'fg')} /><Num label={L({ en: 'Blur', ar: 'ضبابية' })} value={e.fbl ?? 0} min={0} max={100} onChange={(v) => patch({ fbl: v }, 'fbl')} /><Num label={L({ en: 'Corner radius', ar: 'استدارة الزوايا' })} value={e.radius ?? 0} min={0} max={2000} onChange={(v) => patch({ radius: v }, 'rad')} /></HRow>
@@ -47,4 +50,11 @@ export function Inspector({ els, ids, all, ctx, patch, patchAll, setAll }: { els
         <HRow gap={1} wrap><Button size="sm" variant="ghost" label={L({ en: 'Flip across', ar: 'قلب أفقي' })} onPress={() => patchAll((x) => ({ ...x, fx: !x.fx }))} /><Button size="sm" variant="ghost" label={L({ en: 'Flip down', ar: 'قلب رأسي' })} onPress={() => patchAll((x) => ({ ...x, fy: !x.fy }))} />{lockBtn}</HRow>{zone}</Section>
     </Card>
   );
+}
+
+function Utm({ value, onApply }: { value: string; onApply: (v: string) => void }) {
+  const { L } = useI18n(); const [src, setSrc] = useState('poster'); const [med, setMed] = useState('print'); const [camp, setCamp] = useState('');
+  return <Stack gap={2}><Text variant="caption" tone="text-muted">{L({ en: 'Campaign tags let you see in your analytics which design brought a visit.', ar: 'تتيح وسوم الحملة معرفة أي تصميم جلب الزيارة في التحليلات.' })}</Text>
+    <HRow gap={2} wrap><View style={{ width: 110 }}><TextField label={L({ en: 'Source', ar: 'المصدر' })} value={src} onChangeText={setSrc} ltr /></View><View style={{ width: 110 }}><TextField label={L({ en: 'Medium', ar: 'الوسيلة' })} value={med} onChangeText={setMed} ltr /></View><View style={{ width: 140 }}><TextField label={L({ en: 'Campaign', ar: 'الحملة' })} value={camp} onChangeText={setCamp} ltr /></View></HRow>
+    <Button size="sm" variant="secondary" label={L({ en: 'Add campaign tags', ar: 'أضف وسوم الحملة' })} disabled={!/^https?:\/\//i.test(value) || !camp.trim()} onPress={() => onApply(withUtm(value, { source: slug(src), medium: slug(med), campaign: slug(camp) }))} /></Stack>;
 }

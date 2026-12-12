@@ -65,6 +65,7 @@ const ERR: Record<string, Pair> = {
   STAGE_REQUIRED: { en: 'There must always be an open stage, a won stage and a lost stage.', ar: 'يجب دائمًا وجود مرحلة مفتوحة ومرحلة ناجحة ومرحلة خاسرة.' },
   STAGE_IN_USE: { en: 'Deals are still in this stage. Move them first.', ar: 'ما زالت صفقات في هذه المرحلة. انقلها أولًا.' },
   IN_USE: { en: 'This is still in use, so it cannot be deleted.', ar: 'ما زال قيد الاستخدام فلا يمكن حذفه.' },
+  SELF_APPROVAL: { en: 'You cannot approve your own design. Ask another administrator.', ar: 'لا يمكنك اعتماد تصميمك. اطلب من مسؤول آخر.' },
   LOYALTY_OFF: { en: 'Loyalty is switched off. An administrator can turn it on.', ar: 'الولاء متوقف. يمكن للمسؤول تفعيله.' },
   ALREADY_EARNED: { en: 'Points were already given for that reference.', ar: 'سبق منح النقاط لهذا المرجع.' },
   INSUFFICIENT_POINTS: { en: 'Not enough points for that.', ar: 'النقاط لا تكفي لذلك.' },
