@@ -1,5 +1,5 @@
 import { createElement, useState, type ReactNode } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { isHex } from '@/core/studio';
 import { Button, Row as HRow, Stack, Text, TextField } from '@/ui';
 
@@ -26,4 +26,8 @@ export function Num({ label, value, onChange, min = -9999, max = 9999, w = 86 }:
   const [draft, setDraft] = useState<string | null>(null); const r = Math.round(value * 100) / 100; const shown = draft !== null && Number(draft) === r ? draft : String(r);
   return <View style={{ width: w }}><TextField label={label} value={shown} onChangeText={(t) => { setDraft(t); const n = Number(t); if (t.trim() !== '' && Number.isFinite(n)) onChange(Math.max(min, Math.min(max, n))); }} ltr inputMode="decimal" /></View>;
 }
-export const Chip = ({ label, on, onPress, a11y }: { label: string; on?: boolean; onPress: () => void; a11y?: string }) => <Button size="sm" variant={on ? 'primary' : 'secondary'} label={label} accessibilityLabel={a11y ?? label} onPress={onPress} />;
+export const Chip = ({ label, on, onPress, a11y }: { label: string; on?: boolean; onPress: () => void; a11y?: string }) => (
+  <Pressable role="button" aria-label={a11y ?? label} aria-pressed={on} onPress={onPress} style={(s) => ({ paddingHorizontal: 12, height: 30, borderRadius: 15, justifyContent: 'center', backgroundColor: on ? '#5b3de0' : (s as { hovered?: boolean }).hovered ? '#e4e6ee' : '#f0f1f6' })}>
+    <Text aria-hidden variant="caption" weight="600" style={{ color: on ? '#ffffff' : '#374151' }}>{label}</Text>
+  </Pressable>
+);

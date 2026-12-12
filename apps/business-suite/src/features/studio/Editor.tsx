@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Platform, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { PanResponder, Platform, Pressable, ScrollView, Text as RNText, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { ArrowLeft, BoxSelect, BringToFront, ChevronLeft, Copy, Download, History, Image as ImageIcon, Layers, LayoutTemplate, Magnet, Maximize, Minus, PaintBucket, Plus, Redo2, Scaling, Send, SendToBack, Shapes, ShieldCheck, Sparkles, SwatchBook, Trash2, Type as TypeIcon, Undo2, WandSparkles } from 'lucide-react-native';
+import { ACCENT, BAR, Ib, Panel, Pill, RAIL, RailTab, Sep, WORK } from './Chrome';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { bbox, brandViolations, FONTS, hashtagsFor, hit, makeEl, newId, pageToSvg, reorder, resizeScene, SIZES, snapBox, suggestCaptions, textHeight, unionBox, type Box, type El, type Page as DPage, type Scene } from '@/core/studio';
 import { api, type BrandKit, type Design, type DesignVersion } from '@/data';
@@ -129,39 +131,62 @@ export function Editor() {
   const TABNAME: Record<Tab, [string, string]> = { templates: ['Layouts', 'تخطيطات'], elements: ['Elements', 'عناصر'], text: ['Text', 'نص'], photos: ['Photos', 'صور'], background: ['Background', 'الخلفية'], layers: ['Layers', 'الطبقات'], brand: ['Brand', 'العلامة'], doctor: ['Checks', 'الفحص'], smart: ['Smart tools', 'أدوات ذكية'] };
   const panel = tab === 'templates' ? <TemplatesPanel ctx={ctx} /> : tab === 'elements' ? <ElementsPanel ctx={ctx} /> : tab === 'text' ? <TextPanel ctx={ctx} /> : tab === 'photos' ? <PhotosPanel ctx={ctx} /> : tab === 'background' ? <BackgroundPanel ctx={ctx} /> : tab === 'layers' ? <LayersPanel ctx={ctx} /> : tab === 'doctor' ? <DoctorPanel ctx={ctx} /> : tab === 'smart' ? <SmartPanel ctx={ctx} /> : <BrandPanel ctx={ctx} />;
 
-  return (
-    <Page title={title} actions={<HRow gap={2} wrap>{!d.is_template ? <Badge tone={STATUS[d.status]![2]} label={L({ en: STATUS[d.status]![0], ar: STATUS[d.status]![1] })} /> : null}<Badge tone={status === 'saved' ? 'success' : status === 'saving' ? 'info' : 'warning'} label={status === 'saved' ? L({ en: 'Saved', ar: 'تم الحفظ' }) : status === 'saving' ? L({ en: 'Saving…', ar: 'جارٍ الحفظ…' }) : L({ en: 'Unsaved', ar: 'غير محفوظ' })} /><Button variant="secondary" label={L({ en: 'Back to designs', ar: 'العودة للتصاميم' })} onPress={() => router.push('/crm/studio' as never)} /></HRow>}>
-      {err ? <Banner tone="danger" body={err} /> : null}
-      {d.status === 'changes_requested' ? <Banner tone="warning" title={L({ en: 'Changes requested', ar: 'مطلوب تعديل' })} body={d.review_note} /> : null}
-      {d.status === 'approved' && d.review_note ? <Banner tone="success" body={`${L({ en: 'Approved', ar: 'معتمد' })}: ${d.review_note}`} /> : null}
-      {tplCopy ? <Banner tone="info" body={L({ en: 'This design came from a template. Locked parts cannot be changed; edit the open parts.', ar: 'جاء هذا التصميم من قالب. لا يمكن تغيير الأجزاء المقفلة؛ عدّل الأجزاء المفتوحة.' })} /> : null}
-      {d.is_template ? <Banner tone="warning" body={L({ en: 'You are editing a template. Mark each element as locked or editable for staff.', ar: 'أنت تعدّل قالبا. حدد كل عنصر كمقفل أو قابل للتعديل للموظفين.' })} /> : null}
-      <HRow gap={2} wrap>
-        <View style={{ minWidth: 200 }}><TextField label={L({ en: 'Design name', ar: 'اسم التصميم' })} value={d.name} onChangeText={(v) => { setD({ ...d, name: v }); touch(); }} /></View>
-        <Button size="sm" variant="secondary" label={L({ en: 'Undo', ar: 'تراجع' })} disabled={!past.current.length} onPress={undo} testID="undo" /><Button size="sm" variant="secondary" label={L({ en: 'Redo', ar: 'إعادة' })} disabled={!future.current.length} onPress={redo} />
-        <Button size="sm" variant="secondary" label={L({ en: 'Zoom out', ar: 'تصغير' })} onPress={() => setZoom(clamp(zoom - 0.2, 0.2, 4))} /><Text variant="caption">{Math.round(scale * 100)}%</Text><Button size="sm" variant="secondary" label={L({ en: 'Zoom in', ar: 'تكبير' })} onPress={() => setZoom(clamp(zoom + 0.2, 0.2, 4))} /><Button size="sm" variant="ghost" label={L({ en: 'Fit', ar: 'ملاءمة' })} onPress={() => setZoom(1)} />
-        <Chip label={L({ en: 'Snap', ar: 'التقاط' })} a11y={L({ en: 'Snap to guides', ar: 'الالتقاط بالأدلة' })} on={snapOn} onPress={() => setSnapOn(!snapOn)} />
-        <Button size="sm" variant="secondary" label={L({ en: 'Versions', ar: 'النسخ' })} onPress={() => setDlg('versions')} testID="open-versions" /><Button size="sm" variant="secondary" label={L({ en: 'Resize', ar: 'تغيير المقاس' })} onPress={() => setDlg('resize')} /><Button size="sm" variant="secondary" label={L({ en: 'Caption ideas', ar: 'أفكار للنص' })} onPress={() => setDlg('captions')} />
-        {me?.admin && !d.template_id ? <Button size="sm" variant="secondary" label={d.is_template ? L({ en: 'Stop being a template', ar: 'إلغاء كقالب' }) : L({ en: 'Save as template', ar: 'حفظ كقالب' })} onPress={() => void (async () => { try { await persist(); await api.studio.setTemplate(d.id, !d.is_template); setD({ ...d, is_template: !d.is_template }); } catch (e) { setErr(errText(e)); } })()} testID="toggle-template" /> : null}
-        {canSubmit ? <Button size="sm" variant="secondary" label={L({ en: 'Send for review', ar: 'أرسل للمراجعة' })} onPress={() => void (async () => { try { await persist(); await api.studio.submit(d.id); await reload(); } catch (e) { setErr(errText(e)); } })()} testID="send-review" /> : null}
-        {canDecide ? <Button size="sm" variant="secondary" label={L({ en: 'Review', ar: 'مراجعة' })} onPress={() => setDlg('review')} testID="open-review" /> : null}
-        <Chip label={`${L({ en: 'Checks', ar: 'الفحص' })} ${scoreOf(issues)}`} a11y={`${L({ en: 'Checks', ar: 'الفحص' })} ${scoreOf(issues)}`} on={tab === 'doctor'} onPress={() => setTab('doctor')} />
-        <Button size="sm" label={L({ en: 'Download', ar: 'تنزيل' })} onPress={() => setDlg('export')} testID="open-export" />
-      </HRow>
-      {(() => { const leftCol = (
-        <View style={{ width: wide ? 300 : '100%', gap: 8 }}>
-          <HRow gap={1} wrap>{TABS.map((k) => <Chip key={k} label={L({ en: TABNAME[k][0], ar: TABNAME[k][1] })} on={tab === k} onPress={() => setTab(k)} />)}</HRow>
-          <Card style={{ gap: 8, maxHeight: wide ? 640 : undefined }}>{panel}</Card>
-        </View>
-); const centerCol = (
-        <View style={{ flex: 1, minWidth: 0, width: wide ? undefined : '100%', gap: 8 }} onLayout={(e: LayoutChangeEvent) => setAvail(Math.max(200, e.nativeEvent.layout.width - 24))}>
-          <HRow gap={1} wrap>
-            <Button size="sm" variant="ghost" label={L({ en: 'Duplicate', ar: 'تكرار' })} disabled={!editableSel.length} onPress={duplicateSel} /><Button size="sm" variant="ghost" label={L({ en: 'Delete', ar: 'حذف' })} accessibilityLabel={L({ en: 'Delete selected', ar: 'حذف المحدد' })} disabled={!editableSel.length} onPress={removeSel} testID="el-delete" />
-            <Button size="sm" variant="ghost" label={L({ en: 'To front', ar: 'إلى الأمام' })} disabled={!single || !editableEl(single)} onPress={() => single && setEls(reorder(els, single.id, 'front'))} /><Button size="sm" variant="ghost" label={L({ en: 'To back', ar: 'إلى الخلف' })} disabled={!single || !editableEl(single)} onPress={() => single && setEls(reorder(els, single.id, 'back'))} />
-            <Button size="sm" variant="ghost" label={L({ en: 'Select all', ar: 'تحديد الكل' })} onPress={() => setSel(els.filter(editableEl).map((e) => e.id))} /><Text variant="caption" tone="text-muted">{L({ en: 'Shift-click to add. Arrow keys nudge. Double-click text to type.', ar: 'Shift لإضافة. الأسهم للتحريك. نقر مزدوج على النص للكتابة.' })}</Text>
-          </HRow>
-          <View style={{ overflow: 'scroll' as never, maxWidth: '100%', backgroundColor: c['surface-2'], padding: 12, alignItems: 'center' }}>
-            <View style={{ width: W * scale, height: H * scale, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 8 }} role="group" accessibilityLabel={L({ en: 'Design canvas', ar: 'لوحة التصميم' })} testID="canvas">
+  const ICON = { templates: LayoutTemplate, elements: Shapes, text: TypeIcon, photos: ImageIcon, background: PaintBucket, layers: Layers, brand: SwatchBook, doctor: ShieldCheck, smart: WandSparkles } as const;
+  const sz = 20; const wc = '#ffffff'; const fullH = Platform.OS === 'web' ? ({ height: 'calc(100vh - 53px)' } as never) : { flex: 1 };
+  const statusBadge = d.is_template ? null : <Badge tone={STATUS[d.status]![2]} label={L({ en: STATUS[d.status]![0], ar: STATUS[d.status]![1] })} />;
+  const bar = (
+    <View style={{ backgroundColor: BAR, paddingHorizontal: 12, minHeight: 52, paddingVertical: wide ? 0 : 6, flexWrap: wide ? 'nowrap' : 'wrap', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Ib dark icon={<ArrowLeft size={sz} color={wc} />} label={L({ en: 'Back to designs', ar: 'العودة للتصاميم' })} onPress={() => router.push('/crm/studio' as never)} />
+      <TextInput value={d.name} onChangeText={(v) => { setD({ ...d, name: v }); touch(); }} accessibilityLabel={L({ en: 'Design name', ar: 'اسم التصميم' })} style={{ color: '#fff', fontSize: 15, fontWeight: '600', minWidth: 120, maxWidth: 260, flexShrink: 1, paddingHorizontal: 8, height: 34, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.08)', outlineStyle: 'none' } as never} />
+      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>{statusBadge}<Badge tone={status === 'saved' ? 'success' : status === 'saving' ? 'info' : 'warning'} label={status === 'saved' ? L({ en: 'Saved', ar: 'تم الحفظ' }) : status === 'saving' ? L({ en: 'Saving…', ar: 'جارٍ الحفظ…' }) : L({ en: 'Unsaved', ar: 'غير محفوظ' })} /></View>
+      <Ib dark icon={<Undo2 size={sz} color={wc} />} label={L({ en: 'Undo', ar: 'تراجع' })} disabled={!past.current.length} onPress={undo} testID="undo" /><Ib dark icon={<Redo2 size={sz} color={wc} />} label={L({ en: 'Redo', ar: 'إعادة' })} disabled={!future.current.length} onPress={redo} />
+      <View style={{ flex: 1 }} />
+      <Ib dark icon={<ShieldCheck size={sz} color={wc} />} text={String(scoreOf(issues))} label={`${L({ en: 'Checks', ar: 'الفحص' })} ${scoreOf(issues)}`} on={tab === 'doctor'} onPress={() => setTab('doctor')} />
+      <Ib dark icon={<History size={sz} color={wc} />} label={L({ en: 'Versions', ar: 'النسخ' })} onPress={() => setDlg('versions')} testID="open-versions" />
+      <Ib dark icon={<Scaling size={sz} color={wc} />} label={L({ en: 'Resize', ar: 'تغيير المقاس' })} onPress={() => setDlg('resize')} />
+      <Ib dark icon={<Sparkles size={sz} color={wc} />} label={L({ en: 'Caption ideas', ar: 'أفكار للنص' })} onPress={() => setDlg('captions')} />
+      {me?.admin && !d.template_id ? <Ib dark icon={<LayoutTemplate size={sz} color={wc} />} label={d.is_template ? L({ en: 'Stop being a template', ar: 'إلغاء كقالب' }) : L({ en: 'Save as template', ar: 'حفظ كقالب' })} on={d.is_template} onPress={() => void (async () => { try { await persist(); await api.studio.setTemplate(d.id, !d.is_template); setD({ ...d, is_template: !d.is_template }); } catch (e) { setErr(errText(e)); } })()} testID="toggle-template" /> : null}
+      {canSubmit ? <Ib dark icon={<Send size={sz} color={wc} />} text={L({ en: 'Send for review', ar: 'أرسل للمراجعة' })} label={L({ en: 'Send for review', ar: 'أرسل للمراجعة' })} onPress={() => void (async () => { try { await persist(); await api.studio.submit(d.id); await reload(); } catch (e) { setErr(errText(e)); } })()} testID="send-review" /> : null}
+      {canDecide ? <Ib dark icon={<ShieldCheck size={sz} color={wc} />} text={L({ en: 'Review', ar: 'مراجعة' })} label={L({ en: 'Review', ar: 'مراجعة' })} onPress={() => setDlg('review')} testID="open-review" /> : null}
+      <Ib tone="accent" icon={<Download size={sz} color={wc} />} text={L({ en: 'Download', ar: 'تنزيل' })} label={L({ en: 'Download', ar: 'تنزيل' })} onPress={() => setDlg('export')} testID="open-export" />
+    </View>
+  );
+  const banners = <>{err ? <Banner tone="danger" body={err} /> : null}{d.status === 'changes_requested' ? <Banner tone="warning" title={L({ en: 'Changes requested', ar: 'مطلوب تعديل' })} body={d.review_note} /> : null}{d.status === 'approved' && d.review_note ? <Banner tone="success" body={`${L({ en: 'Approved', ar: 'معتمد' })}: ${d.review_note}`} /> : null}{tplCopy ? <Banner tone="info" body={L({ en: 'This design came from a template. Locked parts cannot be changed; edit the open parts.', ar: 'جاء هذا التصميم من قالب. لا يمكن تغيير الأجزاء المقفلة؛ عدّل الأجزاء المفتوحة.' })} /> : null}{d.is_template ? <Banner tone="warning" body={L({ en: 'You are editing a template. Mark each element as locked or editable for staff.', ar: 'أنت تعدّل قالبا. حدد كل عنصر كمقفل أو قابل للتعديل للموظفين.' })} /> : null}</>;
+  const rail = (
+    <View style={{ width: wide ? 76 : '100%', backgroundColor: RAIL, paddingVertical: 8, paddingHorizontal: wide ? 6 : 4, gap: 4, flexDirection: wide ? 'column' : 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: wide ? 'flex-start' : 'center' }}>
+      {TABS.filter((k) => k !== 'doctor').map((k) => { const I = ICON[k]; return <RailTab key={k} on={tab === k} label={L({ en: TABNAME[k][0], ar: TABNAME[k][1] })} icon={<I size={22} color={tab === k ? '#fff' : '#a9aec3'} />} onPress={() => setTab(k)} />; })}
+      <RailTab on={tab === 'doctor'} label={L({ en: 'Checks', ar: 'الفحص' })} icon={<ShieldCheck size={22} color={tab === 'doctor' ? '#fff' : '#a9aec3'} />} onPress={() => setTab('doctor')} />
+    </View>
+  );
+  const leftPanel = <View style={{ width: wide ? 300 : '100%', ...(wide ? {} : { maxHeight: 420 }) }}><Panel title={L({ en: TABNAME[tab][0], ar: TABNAME[tab][1] })}><ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8, gap: 10 }}>{panel}</ScrollView></Panel></View>;
+  const tbar = (
+    <View style={{ alignItems: 'center', paddingTop: 12 }}><Pill>
+      <Ib icon={<Copy size={18} color="#374151" />} label={L({ en: 'Duplicate', ar: 'تكرار' })} disabled={!editableSel.length} onPress={duplicateSel} />
+      <Ib icon={<Trash2 size={18} color="#374151" />} label={L({ en: 'Delete selected', ar: 'حذف المحدد' })} disabled={!editableSel.length} onPress={removeSel} testID="el-delete" /><Sep />
+      <Ib icon={<BringToFront size={18} color="#374151" />} label={L({ en: 'To front', ar: 'إلى الأمام' })} disabled={!single || !editableEl(single)} onPress={() => single && setEls(reorder(els, single.id, 'front'))} />
+      <Ib icon={<SendToBack size={18} color="#374151" />} label={L({ en: 'To back', ar: 'إلى الخلف' })} disabled={!single || !editableEl(single)} onPress={() => single && setEls(reorder(els, single.id, 'back'))} /><Sep />
+      <Ib icon={<BoxSelect size={18} color="#374151" />} label={L({ en: 'Select all', ar: 'تحديد الكل' })} onPress={() => setSel(els.filter(editableEl).map((e) => e.id))} /></Pill></View>
+  );
+  const zoombar = (
+    <View style={{ position: 'absolute', right: 16, bottom: 92 }}><Pill>
+      <Ib icon={<Magnet size={18} color={snapOn ? ACCENT : '#374151'} />} label={L({ en: 'Snap to guides', ar: 'الالتقاط بالأدلة' })} on={snapOn} onPress={() => setSnapOn(!snapOn)} /><Sep />
+      <Ib icon={<Minus size={18} color="#374151" />} label={L({ en: 'Zoom out', ar: 'تصغير' })} onPress={() => setZoom(clamp(zoom - 0.2, 0.2, 4))} /><RNText aria-label={`${Math.round(scale * 100)}%`} style={{ minWidth: 44, textAlign: 'center', fontSize: 13, fontWeight: '600', color: '#374151' }}>{Math.round(scale * 100)}%</RNText><Ib icon={<Plus size={18} color="#374151" />} label={L({ en: 'Zoom in', ar: 'تكبير' })} onPress={() => setZoom(clamp(zoom + 0.2, 0.2, 4))} />
+      <Ib icon={<Maximize size={18} color="#374151" />} label={L({ en: 'Fit', ar: 'ملاءمة' })} onPress={() => setZoom(1)} /></Pill></View>
+  );
+  const strip = (
+    <View style={{ backgroundColor: '#fff', borderTopWidth: 1, borderColor: '#e2e4ec', paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, alignItems: 'center' }}>
+        {scene.pages.map((p, i) => { const k = Math.min(56 / H, 84 / W); return <Pressable key={p.id} role="button" aria-label={`${L({ en: 'Page', ar: 'صفحة' })} ${i + 1}`} aria-pressed={i === pi} onPress={() => { setPi(i); setSel([]); }} style={{ borderRadius: 6, borderWidth: 2, borderColor: i === pi ? ACCENT : '#d4d7e2', overflow: 'hidden' }}><View style={{ width: W * k, height: H * k }}><SvgView xml={pageToSvg(p, W, H, qrMatrix)} width={W * k} height={H * k} thumb /></View></Pressable>; })}
+      </ScrollView>
+      <Ib icon={<Plus size={18} color="#374151" />} text={L({ en: 'Add page', ar: 'إضافة صفحة' })} label={L({ en: 'Add page', ar: 'إضافة صفحة' })} onPress={() => { commit({ pages: [...scene.pages, { id: newId('p'), bg: '#ffffff', els: [] }] }); setPi(scene.pages.length); setSel([]); }} />
+      <Ib icon={<Copy size={18} color="#374151" />} label={L({ en: 'Duplicate page', ar: 'تكرار الصفحة' })} onPress={() => { const cp: DPage = { ...structuredClone(page), id: newId('p'), els: page.els.map((e) => ({ ...structuredClone(e), id: newId(), zone: undefined })) }; const pages = [...scene.pages]; pages.splice(pi + 1, 0, cp); commit({ pages }); setPi(pi + 1); setSel([]); }} />
+      {pi > 0 ? <Ib icon={<ChevronLeft size={18} color="#374151" />} label={L({ en: 'Move page left', ar: 'نقل الصفحة لليسار' })} onPress={() => { const pages = [...scene.pages]; [pages[pi - 1], pages[pi]] = [pages[pi]!, pages[pi - 1]!]; commit({ pages }); setPi(pi - 1); }} /> : null}
+      {scene.pages.length > 1 ? <Ib icon={<Trash2 size={18} color="#374151" />} label={L({ en: 'Delete page', ar: 'حذف الصفحة' })} onPress={() => { commit({ pages: scene.pages.filter((_, i) => i !== pi) }); setPi(Math.max(0, pi - 1)); setSel([]); }} /> : null}
+    </View>
+  );
+  const canvasBox = (
+<View style={{ alignItems: 'center' }}>
+            <View style={{ width: W * scale, height: H * scale, shadowColor: '#1e2140', shadowOpacity: 0.25, shadowRadius: 24, shadowOffset: { width: 0, height: 8 } }} role="group" accessibilityLabel={L({ en: 'Design canvas', ar: 'لوحة التصميم' })} testID="canvas">
               <SvgView xml={xml} width={W * scale} height={H * scale} />
               <View style={{ position: 'absolute', left: 0, top: 0, width: W * scale, height: H * scale }} {...pan.panHandlers}>
                 {guides.gx.map((x) => <View key={`gx${x}`} pointerEvents="none" style={{ position: 'absolute', left: x * scale, top: 0, width: 1, height: H * scale, backgroundColor: '#ec4899' }} />)}
@@ -182,20 +207,29 @@ export function Editor() {
               </View>
             </View>
           </View>
-          <HRow gap={2} wrap>{scene.pages.map((p, i) => <View key={p.id} style={{ gap: 4 }}><Button size="sm" variant={i === pi ? 'primary' : 'secondary'} label={`${L({ en: 'Page', ar: 'صفحة' })} ${i + 1}`} onPress={() => { setPi(i); setSel([]); }} /></View>)}
-            <Button size="sm" variant="ghost" label={L({ en: 'Add page', ar: 'إضافة صفحة' })} onPress={() => { commit({ pages: [...scene.pages, { id: newId('p'), bg: '#ffffff', els: [] }] }); setPi(scene.pages.length); setSel([]); }} />
-            <Button size="sm" variant="ghost" label={L({ en: 'Duplicate page', ar: 'تكرار الصفحة' })} onPress={() => { const cp: DPage = { ...structuredClone(page), id: newId('p'), els: page.els.map((e) => ({ ...structuredClone(e), id: newId(), zone: undefined })) }; const pages = [...scene.pages]; pages.splice(pi + 1, 0, cp); commit({ pages }); setPi(pi + 1); setSel([]); }} />
-            {pi > 0 ? <Button size="sm" variant="ghost" label={L({ en: 'Move page left', ar: 'نقل الصفحة لليسار' })} onPress={() => { const pages = [...scene.pages]; [pages[pi - 1], pages[pi]] = [pages[pi]!, pages[pi - 1]!]; commit({ pages }); setPi(pi - 1); }} /> : null}
-            {scene.pages.length > 1 ? <Button size="sm" variant="ghost" label={L({ en: 'Delete page', ar: 'حذف الصفحة' })} onPress={() => { commit({ pages: scene.pages.filter((_, i) => i !== pi) }); setPi(Math.max(0, pi - 1)); setSel([]); }} /> : null}</HRow>
-        </View>
-); const rightCol = (
-        <View style={{ width: wide ? 330 : '100%', gap: 12 }}>
-          {selEls.length ? <Inspector els={selEls} ids={sel} all={els} ctx={{ palette: swatches, fonts, free, mayZone, tplCopy, W, H }} patch={(p, key) => patchIds(sel, (e) => ({ ...e, ...p }), key)} patchAll={(f) => patchIds(sel, f)} setAll={(n) => setEls(n)} />
-            : <Card style={{ gap: 6 }}><Text variant="h3" level={2}>{L({ en: 'This page', ar: 'هذه الصفحة' })}</Text><Text tone="text-muted">{W} × {H}px · {els.length} {L({ en: 'elements', ar: 'عناصر' })}</Text><Text tone="text-muted">{L({ en: 'Click anything on the page to change it. Drag on empty space to select several things at once.', ar: 'انقر أي عنصر لتعديله. اسحب على مساحة فارغة لتحديد عدة عناصر.' })}</Text></Card>}
-        </View>
-); return (
-      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 16, alignItems: 'flex-start' }}>{wide ? <>{leftCol}{centerCol}{rightCol}</> : <>{centerCol}{leftCol}{rightCol}</>}</View>
-      ); })()}
+  );
+  const centerCol = (
+    <View style={{ flex: 1, minWidth: 0, width: wide ? undefined : '100%', backgroundColor: WORK }}>
+      {tbar}
+      <ScrollView tabIndex={0} aria-label="Canvas area" style={{ flex: 1 }} contentContainerStyle={{ padding: 28, alignItems: 'center', justifyContent: 'center', flexGrow: 1 }} horizontal={false}>
+        <View style={{ width: '100%', alignItems: 'center' }} onLayout={(e: LayoutChangeEvent) => setAvail(Math.max(200, e.nativeEvent.layout.width - 8))}>{canvasBox}</View>
+      </ScrollView>
+      {zoombar}{strip}
+    </View>
+  );
+  const rightCol = (
+    <View style={{ width: wide ? 320 : '100%', backgroundColor: '#fff', borderLeftWidth: 1, borderColor: '#e2e4ec', ...(wide ? {} : { maxHeight: 560 }) }}>
+      <ScrollView contentContainerStyle={{ padding: 14, gap: 12 }}>
+        {selEls.length ? <Inspector els={selEls} ids={sel} all={els} ctx={{ palette: swatches, fonts, free, mayZone, tplCopy, W, H }} patch={(p, key) => patchIds(sel, (e) => ({ ...e, ...p }), key)} patchAll={(f) => patchIds(sel, f)} setAll={(n) => setEls(n)} />
+          : <View style={{ gap: 6 }}><Text variant="h3" level={2}>{L({ en: 'This page', ar: 'هذه الصفحة' })}</Text><Text tone="text-muted">{W} × {H}px · {els.length} {L({ en: 'elements', ar: 'عناصر' })}</Text><Text tone="text-muted">{L({ en: 'Click anything on the page to change it. Drag on empty space to select several things at once. Shift-click adds to the selection, arrow keys nudge, double-click text to type.', ar: 'انقر أي عنصر لتعديله. اسحب على مساحة فارغة لتحديد عدة عناصر. Shift لإضافة، الأسهم للتحريك، نقر مزدوج على النص للكتابة.' })}</Text></View>}
+      </ScrollView>
+    </View>
+  );
+  return (
+    <View style={wide ? { ...(fullH as object), backgroundColor: WORK } : { flex: 1, backgroundColor: WORK }}>
+      {bar}{banners}
+      {wide ? <View style={{ flex: 1, flexDirection: 'row', minHeight: 0 }}>{rail}{leftPanel}{centerCol}{rightCol}</View>
+        : <ScrollView contentContainerStyle={{ flexGrow: 1 }}>{rail}{centerCol}{leftPanel}{rightCol}</ScrollView>}
       {dlg === 'versions' ? <Versions design={d} onClose={() => setDlg(null)} onRestore={(s) => { commit(s); setDlg(null); }} onErr={setErr} flush={() => persist()} /> : null}
       {dlg === 'resize' ? <ResizeDlg design={d} scene={scene} onClose={() => setDlg(null)} onDone={(nid) => router.push(`/crm/studio/${nid}` as never)} onErr={setErr} /> : null}
       {dlg === 'captions' ? <Captions kit={kit} onClose={() => setDlg(null)} onUse={(t) => { add({ ...makeEl('text', W, H), text: t, size: Math.round(W * 0.03), weight: 400, w: Math.round(W * 0.8), h: 200 }); setDlg(null); }} /> : null}
@@ -204,7 +238,7 @@ export function Editor() {
       {dlg === 'pack' ? <PackDlg design={d} scene={scene} onClose={() => setDlg(null)} onErr={setErr} /> : null}
       {dlg === 'review' ? <ReviewDlg id={d.id} onClose={() => setDlg(null)} onDone={() => { setDlg(null); void reload(); }} onErr={setErr} /> : null}
       {dlg === 'export' ? <ExportDlg approved={d.status === 'approved' || d.is_template} scene={scene} pi={pi} w={W} h={H} name={d.name} onClose={() => setDlg(null)} onErr={setErr} /> : null}
-    </Page>
+    </View>
   );
 }
 
