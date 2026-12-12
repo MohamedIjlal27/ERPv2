@@ -227,3 +227,15 @@ describe.skipIf(!port)('Supabase adapter (page layouts) against the real databas
     await k.as('noura@demo.ae'); await k.api.deleteLayout('lead', roleId); await k.api.deleteLayout('lead', null); expect((await k.api.layouts()).filter((l) => l.object === 'lead').length).toBe(0);
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (tags and segments) against the real database', () => {
+  it('tags, rules, static members, isolation', async () => {
+    const k = makeKit(port); await k.as('maya@demo.ae'); const lid = await k.api.create('lead', { last_name: 'IntSegA', city: 'Dubai' }); const l2 = await k.api.create('lead', { last_name: 'IntSegB', city: 'Sharjah' });
+    const tg = await k.api.saveTag(null, 'IntVIP', '#aa3300'); expect(await k.code(k.api.saveTag(null, ' intvip ', '#aa3300'))).toBe('DUPLICATE_NAME'); expect(await k.api.applyTag(tg, 'lead', [lid], true)).toBe(1); expect((await k.api.recordTags('lead'))[lid]).toEqual([tg]);
+    const dyn = await k.api.saveSegment(null, { name: 'Int Dubai VIP', object: 'lead', kind: 'dynamic', rules: [{ field: 'city', op: 'eq', value: 'Dubai' }, { field: 'tag', op: 'has', value: 'intvip' }] });
+    expect((await k.api.segmentMembers(dyn)).map((r) => r.id)).toEqual([lid]); expect((await k.api.previewSegment('lead', [{ field: 'city', op: 'eq', value: 'Sharjah' }])).sample.some((r) => r.id === l2)).toBe(true);
+    const st = await k.api.saveSegment(null, { name: 'Int Hand', object: 'lead', kind: 'static', rules: [] }); await k.api.setSegmentMembers(st, [l2]); expect((await k.api.segmentMembers(st)).map((r) => r.id)).toEqual([l2]); expect((await k.api.segments()).find((s) => s.id === st)!.static_count).toBe(1);
+    await k.as('omar@demo.ae'); expect((await k.api.recordTags('lead'))[lid]).toBeUndefined(); expect(await k.code(k.api.applyTag(tg, 'lead', [lid], false))).toBe('FORBIDDEN');
+    await k.as('noura@demo.ae'); await k.api.deleteTag(tg); await k.api.deleteSegment(dyn); await k.api.deleteSegment(st); await k.api.remove('lead', lid); await k.api.remove('lead', l2);
+  });
+});

@@ -13,6 +13,7 @@ import type { Account, Activity, Contact, Lead, Opportunity, Quote, QuoteLine } 
 import { runReport as coreRun, validateReport, REPORT_FIELDS } from '@/core/reports';
 import { fakeLlm, leadFeatures, opportunitySummary, type LlmAdapter } from '@/core/scoring';
 import { ApiError, ATTACH_TYPES, OBJECTS, type AttachParent, type DataApi, type FilesApi, type ObjectName, type Row, type SessionInfo, type UserRow } from '../types';
+import { RULE_OPS, segmentMembers, type SegmentRule } from '@/core/segments';
 import { seed, type Db } from './seed';
 
 const KEY = 'bs:fake:v4';
@@ -130,6 +131,11 @@ function blank(o: ObjectName, owner: string, v: Record<string, unknown>): AnyRow
   return { ...common, ...defaults[o], ...v } as AnyRow;
 }
 
+/** members of a segment among the records this person can read, with their tag names (rules use names, so renaming a tag keeps working) */
+function segMembers(o: ObjectName, kind: 'static' | 'dynamic', rules: SegmentRule[], staticIds: string[]): Row[] {
+  const names = new Map((db.tags ?? []).map((t) => [t.id, t.name])); const by: Record<string, string[]> = {}; for (const r of db.recordTags ?? []) if (r.object === o) (by[r.record_id] ??= []).push(names.get(r.tag_id) ?? '');
+  const rows = coll(o).filter((r) => visible(o, r)).map((r) => mask(o, r)); return segmentMembers({ kind, rules }, rows, by, staticIds) as Row[];
+}
 const find = (o: ObjectName, rid: string): AnyRow => { const r = coll(o).find((x) => x.id === rid && (x as { company_id?: string }).company_id === db.company.id); if (!r) throw new ApiError('NOT_FOUND'); return r; };
 const relatedVisible = (type: string, rid: string): boolean => { const o = type as ObjectName; if (!OBJECTS.includes(o)) return false; const r = coll(o).find((x) => x.id === rid); return !!r && visible(o, r); };
 
@@ -521,6 +527,37 @@ export const fakeApi: DataApi = {
     const l = { id: this_id('pl'), object, role_id: roleId, fields: clone(fields), version: 1 }; db.layouts.push(l); audit('create', 'page_layout', l.id, null, { object }); save(); return l.id;
   },
   async deleteLayout(object, roleId) { admin(); const n = (db.layouts ?? []).length; db.layouts = (db.layouts ?? []).filter((l) => !(l.object === object && l.role_id === roleId)); if (db.layouts.length === n) throw new ApiError('NOT_FOUND'); save(); },
+  async tags() { me(); const rt = db.recordTags ?? []; return clone((db.tags ?? []).map((t) => ({ ...t, uses: rt.filter((r) => r.tag_id === t.id).length })).sort((a, b) => a.name.localeCompare(b.name))); },
+  async saveTag(id, name, color) {
+    const { p, ctx } = me(); if (!(me().user.is_admin || can(p, ctx, 'contact', 'edit') || can(p, ctx, 'lead', 'edit'))) throw new ApiError('FORBIDDEN'); const nm = name.trim(); if (!nm || nm.length > 40) throw new ApiError('INVALID_INPUT', 'name'); if (!/^#[0-9a-fA-F]{6}$/.test(color)) throw new ApiError('INVALID_INPUT', 'color');
+    db.tags ??= []; if (db.tags.some((t) => t.name.toLowerCase() === nm.toLowerCase() && t.id !== id)) throw new ApiError('DUPLICATE_NAME');
+    if (id) { const t = db.tags.find((x) => x.id === id); if (!t) throw new ApiError('NOT_FOUND'); t.name = nm; t.color = color; audit('update', 'tag', id, null, { name: nm }); save(); return id; }
+    const t = { id: this_id('tg'), name: nm, color }; db.tags.push(t); audit('create', 'tag', t.id, null, { name: nm }); save(); return t.id;
+  },
+  async deleteTag(id) { admin(); if (!(db.tags ?? []).some((t) => t.id === id)) throw new ApiError('NOT_FOUND'); db.tags = (db.tags ?? []).filter((t) => t.id !== id); db.recordTags = (db.recordTags ?? []).filter((r) => r.tag_id !== id); audit('delete', 'tag', id, null, null); save(); },
+  async recordTags(o) { const { p, ctx } = me(); if (!can(p, ctx, o, 'read')) return {}; const out: Record<string, string[]> = {}; for (const r of db.recordTags ?? []) if (r.object === o && coll(o).some((x) => x.id === r.record_id && visible(o, x))) (out[r.record_id] ??= []).push(r.tag_id); return out; },
+  async applyTag(tagId, o, ids, add) {
+    const { p, ctx } = me(); if (!['lead', 'account', 'contact', 'opportunity'].includes(o)) throw new ApiError('INVALID_INPUT', 'object'); if (!can(p, ctx, o, 'edit')) throw new ApiError('FORBIDDEN'); if (!(db.tags ?? []).some((t) => t.id === tagId)) throw new ApiError('NOT_FOUND'); if (ids.length > 500) throw new ApiError('INVALID_INPUT', 'ids');
+    for (const id of ids) { const row = find(o, id); if (!canEditRecord(p, ctx, o, row.owner_id)) throw new ApiError('FORBIDDEN'); }
+    db.recordTags ??= []; for (const id of ids) { db.recordTags = db.recordTags.filter((r) => !(r.tag_id === tagId && r.object === o && r.record_id === id)); if (add) db.recordTags.push({ tag_id: tagId, object: o, record_id: id }); }
+    audit('update', 'record_tag', tagId, null, { object: o, count: ids.length, add }); save(); return ids.length;
+  },
+  async segments() { const { p, ctx } = me(); return clone((db.segments ?? []).filter((s) => can(p, ctx, s.object as ObjectName, 'read')).map(({ members, ...s }) => ({ ...s, static_count: members.length }))) as never; },
+  async saveSegment(id, input) {
+    const { p, ctx, user } = me(); if (!['lead', 'account', 'contact'].includes(input.object)) throw new ApiError('INVALID_INPUT', 'object'); if (!(user.is_admin || can(p, ctx, input.object, 'edit'))) throw new ApiError('FORBIDDEN');
+    const nm = input.name.trim(); if (!nm || nm.length > 80) throw new ApiError('INVALID_INPUT', 'name'); if (input.rules.length > 50 || input.rules.some((r) => !/^[a-z][a-z0-9_.]{0,59}$/.test(r.field) || !RULE_OPS.includes(r.op) || (r.value ?? '').length > 200)) throw new ApiError('INVALID_INPUT', 'rules'); if (input.kind === 'dynamic' && !input.rules.length) throw new ApiError('INVALID_INPUT', 'rules');
+    db.segments ??= []; if (db.segments.some((s) => s.name.toLowerCase() === nm.toLowerCase() && s.id !== id)) throw new ApiError('DUPLICATE_NAME');
+    if (id) { const s = db.segments.find((x) => x.id === id); if (!s) throw new ApiError('NOT_FOUND'); if (s.object !== input.object || s.kind !== input.kind) throw new ApiError('INVALID_STATE'); s.name = nm; s.rules = input.kind === 'dynamic' ? clone(input.rules) : []; s.version++; audit('update', 'segment', id, null, { name: nm }); save(); return id; }
+    const s = { id: this_id('sg'), name: nm, object: input.object, kind: input.kind, rules: input.kind === 'dynamic' ? clone(input.rules) : [], members: [] as string[], version: 1 }; db.segments.push(s); audit('create', 'segment', s.id, null, { name: nm }); save(); return s.id;
+  },
+  async setSegmentMembers(id, ids) {
+    const { p, ctx, user } = me(); const s = (db.segments ?? []).find((x) => x.id === id); if (!s) throw new ApiError('NOT_FOUND'); const o = s.object as ObjectName; if (!(user.is_admin || can(p, ctx, o, 'edit'))) throw new ApiError('FORBIDDEN'); if (s.kind !== 'static') throw new ApiError('INVALID_STATE'); if (ids.length > 5000) throw new ApiError('INVALID_INPUT', 'ids');
+    for (const rid of ids) { const row = find(o, rid); if (!canEditRecord(p, ctx, o, row.owner_id)) throw new ApiError('FORBIDDEN'); }
+    s.members = [...new Set(ids)]; s.version++; audit('update', 'segment', id, null, { members: s.members.length }); save();
+  },
+  async deleteSegment(id) { const { p, ctx, user } = me(); const s = (db.segments ?? []).find((x) => x.id === id); if (!s) throw new ApiError('NOT_FOUND'); if (!(user.is_admin || can(p, ctx, s.object as ObjectName, 'edit'))) throw new ApiError('FORBIDDEN'); db.segments = (db.segments ?? []).filter((x) => x.id !== id); audit('delete', 'segment', id, null, null); save(); },
+  async segmentMembers(id) { const s = (db.segments ?? []).find((x) => x.id === id); const { p, ctx } = me(); if (!s || !can(p, ctx, s.object as ObjectName, 'read')) throw new ApiError('NOT_FOUND'); return segMembers(s.object as ObjectName, s.kind, s.rules, s.members); },
+  async previewSegment(o, rules) { const { p, ctx } = me(); if (!can(p, ctx, o, 'read')) throw new ApiError('FORBIDDEN'); if (rules.length > 50) throw new ApiError('INVALID_INPUT', 'rules'); const all = segMembers(o, 'dynamic', rules, []); return { count: all.length, sample: all.slice(0, 20) }; },
   async teams() { admin(); return clone(db.teams ?? []); },
   async saveTeam(id, name, sharing) {
     admin(); const nm = name.trim(); if (!nm || nm.length > 80) throw new ApiError('INVALID_INPUT', 'name'); db.teams ??= []; if (db.teams.some((t) => t.name.toLowerCase() === nm.toLowerCase() && t.id !== id)) throw new ApiError('DUPLICATE_NAME');

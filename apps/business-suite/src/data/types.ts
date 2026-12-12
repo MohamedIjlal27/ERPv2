@@ -6,6 +6,7 @@ import type { ReportDef, ReportResult } from '@/core/reports';
 import type { ConvertOptions, DuplicateMatch } from '@/core/leads';
 import type { StageDef } from '@/core/pipeline';
 import type { Reason, Suggestion } from '@/core/scoring';
+import type { SegmentRule } from '@/core/segments';
 import type { AuditEntry } from '@/core/audit';
 import type { AssignmentRule, Company, Consent, EmailLog, Note, Quote, QuoteLine, StageHistory } from '@/core/records';
 export type { AssignmentRule };
@@ -108,6 +109,20 @@ export interface DataApi {
   layouts(): Promise<PageLayout[]>;
   saveLayout(object: string, roleId: string | null, fields: PageLayout['fields']): Promise<string>;
   deleteLayout(object: string, roleId: string | null): Promise<void>;
+  /** tags and segments (see core/segments): tags go on leads, accounts, contacts and deals; a segment is a hand-picked list or live rules over one object */
+  tags(): Promise<Tag[]>;
+  saveTag(id: string | null, name: string, color: string): Promise<string>;
+  deleteTag(id: string): Promise<void>;
+  /** tag ids per record id, for the records of one object the person can read */
+  recordTags(object: TagObject): Promise<Record<string, string[]>>;
+  applyTag(tagId: string, object: TagObject, ids: string[], add: boolean): Promise<number>;
+  segments(): Promise<Segment[]>;
+  saveSegment(id: string | null, input: { name: string; object: SegmentObject; kind: 'static' | 'dynamic'; rules: SegmentRule[] }): Promise<string>;
+  setSegmentMembers(id: string, ids: string[]): Promise<void>;
+  deleteSegment(id: string): Promise<void>;
+  segmentMembers(id: string): Promise<Row[]>;
+  /** live count and a sample of up to 20, while the rules are being built */
+  previewSegment(object: SegmentObject, rules: SegmentRule[]): Promise<{ count: number; sample: Row[] }>;
   /** teams (administrators): members share each other's CRM records */
   teams(): Promise<Team[]>;
   saveTeam(id: string | null, name: string, sharing: boolean): Promise<string>;
@@ -142,3 +157,7 @@ export interface DataApi {
 }
 export interface Team { id: string; name: string; sharing: boolean; memberIds: string[] }
 export interface PageLayout { id?: string; object: string; role_id: string | null; fields: { key: string; hidden?: boolean; required?: boolean; heading_en?: string; heading_ar?: string }[]; version?: number }
+export type TagObject = 'lead' | 'account' | 'contact' | 'opportunity';
+export type SegmentObject = 'lead' | 'account' | 'contact';
+export interface Tag { id: string; name: string; color: string; uses: number }
+export interface Segment { id: string; name: string; object: SegmentObject; kind: 'static' | 'dynamic'; rules: SegmentRule[]; version: number; static_count: number }

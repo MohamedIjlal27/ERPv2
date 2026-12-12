@@ -10,7 +10,8 @@ import type { ForecastRow } from '@/core/forecast';
 import type { AutomationRule, AutomationRun, OutboxRow } from '@/core/automation';
 import type { ReportResult } from '@/core/reports';
 import type { AssignmentRule } from '@/core/records';
-import { ApiError, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
+import { segmentMembers, type SegmentRule } from '@/core/segments';
+import { ApiError, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
 import { SbCtx, sbError } from './ctx';
 
 const VIEW: Record<ObjectName, string> = { lead: 'lead_v', account: 'account_v', contact: 'contact_v', opportunity: 'opportunity_v', quote: 'quote_v', product: 'product_v', activity: 'activity_v' };
@@ -21,6 +22,12 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
   const sb = ctx.sb;
   const list = async (o: ObjectName): Promise<Row[]> => { ctx.need(o, 'read'); return ctx.q<Row[]>(sb.from(VIEW[o]).select('*')); };
   const get = async (o: ObjectName, id: string): Promise<Row> => { ctx.me(); const r = await ctx.q<Row | null>(sb.from(VIEW[o]).select('*').eq('id', id).maybeSingle()); if (!r) throw new ApiError('NOT_FOUND'); return r; };
+  /** rules and tag names are evaluated here, over only the rows the person can read (hidden fields are absent, so rules on them never match) */
+  const evalSeg = async (o: ObjectName, kind: 'static' | 'dynamic', rules: SegmentRule[], staticIds: string[]): Promise<Row[]> => {
+    const tags = await ctx.q<{ id: string; name: string }[]>(sb.from('tag_v').select('id,name')); const names = new Map(tags.map((t) => [t.id, t.name]));
+    const rt = await ctx.q<{ tag_id: string; record_id: string }[]>(sb.from('record_tag_v').select('tag_id,record_id').eq('object', o)); const by: Record<string, string[]> = {}; for (const r of rt) (by[r.record_id] ??= []).push(names.get(r.tag_id) ?? '');
+    return segmentMembers({ kind, rules }, await list(o), by, staticIds) as Row[];
+  };
   const aiOn = () => ctx.me().company.settings.ai_enabled === true;
 
   const api: DataApi = {
@@ -166,6 +173,17 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
     async layouts() { ctx.me(); return ctx.q<PageLayout[]>(sb.from('page_layout_v').select('*')); },
     async saveLayout(object, roleId, fields) { return ctx.write(() => ctx.rpc<string>('page_layout_save', { p_object: object, p_role: roleId, p_fields: fields })); },
     async deleteLayout(object, roleId) { await ctx.write(() => ctx.rpc('page_layout_delete', { p_object: object, p_role: roleId })); },
+    async tags() { ctx.me(); return ctx.q<Tag[]>(sb.from('tag_v').select('id,name,color,uses').order('name')); },
+    async saveTag(id, name, color) { return ctx.write(() => ctx.rpc<string>('tag_save', { p_id: id, p_name: name, p_color: color })); },
+    async deleteTag(id) { await ctx.write(() => ctx.rpc('tag_delete', { p_id: id })); },
+    async recordTags(o) { ctx.me(); const rows = await ctx.q<{ tag_id: string; record_id: string }[]>(sb.from('record_tag_v').select('tag_id,record_id').eq('object', o)); const out: Record<string, string[]> = {}; for (const r of rows) (out[r.record_id] ??= []).push(r.tag_id); return out; },
+    async applyTag(tagId, o, ids, add) { return ctx.write(() => ctx.rpc<number>('tag_apply', { p_tag: tagId, p_object: o, p_ids: ids, p_add: add })); },
+    async segments() { ctx.me(); return ctx.q<Segment[]>(sb.from('segment_v').select('id,name,object,kind,rules,version,static_count').order('name')); },
+    async saveSegment(id, input) { return ctx.write(() => ctx.rpc<string>('segment_save', { p_id: id, p_name: input.name, p_object: input.object, p_kind: input.kind, p_rules: input.rules })); },
+    async setSegmentMembers(id, ids) { await ctx.write(() => ctx.rpc('segment_set_members', { p_segment: id, p_ids: ids })); },
+    async deleteSegment(id) { await ctx.write(() => ctx.rpc('segment_delete', { p_id: id })); },
+    async segmentMembers(id) { const s = (await api.segments()).find((x) => x.id === id); if (!s) throw new ApiError('NOT_FOUND'); const staticIds = s.kind === 'static' ? (await ctx.q<{ record_id: string }[]>(sb.from('segment_member_v').select('record_id').eq('segment_id', id))).map((m) => m.record_id) : []; return evalSeg(s.object, s.kind, s.rules, staticIds); },
+    async previewSegment(o, rules) { ctx.need(o, 'read'); if (rules.length > 50) throw new ApiError('INVALID_INPUT', 'rules'); const all = await evalSeg(o, 'dynamic', rules, []); return { count: all.length, sample: all.slice(0, 20) }; },
     async teams() { ctx.me(); if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); return (await ctx.q<R[]>(sb.from('team_v').select('*').order('name'))).map((t) => ({ id: t.id as string, name: t.name as string, sharing: t.sharing === true, memberIds: (t.member_ids as string[]) ?? [] })); },
     async saveTeam(id, name, sharing) { return ctx.write(() => ctx.rpc<string>('team_save', { p_id: id, p_name: name, p_sharing: sharing })); },
     async setTeamMembers(id, userIds) { await ctx.write(() => ctx.rpc('team_set_members', { p_team: id, p_users: userIds })); },

@@ -130,3 +130,10 @@ test('page layouts: an administrator hides City, adds a heading and requires Ema
   await page.getByTestId('save-layout').click(); await expect(page.getByText('Layout saved.')).toBeVisible();
   await page.goto('/crm/leads'); await page.getByRole('button', { name: /New lead/i }).click(); await expect(page.getByText('Contact details').first()).toBeVisible(); done();
 });
+
+test('segments and tags: tag a lead, build a live segment with a preview, a hand-picked list', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/crm/segments'); await page.getByRole('heading', { name: 'Segments and tags' }).waitFor(); await axe(page, 'segments empty');
+  await page.getByTestId('new-tag').click(); await page.getByLabel('Tag name').fill('VIP'); await page.getByTestId('save-tag').click(); await expect(page.getByText('VIP · 0')).toBeVisible();
+  await page.getByTestId('new-segment').click(); await page.getByLabel('Segment name').fill('Dubai leads'); await page.getByLabel('Value 1').fill('Dubai'); await expect(page.getByText(/Matches now:/)).toBeVisible(); await axe(page, 'segment dialog'); await page.getByTestId('save-segment').click();
+  await expect(page.getByText('Dubai leads').first()).toBeVisible(); await page.getByRole('button', { name: 'Members of Dubai leads' }).click(); await expect(page.getByRole('dialog')).toBeVisible(); await page.getByRole('button', { name: 'Close' }).last().click(); done();
+});

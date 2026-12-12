@@ -238,3 +238,17 @@ describe('page layouts (demo)', () => {
     await as('u-noura'); await capi.deleteLayout('lead', roleId); await capi.deleteLayout('lead', null); expect((await capi.layouts()).length).toBe(0); expect(await code(capi.deleteLayout('lead', null))).toBe('NOT_FOUND');
   });
 });
+
+describe('tags and segments (demo)', () => {
+  it('tag, list, rules, preview, static members, rights', async () => {
+    await as('u-maya'); const lid = await capi.create('lead', { last_name: 'SegA', city: 'Dubai' }); const l2 = await capi.create('lead', { last_name: 'SegB', city: 'Sharjah' });
+    const tg = await capi.saveTag(null, 'VIP', '#aa3300'); expect(await code(capi.saveTag(null, ' vip ', '#aa3300'))).toBe('DUPLICATE_NAME'); expect(await code(capi.saveTag(null, 'x', 'red'))).toBe('INVALID_INPUT');
+    expect(await capi.applyTag(tg, 'lead', [lid], true)).toBe(1); expect((await capi.recordTags('lead'))[lid]).toEqual([tg]); expect((await capi.tags()).find((t) => t.id === tg)!.uses).toBe(1);
+    const dyn = await capi.saveSegment(null, { name: 'Dubai VIP', object: 'lead', kind: 'dynamic', rules: [{ field: 'city', op: 'eq', value: 'Dubai' }, { field: 'tag', op: 'has', value: 'vip' }] });
+    expect((await capi.segmentMembers(dyn)).map((r) => r.id)).toEqual([lid]); expect((await capi.previewSegment('lead', [{ field: 'city', op: 'eq', value: 'Sharjah' }])).sample.some((r) => r.id === l2)).toBe(true);
+    expect(await code(capi.saveSegment(null, { name: 'x', object: 'lead', kind: 'dynamic', rules: [] }))).toBe('INVALID_INPUT'); expect(await code(capi.saveSegment(null, { name: 'dubai vip', object: 'lead', kind: 'static', rules: [] }))).toBe('DUPLICATE_NAME');
+    const st = await capi.saveSegment(null, { name: 'Hand', object: 'lead', kind: 'static', rules: [] }); expect(await code(capi.setSegmentMembers(dyn, [lid]))).toBe('INVALID_STATE'); await capi.setSegmentMembers(st, [l2]); expect((await capi.segmentMembers(st)).map((r) => r.id)).toEqual([l2]);
+    await as('u-omar'); expect((await capi.recordTags('lead'))[lid]).toBeUndefined(); expect(await code(capi.applyTag(tg, 'lead', [lid], false))).not.toBeNull(); expect((await capi.segmentMembers(dyn).catch(() => [])).length).toBe(0);
+    await as('u-noura'); await capi.deleteTag(tg); expect((await capi.recordTags('lead'))[lid]).toBeUndefined(); await capi.deleteSegment(dyn); await capi.deleteSegment(st); await capi.remove('lead', lid); await capi.remove('lead', l2);
+  });
+});

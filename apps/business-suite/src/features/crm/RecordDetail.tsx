@@ -15,6 +15,7 @@ import { useSession } from '../session';
 import { OBJ, SOURCES, STATUSES, label as optLabel } from './config';
 import { bandTone, statusTone } from './RecordList';
 import { Timeline } from './Timeline';
+import { RecordTags } from './Tags';
 
 const key = () => `k-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -69,6 +70,7 @@ export function RecordDetail({ object, id }: { object: ObjectName; id: string })
         {stage ? <Badge label={locale === 'ar' ? stage.name.ar : stage.name.en} tone={stage.is_won ? 'success' : stage.is_closed ? 'danger' : 'accent'} /> : null}
         {object === 'contact' && row.anonymised_at ? <Badge label={L({ en: 'Erased on request', ar: 'تم المحو بناءً على الطلب' })} tone="neutral" /> : null}
       </HRow>
+      {['lead', 'account', 'contact', 'opportunity'].includes(object) ? <RecordTags object={object} id={id} canEdit={!!can.edit && !converted} /> : null}
       {err ? <Banner tone="danger" body={err} action={err.includes('Reload') || err.includes('أعد تحميله') ? <Button size="sm" variant="secondary" label={L({ en: 'Reload', ar: 'إعادة التحميل' })} onPress={() => { setErr(null); rec.reload(); }} /> : undefined} /> : null}
       {object === 'lead' ? <Path label={L({ en: 'Lead status', ar: 'حالة العميل المحتمل' })} current={String(row.status)} steps={STATUSES.filter((s) => s.value !== 'unqualified').map((s) => ({ id: s.value, label: L(s.label) }))} /> : null}
       {object === 'opportunity' && can.edit ? <Path label={L({ en: 'Stage', ar: 'المرحلة' })} current={String(row.stage_id)} onSelect={onStage} steps={lk.stages.map((s) => ({ id: s.id, label: locale === 'ar' ? s.name.ar : s.name.en, tone: s.is_closed ? (s.is_won ? 'success' : 'danger') : undefined }))} /> : null}
