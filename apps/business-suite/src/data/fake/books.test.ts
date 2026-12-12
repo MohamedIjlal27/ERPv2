@@ -252,3 +252,17 @@ describe('tags and segments (demo)', () => {
     await as('u-noura'); await capi.deleteTag(tg); expect((await capi.recordTags('lead'))[lid]).toBeUndefined(); await capi.deleteSegment(dyn); await capi.deleteSegment(st); await capi.remove('lead', lid); await capi.remove('lead', l2);
   });
 });
+
+describe('duplicate review and merge (demo)', () => {
+  it('pairs, merge with copied fields and relinks, undo, redirect, rights, dismiss', async () => {
+    await as('u-noura'); const m = await capi.create('contact', { first_name: 'Dina', last_name: 'Merge', phone: '+971500009911' }); const l = await capi.create('contact', { first_name: 'Dina', last_name: 'Merge', email: 'dina.merge@example.ae', phone: '+971500009911' });
+    const act = await capi.create('activity', { kind: 'call', subject: 'Call Dina', related_type: 'contact', related_id: l }); const tg = await capi.saveTag(null, 'MergeTag', '#112233'); await capi.applyTag(tg, 'contact', [l], true);
+    expect((await capi.duplicatePairs('contact')).some((p) => [p.a.id, p.b.id].sort().join() === [m, l].sort().join())).toBe(true);
+    expect(await code(capi.mergeRecords('contact', m, m, []))).toBe('INVALID_INPUT'); expect(await code(capi.mergeRecords('contact', m, l, ['id']))).toBe('INVALID_INPUT');
+    const g = await capi.mergeRecords('contact', m, l, ['email', 'phone']); expect((await capi.get('contact', m)).email).toBe('dina.merge@example.ae'); expect(await code(capi.get('contact', l))).toBe('NOT_FOUND'); expect((await capi.get('activity', act)).related_id).toBe(m); expect((await capi.recordTags('contact'))[m]).toEqual([tg]);
+    expect(await capi.mergeRedirect('contact', l)).toBe(m); expect((await capi.merges())[0]!.can_undo).toBe(true);
+    await capi.undoMerge(g); expect((await capi.get('contact', l)).email).toBe('dina.merge@example.ae'); expect((await capi.get('contact', m)).email).toBe(''); expect((await capi.get('activity', act)).related_id).toBe(l); expect(await capi.mergeRedirect('contact', l)).toBeNull(); expect(await code(capi.undoMerge(g))).toBe('INVALID_STATE');
+    await capi.dismissDuplicate('contact', l, m); expect((await capi.duplicatePairs('contact')).some((p) => [p.a.id, p.b.id].includes(m) && [p.a.id, p.b.id].includes(l))).toBe(false);
+    await as('u-omar'); expect(await code(capi.mergeRecords('contact', m, l, []))).toBe('FORBIDDEN'); await as('u-noura'); await capi.deleteTag(tg); await capi.remove('contact', m); await capi.remove('contact', l);
+  });
+});

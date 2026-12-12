@@ -11,7 +11,8 @@ import type { AutomationRule, AutomationRun, OutboxRow } from '@/core/automation
 import type { ReportResult } from '@/core/reports';
 import type { AssignmentRule } from '@/core/records';
 import { segmentMembers, type SegmentRule } from '@/core/segments';
-import { ApiError, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
+import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
+import { ApiError, type MergeEntry, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
 import { SbCtx, sbError } from './ctx';
 
 const VIEW: Record<ObjectName, string> = { lead: 'lead_v', account: 'account_v', contact: 'contact_v', opportunity: 'opportunity_v', quote: 'quote_v', product: 'product_v', activity: 'activity_v' };
@@ -184,6 +185,12 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
     async deleteSegment(id) { await ctx.write(() => ctx.rpc('segment_delete', { p_id: id })); },
     async segmentMembers(id) { const s = (await api.segments()).find((x) => x.id === id); if (!s) throw new ApiError('NOT_FOUND'); const staticIds = s.kind === 'static' ? (await ctx.q<{ record_id: string }[]>(sb.from('segment_member_v').select('record_id').eq('segment_id', id))).map((m) => m.record_id) : []; return evalSeg(s.object, s.kind, s.rules, staticIds); },
     async previewSegment(o, rules) { ctx.need(o, 'read'); if (rules.length > 50) throw new ApiError('INVALID_INPUT', 'rules'); const all = await evalSeg(o, 'dynamic', rules, []); return { count: all.length, sample: all.slice(0, 20) }; },
+    async duplicatePairs(o) { ctx.need(o, 'read'); const rows = await list(o); const d = await ctx.q<{ a_id: string; b_id: string }[]>(sb.from('duplicate_dismissed_v').select('a_id,b_id').eq('object', o)); return duplicatePairs(o, rows, new Set(d.map((x) => pairKey(x.a_id, x.b_id)))) as DupPair<Row>[]; },
+    async dismissDuplicate(o, a, b) { await ctx.write(() => ctx.rpc('duplicate_dismiss', { p_object: o, p_a: a, p_b: b })); },
+    async mergeRecords(o, masterId, loserId, take) { return ctx.write(() => ctx.rpc<string>('record_merge', { p_object: o, p_master: masterId, p_loser: loserId, p_take: take })); },
+    async merges() { ctx.me(); return ctx.q<MergeEntry[]>(sb.from('merge_log_v').select('id,object,master_id,loser_id,loser_title,taken,dropped,merged_at,undone_at,can_undo').order('merged_at', { ascending: false })); },
+    async undoMerge(id) { await ctx.write(() => ctx.rpc('merge_undo', { p_id: id })); },
+    async mergeRedirect(o, id) { ctx.me(); return ctx.rpc<string | null>('merge_redirect', { p_object: o, p_id: id }); },
     async teams() { ctx.me(); if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); return (await ctx.q<R[]>(sb.from('team_v').select('*').order('name'))).map((t) => ({ id: t.id as string, name: t.name as string, sharing: t.sharing === true, memberIds: (t.member_ids as string[]) ?? [] })); },
     async saveTeam(id, name, sharing) { return ctx.write(() => ctx.rpc<string>('team_save', { p_id: id, p_name: name, p_sharing: sharing })); },
     async setTeamMembers(id, userIds) { await ctx.write(() => ctx.rpc('team_set_members', { p_team: id, p_users: userIds })); },

@@ -137,3 +137,11 @@ test('segments and tags: tag a lead, build a live segment with a preview, a hand
   await page.getByTestId('new-segment').click(); await page.getByLabel('Segment name').fill('Dubai leads'); await page.getByLabel('Value 1').fill('Dubai'); await expect(page.getByText(/Matches now:/)).toBeVisible(); await axe(page, 'segment dialog'); await page.getByTestId('save-segment').click();
   await expect(page.getByText('Dubai leads').first()).toBeVisible(); await page.getByRole('button', { name: 'Members of Dubai leads' }).click(); await expect(page.getByRole('dialog')).toBeVisible(); await page.getByRole('button', { name: 'Close' }).last().click(); done();
 });
+
+test('duplicates: the review page loads, compares a pair and merges it, then undo', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-noura');
+  for (let n = 0; n < 2; n++) { await page.goto('/crm/contacts'); await page.getByTestId('new-record').click(); await page.getByLabel(/Last name/).fill('Dupe Test'); await page.getByLabel(/First name/).fill('Dalia'); await page.getByLabel('Email', { exact: true }).fill('dalia.dupe@example.ae'); await page.getByRole('button', { name: 'Create', exact: true }).click(); const any = page.getByRole('button', { name: /anyway/i }); if (await any.count()) await any.first().click(); await page.waitForURL(/\/crm\/contacts\//); }
+  await page.goto('/crm/duplicates'); await page.getByRole('heading', { name: 'Duplicates' }).waitFor(); await axe(page, 'duplicates');
+  const cmp = page.getByTestId('compare').first(); if (await cmp.count()) { await cmp.click(); await axe(page, 'merge dialog'); await page.getByTestId('do-merge').click(); await expect(page.getByRole('button', { name: /Undo merge of/ }).first()).toBeVisible(); await page.getByRole('button', { name: /Undo merge of/ }).first().click(); await expect(page.getByText('Undone')).toBeVisible(); }
+  done();
+});

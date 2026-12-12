@@ -1,6 +1,6 @@
 import { Attachments } from '../Attachments';
 import { ContactOrders } from '../shop/ContactOrders';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Link, useRouter } from 'expo-router';
 import { Sparkles } from 'lucide-react-native';
@@ -28,6 +28,8 @@ export function RecordDetail({ object, id }: { object: ObjectName; id: string })
   const [editing, setEditing] = useState(false); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const [convert, setConvert] = useState(false); const [del, setDel] = useState(false); const [lost, setLost] = useState<string | null>(null); const [lostReason, setLostReason] = useState('');
   const row = rec.data;
+  // a record that was merged into another sends the person to the one that kept the data
+  useEffect(() => { if (rec.error === 'NOT_FOUND' && (object === 'contact' || object === 'account')) void api.mergeRedirect(object, id).then((to) => { if (to) router.replace(`${OBJ[object].route}/${to}` as never); }).catch(() => undefined); }, [rec.error, object, id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (rec.error === 'NOT_FOUND') return <Page title={L(cfg.label)}><Banner tone="warning" title={L({ en: 'Record not found', ar: 'السجل غير موجود' })} body={L({ en: 'It may have been deleted, or you may not be allowed to see it.', ar: 'ربما حُذف، أو ربما لا يُسمح لك برؤيته.' })} action={<Button size="sm" variant="secondary" label={L({ en: 'Back to the list', ar: 'العودة إلى القائمة' })} onPress={() => router.replace(cfg.route as never)} />} /></Page>;
   if (rec.error === 'FORBIDDEN') return <Page title={L(cfg.label)}><DeniedState /></Page>;
   if (!row) return <Page title={L(cfg.label)}><Stack><Skeleton height={32} width="40%" /><Skeleton height={120} /></Stack></Page>;

@@ -7,6 +7,7 @@ import type { ConvertOptions, DuplicateMatch } from '@/core/leads';
 import type { StageDef } from '@/core/pipeline';
 import type { Reason, Suggestion } from '@/core/scoring';
 import type { SegmentRule } from '@/core/segments';
+import type { DupPair } from '@/core/dupes';
 import type { AuditEntry } from '@/core/audit';
 import type { AssignmentRule, Company, Consent, EmailLog, Note, Quote, QuoteLine, StageHistory } from '@/core/records';
 export type { AssignmentRule };
@@ -123,6 +124,14 @@ export interface DataApi {
   segmentMembers(id: string): Promise<Row[]>;
   /** live count and a sample of up to 20, while the rules are being built */
   previewSegment(object: SegmentObject, rules: SegmentRule[]): Promise<{ count: number; sample: Row[] }>;
+  /** duplicate review: likely pairs among contacts or accounts (best first); merge keeps one record, copies chosen fields, moves everything related, and can be undone for 7 days */
+  duplicatePairs(object: MergeObject): Promise<DupPair<Row>[]>;
+  dismissDuplicate(object: MergeObject, aId: string, bId: string): Promise<void>;
+  mergeRecords(object: MergeObject, masterId: string, loserId: string, take: string[]): Promise<string>;
+  merges(): Promise<MergeEntry[]>;
+  undoMerge(id: string): Promise<void>;
+  /** the surviving record when this id was merged away, else null */
+  mergeRedirect(object: MergeObject, id: string): Promise<string | null>;
   /** teams (administrators): members share each other's CRM records */
   teams(): Promise<Team[]>;
   saveTeam(id: string | null, name: string, sharing: boolean): Promise<string>;
@@ -161,3 +170,5 @@ export type TagObject = 'lead' | 'account' | 'contact' | 'opportunity';
 export type SegmentObject = 'lead' | 'account' | 'contact';
 export interface Tag { id: string; name: string; color: string; uses: number }
 export interface Segment { id: string; name: string; object: SegmentObject; kind: 'static' | 'dynamic'; rules: SegmentRule[]; version: number; static_count: number }
+export type MergeObject = 'contact' | 'account';
+export interface MergeEntry { id: string; object: MergeObject; master_id: string; loser_id: string; loser_title: string | null; taken: string[]; dropped: number; merged_at: string; undone_at: string | null; can_undo: boolean }

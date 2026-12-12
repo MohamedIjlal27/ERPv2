@@ -13,6 +13,7 @@ import type { Account, Activity, Contact, Lead, Opportunity, Quote, QuoteLine } 
 import { runReport as coreRun, validateReport, REPORT_FIELDS } from '@/core/reports';
 import { fakeLlm, leadFeatures, opportunitySummary, type LlmAdapter } from '@/core/scoring';
 import { ApiError, ATTACH_TYPES, OBJECTS, type AttachParent, type DataApi, type FilesApi, type ObjectName, type Row, type SessionInfo, type UserRow } from '../types';
+import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
 import { RULE_OPS, segmentMembers, type SegmentRule } from '@/core/segments';
 import { seed, type Db } from './seed';
 
@@ -131,6 +132,7 @@ function blank(o: ObjectName, owner: string, v: Record<string, unknown>): AnyRow
   return { ...common, ...defaults[o], ...v } as AnyRow;
 }
 
+const OBJ_TITLE = (o: string, r: Record<string, unknown>) => (o === 'account' ? String(r.name ?? '') : [r.first_name, r.last_name].filter(Boolean).join(' '));
 /** members of a segment among the records this person can read, with their tag names (rules use names, so renaming a tag keeps working) */
 function segMembers(o: ObjectName, kind: 'static' | 'dynamic', rules: SegmentRule[], staticIds: string[]): Row[] {
   const names = new Map((db.tags ?? []).map((t) => [t.id, t.name])); const by: Record<string, string[]> = {}; for (const r of db.recordTags ?? []) if (r.object === o) (by[r.record_id] ??= []).push(names.get(r.tag_id) ?? '');
@@ -558,6 +560,32 @@ export const fakeApi: DataApi = {
   async deleteSegment(id) { const { p, ctx, user } = me(); const s = (db.segments ?? []).find((x) => x.id === id); if (!s) throw new ApiError('NOT_FOUND'); if (!(user.is_admin || can(p, ctx, s.object as ObjectName, 'edit'))) throw new ApiError('FORBIDDEN'); db.segments = (db.segments ?? []).filter((x) => x.id !== id); audit('delete', 'segment', id, null, null); save(); },
   async segmentMembers(id) { const s = (db.segments ?? []).find((x) => x.id === id); const { p, ctx } = me(); if (!s || !can(p, ctx, s.object as ObjectName, 'read')) throw new ApiError('NOT_FOUND'); return segMembers(s.object as ObjectName, s.kind, s.rules, s.members); },
   async previewSegment(o, rules) { const { p, ctx } = me(); if (!can(p, ctx, o, 'read')) throw new ApiError('FORBIDDEN'); if (rules.length > 50) throw new ApiError('INVALID_INPUT', 'rules'); const all = segMembers(o, 'dynamic', rules, []); return { count: all.length, sample: all.slice(0, 20) }; },
+  async duplicatePairs(o) { const { p, ctx } = me(); if (!can(p, ctx, o, 'read')) throw new ApiError('FORBIDDEN'); const rows = coll(o).filter((r) => visible(o, r)).map((r) => mask(o, r)) as Row[]; return clone(duplicatePairs(o, rows, new Set(db.dismissed ?? []))) as DupPair<Row>[]; },
+  async dismissDuplicate(o, a, b) { const { p, ctx } = me(); if (!can(p, ctx, o, 'edit') || a === b) throw new ApiError(a === b ? 'INVALID_INPUT' : 'FORBIDDEN', 'records'); const k = pairKey(a, b); db.dismissed ??= []; if (!db.dismissed.includes(k)) db.dismissed.push(k); save(); },
+  async mergeRecords(o, masterId, loserId, take) {
+    const { p, ctx, user } = me(); if (!['contact', 'account'].includes(o)) throw new ApiError('INVALID_INPUT', 'object'); if (!masterId || !loserId || masterId === loserId) throw new ApiError('INVALID_INPUT', 'records'); if (!can(p, ctx, o, 'edit')) throw new ApiError('FORBIDDEN');
+    const m = find(o, masterId) as AnyRow & Record<string, unknown>; const l = find(o, loserId) as AnyRow & Record<string, unknown>; if (!canEditRecord(p, ctx, o, m.owner_id) || !canEditRecord(p, ctx, o, l.owner_id)) throw new ApiError('FORBIDDEN');
+    const SYS = ['id', 'company_id', 'created_at', 'updated_at', 'version']; if (take.some((c) => SYS.includes(c) || !(c in l))) throw new ApiError('INVALID_INPUT', 'fields');
+    const before = clone(m) as Record<string, unknown>; for (const c of take) m[c] = clone(l[c]); const moved: { t: string; id: string; f: string }[] = []; let dropped = 0;
+    const point = (t: string, rows: Record<string, unknown>[], f: string, extra?: (r: Record<string, unknown>) => boolean) => { for (const r of rows) if (r[f] === loserId && r.id !== masterId && (!extra || extra(r))) { r[f] = masterId; moved.push({ t, id: String(r.id), f }); } };
+    point('opportunities', db.opportunities as never, o === 'account' ? 'account_id' : 'primary_contact_id'); point('quotes', db.quotes as never, o === 'account' ? 'account_id' : 'contact_id'); if (o === 'account') { point('contacts', db.contacts as never, 'account_id'); point('accounts', db.accounts as never, 'parent_id'); } else point('contacts', db.contacts as never, 'reports_to_id' as never);
+    point('activities', db.activities as never, 'related_id', (r) => r.related_type === o); point('notes', db.notes as never, 'related_id', (r) => r.related_type === o); point('emails', db.emails as never, 'related_id', (r) => r.related_type === o); if (o === 'contact') point('consents', db.consents as never, 'subject_id', (r) => r.subject_type === 'contact');
+    const files = loadFiles(); point('files', files as never, 'parent_id', (r) => r.parent_type === o); saveFiles(files);
+    for (const rt of db.recordTags ?? []) if (rt.object === o && rt.record_id === loserId) { if ((db.recordTags ?? []).some((x) => x.tag_id === rt.tag_id && x.object === o && x.record_id === masterId)) dropped++; else { rt.record_id = masterId; moved.push({ t: 'recordTags', id: rt.tag_id, f: 'record_id' }); } }
+    db.recordTags = (db.recordTags ?? []).filter((rt) => !(rt.object === o && rt.record_id === loserId));
+    for (const sg of db.segments ?? []) if (sg.object === o && sg.members.includes(loserId)) { sg.members = sg.members.filter((x) => x !== loserId); if (sg.members.includes(masterId)) dropped++; else { sg.members.push(masterId); moved.push({ t: 'segments', id: sg.id, f: 'members' }); } }
+    const snap = clone(l) as Record<string, unknown>; (coll(o) as AnyRow[]).splice(coll(o).indexOf(l), 1); m.updated_at = nowIso(); m.version = (m.version as number) + 1;
+    const id = this_id('mg'); (db.mergeLog ??= []).push({ id, object: o, master_id: masterId, loser_id: loserId, master_before: before, loser: snap, taken: [...take], moved, dropped, merged_by: user.id, merged_at: nowIso(), undone_at: null }); audit('update', o, masterId, before, { merged: loserId }); save(); return id;
+  },
+  async merges() { const { p, ctx } = me(); return clone((db.mergeLog ?? []).filter((g) => can(p, ctx, g.object, 'edit')).map((g) => ({ id: g.id, object: g.object, master_id: g.master_id, loser_id: g.loser_id, loser_title: OBJ_TITLE(g.object, g.loser), taken: g.taken, dropped: g.dropped, merged_at: g.merged_at, undone_at: g.undone_at, can_undo: !g.undone_at && Date.now() - Date.parse(g.merged_at) < 7 * 86_400_000 })).sort((a, b) => b.merged_at.localeCompare(a.merged_at))); },
+  async undoMerge(id) {
+    const { p, ctx } = me(); const g = (db.mergeLog ?? []).find((x) => x.id === id); if (!g) throw new ApiError('NOT_FOUND'); if (!can(p, ctx, g.object, 'edit')) throw new ApiError('FORBIDDEN'); if (g.undone_at || Date.now() - Date.parse(g.merged_at) >= 7 * 86_400_000) throw new ApiError('INVALID_STATE');
+    const o = g.object; const m = coll(o).find((x) => x.id === g.master_id) as (AnyRow & Record<string, unknown>) | undefined; if (!m) throw new ApiError('INVALID_STATE'); if (!canEditRecord(p, ctx, o, m.owner_id)) throw new ApiError('FORBIDDEN');
+    (coll(o) as unknown[]).push(clone(g.loser)); const tables: Record<string, Record<string, unknown>[]> = { opportunities: db.opportunities as never, quotes: db.quotes as never, contacts: db.contacts as never, accounts: db.accounts as never, activities: db.activities as never, notes: db.notes as never, emails: db.emails as never, consents: db.consents as never, files: loadFiles() as never };
+    for (const mv of g.moved) { if (mv.t === 'recordTags') { const rt = (db.recordTags ?? []).find((x) => x.tag_id === mv.id && x.object === o && x.record_id === g.master_id); if (rt) rt.record_id = g.loser_id; } else if (mv.t === 'segments') { const sg = (db.segments ?? []).find((x) => x.id === mv.id); if (sg) { sg.members = sg.members.filter((x) => x !== g.master_id); sg.members.push(g.loser_id); } } else { const r = tables[mv.t]?.find((x) => x.id === mv.id); if (r && r[mv.f] === g.master_id) r[mv.f] = g.loser_id; } }
+    saveFiles(tables.files as never); for (const c of g.taken) m[c] = clone(g.master_before[c]); g.undone_at = nowIso(); audit('update', o, g.master_id, null, { unmerged: g.loser_id }); save();
+  },
+  async mergeRedirect(o, id) { me(); let cur = id; for (let i = 0; i < 5; i++) { const g = [...(db.mergeLog ?? [])].reverse().find((x) => x.object === o && x.loser_id === cur && !x.undone_at); if (!g) break; cur = g.master_id; } return cur === id ? null : cur; },
   async teams() { admin(); return clone(db.teams ?? []); },
   async saveTeam(id, name, sharing) {
     admin(); const nm = name.trim(); if (!nm || nm.length > 80) throw new ApiError('INVALID_INPUT', 'name'); db.teams ??= []; if (db.teams.some((t) => t.name.toLowerCase() === nm.toLowerCase() && t.id !== id)) throw new ApiError('DUPLICATE_NAME');

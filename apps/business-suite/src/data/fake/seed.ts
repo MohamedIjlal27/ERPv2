@@ -11,6 +11,7 @@ import type { SavedReport, UserRow } from '../types';
 export interface Db {
   layouts?: { id: string; object: string; role_id: string | null; fields: { key: string; hidden?: boolean; required?: boolean; heading_en?: string; heading_ar?: string }[]; version: number }[];
   tags?: { id: string; name: string; color: string }[]; recordTags?: { tag_id: string; object: string; record_id: string }[]; segments?: { id: string; name: string; object: string; kind: 'static' | 'dynamic'; rules: SegmentRule[]; members: string[]; version: number }[];
+  mergeLog?: { id: string; object: 'contact' | 'account'; master_id: string; loser_id: string; master_before: Record<string, unknown>; loser: Record<string, unknown>; taken: string[]; moved: { t: string; id: string; f: string }[]; dropped: number; merged_by: string; merged_at: string; undone_at: string | null }[]; dismissed?: string[];
   teams?: { id: string; name: string; sharing: boolean; memberIds: string[] }[];
   v: 4; seq: number; session: string | null; company: Company; users: UserRow[]; roles: Role[]; sets: PermissionSet[]; defs: CustomFieldDef[]; stages: StageDef[];
   leads: Lead[]; accounts: Account[]; contacts: Contact[]; opportunities: Opportunity[]; history: StageHistory[]; products: Product[]; priceLists: PriceList[];

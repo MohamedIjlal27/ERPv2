@@ -239,3 +239,16 @@ describe.skipIf(!port)('Supabase adapter (tags and segments) against the real da
     await k.as('noura@demo.ae'); await k.api.deleteTag(tg); await k.api.deleteSegment(dyn); await k.api.deleteSegment(st); await k.api.remove('lead', lid); await k.api.remove('lead', l2);
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (merge) against the real database', () => {
+  it('pairs, merge, relink, undo, redirect, rights', async () => {
+    const k = makeKit(port); await k.as('noura@demo.ae'); const m = await k.api.create('contact', { first_name: 'Dina', last_name: 'IntMerge', phone: '+971500009922' }); const l = await k.api.create('contact', { first_name: 'Dina', last_name: 'IntMerge', email: 'dina.int@example.ae', phone: '+971500009922' });
+    const act = await k.api.create('activity', { kind: 'call', subject: 'Call Dina', related_type: 'contact', related_id: l });
+    expect((await k.api.duplicatePairs('contact')).some((p) => [p.a.id, p.b.id].sort().join() === [m, l].sort().join())).toBe(true); expect(await k.code(k.api.mergeRecords('contact', m, m, ['email']))).toBe('INVALID_INPUT');
+    const g = await k.api.mergeRecords('contact', m, l, ['email']); expect((await k.api.get('contact', m)).email).toBe('dina.int@example.ae'); expect(await k.code(k.api.get('contact', l))).toBe('NOT_FOUND'); expect((await k.api.get('activity', act)).related_id).toBe(m);
+    expect(await k.api.mergeRedirect('contact', l)).toBe(m); expect((await k.api.merges()).some((x) => x.id === g && x.can_undo)).toBe(true);
+    await k.api.undoMerge(g); expect((await k.api.get('contact', l)).last_name).toBe('IntMerge'); expect((await k.api.get('activity', act)).related_id).toBe(l); expect(await k.code(k.api.undoMerge(g))).toBe('INVALID_STATE');
+    await k.api.dismissDuplicate('contact', l, m); expect((await k.api.duplicatePairs('contact')).some((p) => [p.a.id, p.b.id].includes(m) && [p.a.id, p.b.id].includes(l))).toBe(false);
+    await k.as('omar@demo.ae'); expect(await k.code(k.api.mergeRecords('contact', m, l, ['email']))).toBe('FORBIDDEN'); await k.as('noura@demo.ae'); await k.api.remove('contact', m); await k.api.remove('contact', l);
+  });
+});
