@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeAccounting as acct, fakePurchasing as buy, resetBooks } from './books';
 import { fakeApi, resetDb } from './index';
 import { bookingScenario } from '../booking.scenario';
+import { loyaltyScenario } from '../loyalty.scenario';
 import { studioScenario } from '../studio.scenario';
 import { resetHr } from './hr';
 import { fakeShop as shop, resetShop } from './shop';
@@ -290,4 +291,8 @@ describe('booking (demo)', () => {
 
 describe('studio (demo)', () => {
   it('kit, template with locked zones, versions, permissions', async () => { await studioScenario(fakeApi, (w) => as(w === 'admin' ? 'u-noura' : 'u-maya'), code); });
+});
+
+describe('loyalty (demo)', () => {
+  it('points, tiers, packages, wallet, permissions', async () => { await loyaltyScenario(fakeApi, (w) => as(w === 'admin' ? 'u-noura' : 'u-maya'), code); });
 });

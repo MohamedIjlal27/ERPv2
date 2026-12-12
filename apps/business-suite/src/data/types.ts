@@ -135,6 +135,8 @@ export interface DataApi {
   undoMerge(id: string): Promise<void>;
   /** the surviving record when this id was merged away, else null */
   mergeRedirect(object: MergeObject, id: string): Promise<string | null>;
+  /** loyalty: points, tiers, packages, memberships, wallet */
+  loyalty: LoyaltyApi;
   /** design studio: brand kits, designs (posters, social posts...), templates, versions */
   studio: StudioApi;
   /** appointments: services, staff, slots, bookings, waitlist and the public booking page */
@@ -237,4 +239,23 @@ export interface StudioApi {
   designs(): Promise<DesignRow[]>; design(id: string): Promise<Design>; save(id: string | null, input: DesignInput, version: number | null): Promise<{ id: string; version: number }>;
   snapshot(id: string, name: string): Promise<void>; versions(id: string): Promise<DesignVersion[]>; duplicate(id: string): Promise<string>; remove(id: string): Promise<void>;
   setTemplate(id: string, on: boolean): Promise<void>; fromTemplate(templateId: string, name: string): Promise<string>;
+}
+
+export interface LoSetting { enabled: boolean; points_per_aed: number; points_per_visit: number; fils_per_100_points: number; expiry_months: number }
+export interface LoTier { id: string; name: string; min_points: number; multiplier_bp: number }
+export interface LoLedger { id: string; contact_id: string; kind: 'earn' | 'visit' | 'redeem' | 'adjust' | 'expire' | 'reverse'; points: number; ref: string; note: string; reverses: string | null; created_at: string }
+export interface LoPackage { id: string; name: string; sessions: number; price_fils: number; valid_days: number; active: boolean }
+export interface LoCustomerPackage { id: string; contact_id: string; package_id: string; sessions_left: number; expires_on: string }
+export interface LoPlan { id: string; name: string; monthly_fils: number; discount_bp: number; bonus_points: number; active: boolean }
+export interface LoMembership { id: string; contact_id: string; plan_id: string; status: 'active' | 'cancelled'; started_on: string; cancelled_on: string | null }
+export interface LoWalletTx { id: string; contact_id: string; amount_fils: number; kind: 'topup' | 'refund' | 'spend' | 'adjust'; note: string; created_at: string }
+export interface LoSummary { points: number; wallet_fils: number; tier: string | null; multiplier_bp: number }
+export interface LoyaltyApi {
+  me(): Promise<{ read: boolean; create: boolean; admin: boolean }>;
+  setting(): Promise<LoSetting>; saveSetting(s: LoSetting): Promise<void>; tiers(): Promise<LoTier[]>; saveTier(id: string | null, t: Omit<LoTier, 'id'>): Promise<string>; deleteTier(id: string): Promise<void>;
+  summary(contactId: string): Promise<LoSummary>; ledger(contactId: string): Promise<LoLedger[]>; earn(contactId: string, amountFils: number | null, visit: boolean, ref: string): Promise<number>; redeem(contactId: string, points: number): Promise<number>;
+  adjust(contactId: string, points: number, note: string): Promise<void>; reverse(ledgerId: string, note: string): Promise<void>; expire(): Promise<number>;
+  packages(): Promise<LoPackage[]>; savePackage(id: string | null, p: Omit<LoPackage, 'id'>): Promise<string>; sell(contactId: string, packageId: string): Promise<string>; customerPackages(contactId: string): Promise<LoCustomerPackage[]>; usePackage(id: string): Promise<number>;
+  plans(): Promise<LoPlan[]>; savePlan(id: string | null, p: Omit<LoPlan, 'id'>): Promise<string>; join(contactId: string, planId: string): Promise<string>; memberships(contactId: string): Promise<LoMembership[]>; cancelMembership(id: string): Promise<void>;
+  wallet(contactId: string): Promise<LoWalletTx[]>; walletAdd(contactId: string, amountFils: number, kind: LoWalletTx['kind'], note: string): Promise<number>;
 }

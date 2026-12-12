@@ -13,7 +13,7 @@ import type { AssignmentRule } from '@/core/records';
 import { segmentMembers, type SegmentRule } from '@/core/segments';
 import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
 import type { Scene } from '@/core/studio';
-import { ApiError, type BrandKit, type DesignRow, type DesignVersion, type BkClosure, type BkOffer, type BkOfferView, type BkPublicBooking, type BkPublicCatalog, type BkResource, type BkService, type BkSetting, type BkStaff, type BkTimeOff, type BkWait, type Booking, type ApprovalRequest, type ApprovalRule, type QuoteApprovalState, type MergeEntry, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
+import { ApiError, type LoCustomerPackage, type LoLedger, type LoMembership, type LoPackage, type LoPlan, type LoSetting, type LoSummary, type LoTier, type LoWalletTx, type BrandKit, type DesignRow, type DesignVersion, type BkClosure, type BkOffer, type BkOfferView, type BkPublicBooking, type BkPublicCatalog, type BkResource, type BkService, type BkSetting, type BkStaff, type BkTimeOff, type BkWait, type Booking, type ApprovalRequest, type ApprovalRule, type QuoteApprovalState, type MergeEntry, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
 import { SbCtx, sbError } from './ctx';
 
 const VIEW: Record<ObjectName, string> = { lead: 'lead_v', account: 'account_v', contact: 'contact_v', opportunity: 'opportunity_v', quote: 'quote_v', product: 'product_v', activity: 'activity_v' };
@@ -193,6 +193,33 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
     async merges() { ctx.me(); return ctx.q<MergeEntry[]>(sb.from('merge_log_v').select('id,object,master_id,loser_id,loser_title,taken,dropped,merged_at,undone_at,can_undo').order('merged_at', { ascending: false })); },
     async undoMerge(id) { await ctx.write(() => ctx.rpc('merge_undo', { p_id: id })); },
     async mergeRedirect(o, id) { ctx.me(); return ctx.rpc<string | null>('merge_redirect', { p_object: o, p_id: id }); },
+    loyalty: {
+      async me() { const s = ctx.me(); return { read: ctx.can('loyalty', 'read'), create: ctx.can('loyalty', 'create'), admin: !!s.isAdmin }; },
+      async setting() { ctx.me(); const r = await ctx.q<LoSetting[]>(sb.from('loyalty_setting_v').select('enabled,points_per_aed,points_per_visit,fils_per_100_points,expiry_months')); const x = r[0] ?? { enabled: false, points_per_aed: 1, points_per_visit: 0, fils_per_100_points: 500, expiry_months: 12 }; return { ...x, points_per_aed: Number(x.points_per_aed) }; },
+      async saveSetting(s) { await ctx.write(() => ctx.rpc('loyalty_setting_save', { p: s })); },
+      async tiers() { ctx.me(); return ctx.q<LoTier[]>(sb.from('loyalty_tier_v').select('id,name,min_points,multiplier_bp').order('min_points')); },
+      async saveTier(id, t) { return ctx.write(() => ctx.rpc<string>('loyalty_tier_save', { p_id: id, p: t })); },
+      async deleteTier(id) { await ctx.write(() => ctx.rpc('loyalty_tier_delete', { p_id: id })); },
+      async summary(c) { return ctx.rpc<LoSummary>('loyalty_summary', { p_contact: c }); },
+      async ledger(c) { ctx.me(); return ctx.q<LoLedger[]>(sb.from('loyalty_ledger_v').select('id,contact_id,kind,points,ref,note,reverses,created_at').eq('contact_id', c).order('created_at', { ascending: false }).limit(200)); },
+      async earn(c, amount, visit, ref) { return ctx.write(() => ctx.rpc<number>('loyalty_earn', { p_contact: c, p_amount_fils: amount, p_visit: visit, p_ref: ref })); },
+      async redeem(c, points) { return ctx.write(() => ctx.rpc<number>('loyalty_redeem', { p_contact: c, p_points: points })); },
+      async adjust(c, points, note) { await ctx.write(() => ctx.rpc('loyalty_adjust', { p_contact: c, p_points: points, p_note: note })); },
+      async reverse(id, note) { await ctx.write(() => ctx.rpc('loyalty_reverse', { p_id: id, p_note: note })); },
+      async expire() { return ctx.write(() => ctx.rpc<number>('loyalty_expire', {})); },
+      async packages() { ctx.me(); return ctx.q<LoPackage[]>(sb.from('loyalty_package_v').select('id,name,sessions,price_fils,valid_days,active').order('name')); },
+      async savePackage(id, p) { return ctx.write(() => ctx.rpc<string>('loyalty_package_save', { p_id: id, p })); },
+      async sell(c, pid) { return ctx.write(() => ctx.rpc<string>('package_sell', { p_contact: c, p_package: pid })); },
+      async customerPackages(c) { ctx.me(); return ctx.q<LoCustomerPackage[]>(sb.from('customer_package_v').select('id,contact_id,package_id,sessions_left,expires_on').eq('contact_id', c)); },
+      async usePackage(id) { return ctx.write(() => ctx.rpc<number>('package_use', { p_id: id })); },
+      async plans() { ctx.me(); return ctx.q<LoPlan[]>(sb.from('membership_plan_v').select('id,name,monthly_fils,discount_bp,bonus_points,active').order('name')); },
+      async savePlan(id, p) { return ctx.write(() => ctx.rpc<string>('membership_plan_save', { p_id: id, p })); },
+      async join(c, pid) { return ctx.write(() => ctx.rpc<string>('membership_join', { p_contact: c, p_plan: pid })); },
+      async memberships(c) { ctx.me(); return ctx.q<LoMembership[]>(sb.from('customer_membership_v').select('id,contact_id,plan_id,status,started_on,cancelled_on').eq('contact_id', c)); },
+      async cancelMembership(id) { await ctx.write(() => ctx.rpc('membership_cancel', { p_id: id })); },
+      async wallet(c) { ctx.me(); return ctx.q<LoWalletTx[]>(sb.from('wallet_tx_v').select('id,contact_id,amount_fils,kind,note,created_at').eq('contact_id', c).order('created_at', { ascending: false }).limit(100)); },
+      async walletAdd(c, amount, kind, note) { return ctx.write(() => ctx.rpc<number>('wallet_add', { p_contact: c, p_amount: amount, p_kind: kind, p_note: note })); },
+    },
     studio: {
       async me() { const s = ctx.me(); return { read: ctx.can('studio', 'read'), create: ctx.can('studio', 'create'), admin: !!s.isAdmin, userId: s.user.id }; },
       async kits() { ctx.me(); return ctx.q<BrandKit[]>(sb.from('brand_kit_v').select('id,name,colors,fonts,tone,disclaimer,brand_only').order('name')); },

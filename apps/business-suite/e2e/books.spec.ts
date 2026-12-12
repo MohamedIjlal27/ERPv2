@@ -176,3 +176,13 @@ test('studio: a poster from a template keeps its locked parts, is edited, versio
   const dl2 = page.waitForEvent('download'); await page.getByTestId('export-svg').click(); expect((await dl2).suggestedFilename()).toMatch(/\.svg$/);
   await page.getByRole('button', { name: 'Caption ideas' }).click(); await page.getByTestId('caption-brief').fill('Eid offers'); await expect(page.getByText(/Book your spot today/)).toBeVisible(); await axe(page, 'studio captions'); done();
 });
+
+test('loyalty: earn, redeem, sell a package, top up the wallet', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/crm/loyalty'); await page.getByRole('heading', { name: 'Loyalty' }).waitFor(); await axe(page, 'loyalty customers');
+  await page.getByLabel('Customer').selectOption({ index: 1 }); await expect(page.getByText(/Points: \d+/)).toBeVisible();
+  await page.getByLabel('Amount spent (AED)').fill('120'); await page.getByLabel('Reference').fill(`E2E-${Date.now()}`); await page.getByTestId('lo-earn').click(); await expect(page.getByText('Points added.')).toBeVisible();
+  await page.getByLabel('Points to use').fill('100'); await page.getByTestId('lo-redeem').click(); await expect(page.getByText(/Discount/)).toBeVisible();
+  await page.getByLabel('Package', { exact: true }).selectOption({ index: 1 }); await page.getByTestId('lo-sell').click(); await expect(page.getByText('Package sold.')).toBeVisible();
+  await page.getByLabel('Wallet amount (AED)').fill('50'); await page.getByTestId('lo-topup').click(); await expect(page.getByText('Wallet topped up.')).toBeVisible(); await axe(page, 'loyalty customer');
+  await page.getByRole('tab', { name: 'Rules and plans' }).click(); await expect(page.getByText('Points rules')).toBeVisible(); await axe(page, 'loyalty setup'); done();
+});

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Link, usePathname, useRouter } from 'expo-router';
-import { BarChart3, BookUser, Building2, CalendarCheck, Palette, ClipboardList, FileText, Gauge, Home, KeyRound, LayoutDashboard, Menu, Moon, Package, Settings, ShieldCheck, Sun, Target, TrendingUp, Upload, UserRound, Users, Workflow, Briefcase, CalendarDays, Clock, Network, Receipt, ShieldAlert, Wallet, ShoppingBag, Boxes, Tag, Truck, LifeBuoy, Search as SearchIcon, ShoppingCart, BookOpen, ListTree, Landmark, Factory, FolderKanban, Megaphone } from 'lucide-react-native';
+import { BarChart3, BookUser, Building2, CalendarCheck, Gift, Palette, ClipboardList, FileText, Gauge, Home, KeyRound, LayoutDashboard, Menu, Moon, Package, Settings, ShieldCheck, Sun, Target, TrendingUp, Upload, UserRound, Users, Workflow, Briefcase, CalendarDays, Clock, Network, Receipt, ShieldAlert, Wallet, ShoppingBag, Boxes, Tag, Truck, LifeBuoy, Search as SearchIcon, ShoppingCart, BookOpen, ListTree, Landmark, Factory, FolderKanban, Megaphone } from 'lucide-react-native';
 import { api, hr, shop } from '@/data';
 import { BRAND } from '@/brand';
 import { useI18n, type Pair } from '@/i18n';
@@ -18,6 +18,7 @@ const CRM: Item[] = [
   { href: '/crm/duplicates', label: { en: 'Duplicates', ar: 'المكررات' }, icon: Users },
   { href: '/crm/segments', label: { en: 'Segments and tags', ar: 'الشرائح والوسوم' }, icon: Users },
   { href: '/crm/studio', label: { en: 'Design studio', ar: 'استوديو التصميم' }, icon: Palette },
+  { href: '/crm/loyalty', label: { en: 'Loyalty', ar: 'الولاء' }, icon: Gift },
   { href: '/crm/booking', label: { en: 'Appointments', ar: 'المواعيد' }, icon: CalendarCheck },
   { href: '/crm/esign', label: { en: 'E-signature', ar: 'التوقيع الإلكتروني' }, icon: FileText },
   { href: '/crm/activities', label: { en: 'Tasks and calls', ar: 'المهام والمكالمات' }, icon: ClipboardList, object: 'activity' }, { href: '/crm/products', label: { en: 'Products', ar: 'المنتجات' }, icon: Package, object: 'product' },
