@@ -1,3 +1,4 @@
+import { QuoteApprovalBar } from './Approvals';
 import { useEffect, useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { useLocalSearchParams, useRouter, Link } from 'expo-router';
@@ -89,6 +90,7 @@ export function QuoteEditor() {
       <HRow gap={2} wrap>{opp.data ? <Link href={`/crm/opportunities/${opp.data.id}` as never}><Text variant="caption" tone="accent">{String(opp.data.name)}</Text></Link> : null}{!isNew ? <Badge label={status} tone={statusTone(status)} /> : null}</HRow>
       {err ? <Banner tone="danger" body={err} /> : null}{ok ? <Banner tone="success" body={ok} /> : null}
       {!editable ? <Banner tone="info" body={L({ en: 'This quote is locked because it was sent or answered. Move it back to a draft to edit it (an accepted quote cannot be changed).', ar: 'هذا العرض مقفل لأنه أُرسل أو تم الرد عليه. أعده إلى مسودة لتعديله (لا يمكن تغيير عرض مقبول).' })} /> : null}
+      {!isNew && q.data ? <QuoteApprovalBar quoteId={String(id)} canEdit={!!session?.can.quote?.edit} draft={status === 'draft'} onChanged={() => q.reload()} /> : null}
       {!moneyVisible ? <Banner tone="warning" body={L({ en: 'You can see this quote but not its prices.', ar: 'يمكنك رؤية هذا العرض لكن ليس أسعاره.' })} /> : null}
       <Card><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
         <View style={{ flexBasis: 240, flexGrow: 1 }}><Select label={L({ en: 'Contact', ar: 'جهة الاتصال' })} value={contact} onChange={setContact} placeholder="" disabled={!editable} options={contacts.map((c) => ({ value: c.id, label: [c.first_name, c.last_name].filter(Boolean).join(' ') }))} /></View>

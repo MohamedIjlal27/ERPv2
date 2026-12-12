@@ -252,3 +252,16 @@ describe.skipIf(!port)('Supabase adapter (merge) against the real database', () 
     await k.as('omar@demo.ae'); expect(await k.code(k.api.mergeRecords('contact', m, l, ['email']))).toBe('FORBIDDEN'); await k.as('noura@demo.ae'); await k.api.remove('contact', m); await k.api.remove('contact', l);
   });
 });
+
+describe.skipIf(!port)('Supabase adapter (approvals) against the real database', () => {
+  it('rule gates sending; request locks; manager decides', async () => {
+    const k = makeKit(port); await k.as('noura@demo.ae'); const rule = await k.api.saveApprovalRule(null, { name: 'Int discount 15', min_discount_bp: 1500, min_total_fils: null, approver_kind: 'manager', approver_user_id: null, active: true });
+    expect(await k.code(k.api.saveApprovalRule(null, { name: 'x', min_discount_bp: null, min_total_fils: null, approver_kind: 'admin', approver_user_id: null, active: true }))).toBe('INVALID_INPUT');
+    await k.as('maya@demo.ae'); const acc = await k.api.create('account', { name: 'IntApproval Co' }); const opp = await k.api.create('opportunity', { account_id: acc, name: 'Int big deal', close_date: '2027-06-30' });
+    const qid = await k.api.saveQuote(null, { opportunity_id: opp, discount_bp: 0, shipping_fils: 0, lines: [{ product_id: null, description: 'Big', qty: 1, unit_price: 100000, discount_bp: 2000 }] }); const v1 = (await k.api.get('quote', qid)).version as number;
+    expect((await k.api.quoteApproval(qid))!.needed).toBe(true); expect(await k.code(k.api.setQuoteStatus(qid, 'sent', v1))).toBe('APPROVAL_REQUIRED'); const req = await k.api.requestApproval(qid, 'Strategic'); expect(await k.code(k.api.decideApproval(req, true, ''))).toBe('FORBIDDEN');
+    await k.as('omar@demo.ae'); expect((await k.api.approvals()).length).toBe(0); await k.as('karim@demo.ae'); expect((await k.api.approvals())[0]!.can_decide).toBe(true); await k.api.decideApproval(req, true, 'ok');
+    await k.as('maya@demo.ae'); expect((await k.api.quoteApproval(qid))!.approved).toBe(true); expect(await k.api.setQuoteStatus(qid, 'sent', v1)).toBe(v1 + 1);
+    await k.as('noura@demo.ae'); await k.api.deleteApprovalRule(rule);
+  });
+});

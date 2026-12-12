@@ -266,3 +266,18 @@ describe('duplicate review and merge (demo)', () => {
     await as('u-omar'); expect(await code(capi.mergeRecords('contact', m, l, []))).toBe('FORBIDDEN'); await as('u-noura'); await capi.deleteTag(tg); await capi.remove('contact', m); await capi.remove('contact', l);
   });
 });
+
+describe('approvals (demo)', () => {
+  it('rule gates sending; request locks; manager decides; change needs a new approval', async () => {
+    await as('u-noura'); const rule = await capi.saveApprovalRule(null, { name: 'Discount over 15%', min_discount_bp: 1500, min_total_fils: null, approver_kind: 'manager', approver_user_id: null, active: true });
+    expect(await code(capi.saveApprovalRule(null, { name: 'x', min_discount_bp: null, min_total_fils: null, approver_kind: 'admin', approver_user_id: null, active: true }))).toBe('INVALID_INPUT'); expect(await code(capi.saveApprovalRule(null, { name: ' discount over 15% ', min_discount_bp: 1500, min_total_fils: null, approver_kind: 'admin', approver_user_id: null, active: true }))).toBe('DUPLICATE_NAME');
+    await as('u-maya'); expect(await code(capi.saveApprovalRule(null, { name: 'y', min_discount_bp: 1, min_total_fils: null, approver_kind: 'admin', approver_user_id: null, active: true }))).toBe('FORBIDDEN');
+    const opp = (await capi.list('opportunity'))[0]!; const qid = await capi.saveQuote(null, { opportunity_id: opp.id, discount_bp: 0, shipping_fils: 0, lines: [{ product_id: null, description: 'Big', qty: 1, unit_price: 100000, discount_bp: 2000 }] });
+    expect((await capi.quoteApproval(qid))!.needed).toBe(true); const v1 = (await capi.get('quote', qid)).version as number; expect(await code(capi.setQuoteStatus(qid, 'sent', v1))).toBe('APPROVAL_REQUIRED');
+    const req = await capi.requestApproval(qid, 'Strategic'); expect(await code(capi.requestApproval(qid, ''))).toBe('INVALID_STATE'); expect(await code(capi.saveQuote(qid, { opportunity_id: opp.id, discount_bp: 0, shipping_fils: 0, lines: [{ product_id: null, description: 'Big', qty: 1, unit_price: 100000, discount_bp: 0 }] }, v1))).toBe('APPROVAL_PENDING'); expect(await code(capi.decideApproval(req, true, ''))).toBe('FORBIDDEN');
+    await as('u-omar'); expect((await capi.approvals()).length).toBe(0); expect(await code(capi.decideApproval(req, true, ''))).toBe('NOT_FOUND');
+    await as('u-karim'); expect((await capi.approvals())[0]!.can_decide).toBe(true); expect(await code(capi.decideApproval(req, false, ''))).toBe('NOTE_REQUIRED'); await capi.decideApproval(req, true, 'ok'); expect(await code(capi.decideApproval(req, true, ''))).toBe('INVALID_STATE');
+    await as('u-maya'); expect((await capi.quoteApproval(qid))!.approved).toBe(true); const v2 = await capi.setQuoteStatus(qid, 'sent', v1); await capi.setQuoteStatus(qid, 'draft', v2);
+    await as('u-noura'); await capi.deleteApprovalRule(rule); expect((await capi.approvalRules()).length).toBe(0);
+  });
+});

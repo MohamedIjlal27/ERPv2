@@ -13,6 +13,7 @@ import type { Account, Activity, Contact, Lead, Opportunity, Quote, QuoteLine } 
 import { runReport as coreRun, validateReport, REPORT_FIELDS } from '@/core/reports';
 import { fakeLlm, leadFeatures, opportunitySummary, type LlmAdapter } from '@/core/scoring';
 import { ApiError, ATTACH_TYPES, OBJECTS, type AttachParent, type DataApi, type FilesApi, type ObjectName, type Row, type SessionInfo, type UserRow } from '../types';
+import { mayDecide, needsApproval } from '@/core/approvals';
 import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
 import { RULE_OPS, segmentMembers, type SegmentRule } from '@/core/segments';
 import { seed, type Db } from './seed';
@@ -132,6 +133,9 @@ function blank(o: ObjectName, owner: string, v: Record<string, unknown>): AnyRow
   return { ...common, ...defaults[o], ...v } as AnyRow;
 }
 
+const quoteRule = (q: Quote) => needsApproval(db.approvalRules ?? [], { discount_bp: q.discount_bp, line_discount_bps: db.quoteLines.filter((l) => l.quote_id === q.id).map((l) => l.discount_bp), grand_total: q.grand_total });
+const approvalView = (a: NonNullable<Db['approvals']>[number], meId: string, can: boolean) => { const q = db.quotes.find((x) => x.id === a.record_id); const rule = (db.approvalRules ?? []).find((r) => r.id === a.rule_id); return { id: a.id, rule_id: a.rule_id, rule_name: rule?.name ?? null, record_id: a.record_id, record_label: q?.number ?? '', amount_fils: q?.grand_total ?? 0, discount_bp: q ? Math.max(q.discount_bp, ...db.quoteLines.filter((l) => l.quote_id === q.id).map((l) => l.discount_bp), 0) : 0, reason: a.reason, status: a.status, decision_note: a.decision_note, requested_by: a.requested_by, decided_by: a.decided_by, decided_at: a.decided_at, created_at: a.created_at, can_decide: a.status === 'pending' && can && a.requested_by !== meId }; };
+const mayDecideNow = (a: NonNullable<Db['approvals']>[number]) => { const { user } = me(); const rule = (db.approvalRules ?? []).find((r) => r.id === a.rule_id) ?? null; const rq = db.users.find((u) => u.id === a.requested_by); return mayDecide(rule, { id: user.id, isAdmin: user.is_admin, roleSubtree: (() => { const s = roleSubtree(db.roles, user.role_id); if (user.role_id) s.delete(user.role_id); return s; })() }, { id: a.requested_by, roleId: rq?.role_id ?? null }); };
 const OBJ_TITLE = (o: string, r: Record<string, unknown>) => (o === 'account' ? String(r.name ?? '') : [r.first_name, r.last_name].filter(Boolean).join(' '));
 /** members of a segment among the records this person can read, with their tag names (rules use names, so renaming a tag keeps working) */
 function segMembers(o: ObjectName, kind: 'static' | 'dynamic', rules: SegmentRule[], staticIds: string[]): Row[] {
@@ -383,6 +387,7 @@ export const fakeApi: DataApi = {
       if (!can(p, ctx, 'quote', 'edit') || !canEditRecord(p, ctx, 'quote', q.owner_id)) throw new ApiError('FORBIDDEN');
       if (q.version !== version) throw new ApiError('STALE_VERSION');
       if (!quoteEditable(q.status)) throw new ApiError('QUOTE_LOCKED');
+      if ((db.approvals ?? []).some((a) => a.record_id === q.id && a.status === 'pending')) throw new ApiError('APPROVAL_PENDING');
     }
     const before = clone(q);
     Object.assign(q, { discount_bp: input.discount_bp, shipping_fils: input.shipping_fils, notes: input.notes ?? q.notes, language: input.language ?? q.language, expires_on: input.expires_on ?? q.expires_on, contact_id: input.contact_id === undefined ? q.contact_id : input.contact_id,
@@ -399,6 +404,7 @@ export const fakeApi: DataApi = {
     if (q.version !== version) throw new ApiError('STALE_VERSION');
     if (!canMoveQuote(q.status, to)) throw new ApiError('BAD_TRANSITION');
     if (to === 'sent' && !db.quoteLines.some((l) => l.quote_id === qid)) throw new ApiError('NO_LINES');
+    if (to === 'sent' && quoteRule(q) && !(db.approvals ?? []).some((a) => a.record_id === q.id && a.status === 'approved' && a.quote_version === q.version)) throw new ApiError('APPROVAL_REQUIRED');
     const before = clone(q);
     q.status = to; q.version += 1; q.updated_at = nowIso();
     if (to === 'accepted') { const o = db.opportunities.find((x) => x.id === q.opportunity_id); if (o) { o.amount = q.net; o.synced_quote_id = q.id; o.expected_revenue = expectedRevenue(o.amount, o.probability); o.version += 1; } }
@@ -586,6 +592,31 @@ export const fakeApi: DataApi = {
     saveFiles(tables.files as never); for (const c of g.taken) m[c] = clone(g.master_before[c]); g.undone_at = nowIso(); audit('update', o, g.master_id, null, { unmerged: g.loser_id }); save();
   },
   async mergeRedirect(o, id) { me(); let cur = id; for (let i = 0; i < 5; i++) { const g = [...(db.mergeLog ?? [])].reverse().find((x) => x.object === o && x.loser_id === cur && !x.undone_at); if (!g) break; cur = g.master_id; } return cur === id ? null : cur; },
+  async approvalRules() { me(); return clone(db.approvalRules ?? []); },
+  async saveApprovalRule(id, input) {
+    admin(); const nm = input.name.trim(); if (!nm || nm.length > 80) throw new ApiError('INVALID_INPUT', 'name'); if (input.min_discount_bp === null && input.min_total_fils === null) throw new ApiError('INVALID_INPUT', 'threshold');
+    if (input.min_discount_bp !== null && !(input.min_discount_bp >= 1 && input.min_discount_bp <= 10000)) throw new ApiError('INVALID_INPUT', 'discount'); if (input.min_total_fils !== null && !(input.min_total_fils > 0)) throw new ApiError('INVALID_INPUT', 'total');
+    if (!['manager', 'admin', 'user'].includes(input.approver_kind) || (input.approver_kind === 'user' && !db.users.some((u) => u.id === input.approver_user_id && u.active))) throw new ApiError('INVALID_INPUT', 'approver');
+    db.approvalRules ??= []; if (db.approvalRules.some((r) => r.name.toLowerCase() === nm.toLowerCase() && r.id !== id)) throw new ApiError('DUPLICATE_NAME'); const row = { id: id ?? this_id('ar'), name: nm, min_discount_bp: input.min_discount_bp, min_total_fils: input.min_total_fils, approver_kind: input.approver_kind, approver_user_id: input.approver_kind === 'user' ? input.approver_user_id : null, active: input.active };
+    if (id) { const i = db.approvalRules.findIndex((r) => r.id === id); if (i < 0) throw new ApiError('NOT_FOUND'); db.approvalRules[i] = row; } else db.approvalRules.push(row); audit(id ? 'update' : 'create', 'approval_rule', row.id, null, { name: nm }); save(); return row.id;
+  },
+  async deleteApprovalRule(id) { admin(); if (!(db.approvalRules ?? []).some((r) => r.id === id)) throw new ApiError('NOT_FOUND'); db.approvalRules = (db.approvalRules ?? []).filter((r) => r.id !== id); audit('delete', 'approval_rule', id, null, null); save(); },
+  async approvals() { const { user } = me(); return clone((db.approvals ?? []).filter((a) => a.requested_by === user.id || user.is_admin || mayDecideNow(a)).map((a) => approvalView(a, user.id, mayDecideNow(a))).sort((x, y) => y.created_at.localeCompare(x.created_at))); },
+  async requestApproval(quoteId, reason) {
+    const { p, ctx, user } = me(); const q = find('quote', quoteId) as unknown as Quote; if (!can(p, ctx, 'quote', 'edit') || !canEditRecord(p, ctx, 'quote', q.owner_id)) throw new ApiError('FORBIDDEN'); if (q.status !== 'draft') throw new ApiError('INVALID_STATE'); const rule = quoteRule(q); if (!rule) throw new ApiError('APPROVAL_NOT_NEEDED');
+    if ((db.approvals ?? []).some((a) => a.record_id === q.id && (a.status === 'pending' || (a.status === 'approved' && a.quote_version === q.version)))) throw new ApiError('INVALID_STATE'); if (reason.length > 500) throw new ApiError('INVALID_INPUT', 'reason');
+    const row = { id: this_id('ap'), rule_id: rule.id, record_id: q.id, quote_version: q.version, requested_by: user.id, reason, status: 'pending' as const, decided_by: null, decided_at: null, decision_note: '', created_at: nowIso() }; (db.approvals ??= []).push(row); audit('create', 'approval_request', row.id, null, { quote: q.number }); save(); return row.id;
+  },
+  async decideApproval(id, approve, note) {
+    const { user } = me(); const a = (db.approvals ?? []).find((x) => x.id === id); if (!a || !(a.requested_by === user.id || user.is_admin || mayDecideNow(a))) throw new ApiError('NOT_FOUND'); if (a.status !== 'pending') throw new ApiError('INVALID_STATE'); if (!mayDecideNow(a)) throw new ApiError('FORBIDDEN');
+    if (note.length > 500) throw new ApiError('INVALID_INPUT', 'note'); if (!approve && !note.trim()) throw new ApiError('NOTE_REQUIRED'); const q = find('quote', a.record_id) as unknown as Quote; if (q.version !== a.quote_version) throw new ApiError('INVALID_STATE');
+    a.status = approve ? 'approved' : 'rejected'; a.decided_by = user.id; a.decided_at = nowIso(); a.decision_note = note; audit('update', 'approval_request', id, null, { status: a.status }); save();
+  },
+  async recallApproval(id) { const { user } = me(); const a = (db.approvals ?? []).find((x) => x.id === id && x.requested_by === user.id && x.status === 'pending'); if (!a) throw new ApiError('NOT_FOUND'); a.status = 'recalled'; a.decided_at = nowIso(); save(); },
+  async quoteApproval(quoteId) {
+    const { p, ctx } = me(); const q = (db.quotes.find((x) => x.id === quoteId)) as Quote | undefined; if (!q || !canSeeRecord(p, ctx, 'quote', q.owner_id)) return null; const rule = quoteRule(q); const last = [...(db.approvals ?? [])].reverse().find((a) => a.record_id === q.id);
+    return { needed: !!rule, rule_name: rule?.name ?? null, request_id: last?.id ?? null, status: last?.status ?? null, note: last?.decision_note ?? '', approved: !!last && last.status === 'approved' && last.quote_version === q.version, pending: last?.status === 'pending' };
+  },
   async teams() { admin(); return clone(db.teams ?? []); },
   async saveTeam(id, name, sharing) {
     admin(); const nm = name.trim(); if (!nm || nm.length > 80) throw new ApiError('INVALID_INPUT', 'name'); db.teams ??= []; if (db.teams.some((t) => t.name.toLowerCase() === nm.toLowerCase() && t.id !== id)) throw new ApiError('DUPLICATE_NAME');

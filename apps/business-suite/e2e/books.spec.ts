@@ -145,3 +145,9 @@ test('duplicates: the review page loads, compares a pair and merges it, then und
   const cmp = page.getByTestId('compare').first(); if (await cmp.count()) { await cmp.click(); await axe(page, 'merge dialog'); await page.getByTestId('do-merge').click(); await expect(page.getByRole('button', { name: /Undo merge of/ }).first()).toBeVisible(); await page.getByRole('button', { name: /Undo merge of/ }).first().click(); await expect(page.getByText('Undone')).toBeVisible(); }
   done();
 });
+
+test('approvals: an administrator makes a rule; the approvals inbox opens', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/admin/approval-rules'); await page.getByRole('heading', { name: 'Approval rules' }).waitFor(); await axe(page, 'approval rules empty');
+  await page.getByTestId('new-rule').click(); await page.getByLabel('Rule name').fill('Discount over 15%'); await page.getByLabel(/Discount of at least/).fill('15'); await axe(page, 'rule dialog'); await page.getByTestId('save-rule').click(); await expect(page.getByText('Discount over 15%').first()).toBeVisible(); await expect(page.getByText(/Discount of 15.0% or more/)).toBeVisible();
+  await page.goto('/crm/approvals'); await page.getByRole('heading', { name: 'Approvals' }).waitFor(); await axe(page, 'approvals'); await expect(page.getByText('Nothing to approve')).toBeVisible(); done();
+});

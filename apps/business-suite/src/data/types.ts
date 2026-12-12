@@ -7,6 +7,7 @@ import type { ConvertOptions, DuplicateMatch } from '@/core/leads';
 import type { StageDef } from '@/core/pipeline';
 import type { Reason, Suggestion } from '@/core/scoring';
 import type { SegmentRule } from '@/core/segments';
+import type { ApprovalRuleDef } from '@/core/approvals';
 import type { DupPair } from '@/core/dupes';
 import type { AuditEntry } from '@/core/audit';
 import type { AssignmentRule, Company, Consent, EmailLog, Note, Quote, QuoteLine, StageHistory } from '@/core/records';
@@ -132,6 +133,15 @@ export interface DataApi {
   undoMerge(id: string): Promise<void>;
   /** the surviving record when this id was merged away, else null */
   mergeRedirect(object: MergeObject, id: string): Promise<string | null>;
+  /** approval rules (administrators) and requests: a quote that trips a rule must be approved before it can be sent */
+  approvalRules(): Promise<ApprovalRule[]>;
+  saveApprovalRule(id: string | null, input: Omit<ApprovalRule, 'id'>): Promise<string>;
+  deleteApprovalRule(id: string): Promise<void>;
+  approvals(): Promise<ApprovalRequest[]>;
+  requestApproval(quoteId: string, reason: string): Promise<string>;
+  decideApproval(id: string, approve: boolean, note: string): Promise<void>;
+  recallApproval(id: string): Promise<void>;
+  quoteApproval(quoteId: string): Promise<QuoteApprovalState | null>;
   /** teams (administrators): members share each other's CRM records */
   teams(): Promise<Team[]>;
   saveTeam(id: string | null, name: string, sharing: boolean): Promise<string>;
@@ -172,3 +182,6 @@ export interface Tag { id: string; name: string; color: string; uses: number }
 export interface Segment { id: string; name: string; object: SegmentObject; kind: 'static' | 'dynamic'; rules: SegmentRule[]; version: number; static_count: number }
 export type MergeObject = 'contact' | 'account';
 export interface MergeEntry { id: string; object: MergeObject; master_id: string; loser_id: string; loser_title: string | null; taken: string[]; dropped: number; merged_at: string; undone_at: string | null; can_undo: boolean }
+export type ApprovalRule = ApprovalRuleDef;
+export interface ApprovalRequest { id: string; rule_id: string | null; rule_name: string | null; record_id: string; record_label: string; amount_fils: number; discount_bp: number; reason: string; status: 'pending' | 'approved' | 'rejected' | 'recalled'; decision_note: string; requested_by: string; decided_by: string | null; decided_at: string | null; created_at: string; can_decide: boolean }
+export interface QuoteApprovalState { needed: boolean; rule_name: string | null; request_id: string | null; status: ApprovalRequest['status'] | null; note: string; approved: boolean; pending: boolean }

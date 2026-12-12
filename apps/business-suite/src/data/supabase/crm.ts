@@ -12,7 +12,7 @@ import type { ReportResult } from '@/core/reports';
 import type { AssignmentRule } from '@/core/records';
 import { segmentMembers, type SegmentRule } from '@/core/segments';
 import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
-import { ApiError, type MergeEntry, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
+import { ApiError, type ApprovalRequest, type ApprovalRule, type QuoteApprovalState, type MergeEntry, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
 import { SbCtx, sbError } from './ctx';
 
 const VIEW: Record<ObjectName, string> = { lead: 'lead_v', account: 'account_v', contact: 'contact_v', opportunity: 'opportunity_v', quote: 'quote_v', product: 'product_v', activity: 'activity_v' };
@@ -191,6 +191,14 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
     async merges() { ctx.me(); return ctx.q<MergeEntry[]>(sb.from('merge_log_v').select('id,object,master_id,loser_id,loser_title,taken,dropped,merged_at,undone_at,can_undo').order('merged_at', { ascending: false })); },
     async undoMerge(id) { await ctx.write(() => ctx.rpc('merge_undo', { p_id: id })); },
     async mergeRedirect(o, id) { ctx.me(); return ctx.rpc<string | null>('merge_redirect', { p_object: o, p_id: id }); },
+    async approvalRules() { ctx.me(); return ctx.q<ApprovalRule[]>(sb.from('approval_rule_v').select('id,name,min_discount_bp,min_total_fils,approver_kind,approver_user_id,active').order('name')); },
+    async saveApprovalRule(id, i) { return ctx.write(() => ctx.rpc<string>('approval_rule_save', { p_id: id, p_name: i.name, p_min_discount_bp: i.min_discount_bp, p_min_total: i.min_total_fils, p_kind: i.approver_kind, p_user: i.approver_user_id, p_active: i.active })); },
+    async deleteApprovalRule(id) { await ctx.write(() => ctx.rpc('approval_rule_delete', { p_id: id })); },
+    async approvals() { ctx.me(); return ctx.q<ApprovalRequest[]>(sb.from('approval_request_v').select('id,rule_id,rule_name,record_id,record_label,amount_fils,discount_bp,reason,status,decision_note,requested_by,decided_by,decided_at,created_at,can_decide').order('created_at', { ascending: false })); },
+    async requestApproval(quoteId, reason) { return ctx.write(() => ctx.rpc<string>('quote_approval_request', { p_quote: quoteId, p_reason: reason })); },
+    async decideApproval(id, approve, note) { await ctx.write(() => ctx.rpc('approval_decide', { p_id: id, p_approve: approve, p_note: note })); },
+    async recallApproval(id) { await ctx.write(() => ctx.rpc('approval_recall', { p_id: id })); },
+    async quoteApproval(quoteId) { ctx.me(); return ctx.rpc<QuoteApprovalState | null>('quote_approval_state', { p_quote: quoteId }); },
     async teams() { ctx.me(); if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); return (await ctx.q<R[]>(sb.from('team_v').select('*').order('name'))).map((t) => ({ id: t.id as string, name: t.name as string, sharing: t.sharing === true, memberIds: (t.member_ids as string[]) ?? [] })); },
     async saveTeam(id, name, sharing) { return ctx.write(() => ctx.rpc<string>('team_save', { p_id: id, p_name: name, p_sharing: sharing })); },
     async setTeamMembers(id, userIds) { await ctx.write(() => ctx.rpc('team_set_members', { p_team: id, p_users: userIds })); },

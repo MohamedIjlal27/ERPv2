@@ -14,7 +14,8 @@ const CRM: Item[] = [
   { href: '/crm', label: { en: 'Home', ar: 'الرئيسية' }, icon: Home }, { href: '/crm/today', label: { en: 'Today', ar: 'اليوم' }, icon: CalendarCheck },
   { href: '/crm/leads', label: { en: 'Leads', ar: 'العملاء المحتملون' }, icon: Target, object: 'lead' }, { href: '/crm/accounts', label: { en: 'Accounts', ar: 'الحسابات' }, icon: Building2, object: 'account' },
   { href: '/crm/contacts', label: { en: 'Contacts', ar: 'جهات الاتصال' }, icon: BookUser, object: 'contact' }, { href: '/crm/opportunities', label: { en: 'Opportunities', ar: 'الفرص' }, icon: TrendingUp, object: 'opportunity' },
-  { href: '/crm/pipeline', label: { en: 'Pipeline', ar: 'مسار المبيعات' }, icon: Workflow, object: 'opportunity' }, { href: '/crm/quotes', label: { en: 'Quotes', ar: 'عروض الأسعار' }, icon: FileText, object: 'quote' }, { href: '/crm/duplicates', label: { en: 'Duplicates', ar: 'المكررات' }, icon: Users },
+  { href: '/crm/pipeline', label: { en: 'Pipeline', ar: 'مسار المبيعات' }, icon: Workflow, object: 'opportunity' }, { href: '/crm/quotes', label: { en: 'Quotes', ar: 'عروض الأسعار' }, icon: FileText, object: 'quote' }, { href: '/crm/approvals', label: { en: 'Approvals', ar: 'الموافقات' }, icon: ShieldCheck, object: 'quote' },
+  { href: '/crm/duplicates', label: { en: 'Duplicates', ar: 'المكررات' }, icon: Users },
   { href: '/crm/segments', label: { en: 'Segments and tags', ar: 'الشرائح والوسوم' }, icon: Users },
   { href: '/crm/esign', label: { en: 'E-signature', ar: 'التوقيع الإلكتروني' }, icon: FileText },
   { href: '/crm/activities', label: { en: 'Tasks and calls', ar: 'المهام والمكالمات' }, icon: ClipboardList, object: 'activity' }, { href: '/crm/products', label: { en: 'Products', ar: 'المنتجات' }, icon: Package, object: 'product' },
@@ -23,7 +24,7 @@ const CRM: Item[] = [
 ];
 const ADMIN: Item[] = [
   { href: '/admin/setup', label: { en: 'Setup guide', ar: 'دليل الإعداد' }, icon: ClipboardList, admin: true }, { href: '/admin/assignment', label: { en: 'Lead assignment', ar: 'إسناد العملاء المحتملين' }, icon: Users, admin: true }, { href: '/admin/automation', label: { en: 'Automation', ar: 'الأتمتة' }, icon: Workflow, admin: true }, { href: '/admin/email', label: { en: 'Email outbox', ar: 'البريد الصادر' }, icon: FileText, admin: true }, { href: '/admin/stages', label: { en: 'Pipeline stages', ar: 'مراحل المسار' }, icon: Workflow, admin: true },
-  { href: '/admin/users', label: { en: 'Users and roles', ar: 'المستخدمون والأدوار' }, icon: Users, admin: true }, { href: '/admin/teams', label: { en: 'Teams', ar: 'الفرق' }, icon: Users, admin: true }, { href: '/admin/permissions', label: { en: 'Permission sets', ar: 'مجموعات الصلاحيات' }, icon: KeyRound, admin: true },
+  { href: '/admin/users', label: { en: 'Users and roles', ar: 'المستخدمون والأدوار' }, icon: Users, admin: true }, { href: '/admin/approval-rules', label: { en: 'Approval rules', ar: 'قواعد الموافقة' }, icon: ShieldCheck, admin: true }, { href: '/admin/teams', label: { en: 'Teams', ar: 'الفرق' }, icon: Users, admin: true }, { href: '/admin/permissions', label: { en: 'Permission sets', ar: 'مجموعات الصلاحيات' }, icon: KeyRound, admin: true },
   { href: '/admin/fields', label: { en: 'Custom fields', ar: 'الحقول المخصصة' }, icon: ClipboardList, admin: true }, { href: '/admin/layouts', label: { en: 'Page layouts', ar: 'تخطيط الصفحات' }, icon: ClipboardList, admin: true }, { href: '/admin/audit', label: { en: 'Audit log', ar: 'سجل التدقيق' }, icon: ShieldCheck, admin: true },
   { href: '/admin/privacy', label: { en: 'Privacy centre', ar: 'مركز الخصوصية' }, icon: UserRound, admin: true }, { href: '/admin/settings', label: { en: 'Settings', ar: 'الإعدادات' }, icon: Settings, admin: true },
 ];
