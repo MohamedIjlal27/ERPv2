@@ -213,3 +213,7 @@ Feature score **89.1%**; must-haves done **92 of 102** (10 open). Page layouts p
 Limits: layouts have no drag-and-drop, related-list or button layouts and "hidden" is presentation only; teams share CRM objects only, no per-record or read-only sharing; search has no stemming or synonyms; the SSR pages are list, product and sitemap only (cart and checkout stay in the browser app).
 
 Verdict: still **not shippable**: 10 must-haves open, and the items that need your own accounts or review (real mail relay, payment provider, native builds on devices, name clearance, production set-up, accountant and lawyer review of VAT, payroll, invoices and signatures).
+
+## Round 10: Velto design pack (2026-12-12)
+
+Added tags and segments, duplicate review with merge and undo, approval rules for quotes, and appointments with a public booking page and waitlist. Full suite after this round: root vitest 166, app vitest 292, DB tests all pass, adapter tests 71 (stand-in) and 93 (HTTP), Playwright 233 passed. The remaining Velto modules are listed in velto-gap.md with reasons. Verdict unchanged: not shippable until the account-bound items are done.

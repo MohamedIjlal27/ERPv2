@@ -32,3 +32,17 @@ Legend: done = already in this app; build = built in this round; later = not bui
 | 13 Platform | 64 custom fields/layouts, 65 search, 66 import/export, 67 audit, 71 privacy | done |
 | | 68 API and webhooks | build 7 |
 | | 69 integrations hub, 100 MCP, 94 sandbox, 72 native app, 73 backup | later (accounts, devices, hosting) |
+
+
+## Status (2026-12-12)
+
+Built, tested (DB, demo store, stand-in database, HTTP server, e2e with axe) and committed:
+
+| Slice | Modules | Commit |
+| --- | --- | --- |
+| 1 | 8 tags and segments | 30c5218 |
+| 2 | 9 duplicate review, merge with 7-day undo | 0df6750 |
+| 3 | 84 approval processes and 87 discount policy (quotes only) | a3d9131 |
+| 4 | 23-29 services, staff, slot engine, bookings, calendar day view, public booking page, waitlist offers | 00dbb89 |
+
+Not built, and why: 86 territories (the existing role hierarchy and teams already cover record visibility; a separate territory model was not added), 10 loyalty, 30-36 inbox, templates and chatbot (a fake channel would be a demo with no real traffic), 50/82/51/53 drip, forms, reviews, 74/75/98 calls, meetings, team messages, 68 API and webhooks, 93 signals, 37-48 brand studio, 69/100/94/72/73 and 21 SMS (need real providers, devices or hosting). Booking limits are listed in features.csv.
