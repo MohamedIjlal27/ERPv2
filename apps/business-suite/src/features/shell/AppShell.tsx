@@ -17,6 +17,7 @@ const CRM: Item[] = [
   { href: '/crm/pipeline', label: { en: 'Pipeline', ar: 'مسار المبيعات' }, icon: Workflow, object: 'opportunity' }, { href: '/crm/quotes', label: { en: 'Quotes', ar: 'عروض الأسعار' }, icon: FileText, object: 'quote' }, { href: '/crm/approvals', label: { en: 'Approvals', ar: 'الموافقات' }, icon: ShieldCheck, object: 'quote' },
   { href: '/crm/duplicates', label: { en: 'Duplicates', ar: 'المكررات' }, icon: Users },
   { href: '/crm/segments', label: { en: 'Segments and tags', ar: 'الشرائح والوسوم' }, icon: Users },
+  { href: '/crm/booking', label: { en: 'Appointments', ar: 'المواعيد' }, icon: CalendarCheck },
   { href: '/crm/esign', label: { en: 'E-signature', ar: 'التوقيع الإلكتروني' }, icon: FileText },
   { href: '/crm/activities', label: { en: 'Tasks and calls', ar: 'المهام والمكالمات' }, icon: ClipboardList, object: 'activity' }, { href: '/crm/products', label: { en: 'Products', ar: 'المنتجات' }, icon: Package, object: 'product' },
   { href: '/crm/forecast', label: { en: 'Forecast', ar: 'التوقعات' }, icon: Gauge, object: 'opportunity' }, { href: '/crm/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: BarChart3 },

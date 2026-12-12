@@ -151,3 +151,16 @@ test('approvals: an administrator makes a rule; the approvals inbox opens', asyn
   await page.getByTestId('new-rule').click(); await page.getByLabel('Rule name').fill('Discount over 15%'); await page.getByLabel(/Discount of at least/).fill('15'); await axe(page, 'rule dialog'); await page.getByTestId('save-rule').click(); await expect(page.getByText('Discount over 15%').first()).toBeVisible(); await expect(page.getByText(/Discount of 15.0% or more/)).toBeVisible();
   await page.goto('/crm/approvals'); await page.getByRole('heading', { name: 'Approvals' }).waitFor(); await axe(page, 'approvals'); await expect(page.getByText('Nothing to approve')).toBeVisible(); done();
 });
+
+test('booking: staff book and move; a customer books on the public page and cancels by link', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/crm/booking'); await page.getByRole('heading', { name: 'Appointments' }).waitFor(); await axe(page, 'appointments empty');
+  await page.getByTestId('new-booking').click(); await page.getByLabel('Day').last().fill(await nextMonday(page)); await page.getByRole('button', { name: /^Time 09:00$/ }).click(); await page.getByLabel('Customer name').fill('Layla Hassan'); await axe(page, 'new booking dialog'); await page.getByTestId('save-booking').click();
+  await page.getByLabel('Day', { exact: true }).fill(await nextMonday(page)); await expect(page.getByText('Layla Hassan')).toBeVisible(); await axe(page, 'appointments day');
+  await page.getByRole('tab', { name: 'Setup' }).click(); await expect(page.getByText('Public booking page')).toBeVisible(); await axe(page, 'booking setup');
+  await page.getByRole('button', { name: 'Edit Aisha' }).click(); await expect(page.getByText('Weekly shifts')).toBeVisible(); await axe(page, 'staff dialog'); await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await page.goto('/book/demo-clinic'); await page.getByRole('heading', { name: 'Book an appointment' }).waitFor(); await axe(page, 'public booking page');
+  await page.getByRole('button', { name: /^Consultation/ }).click(); await page.getByLabel('Show times from').fill(await nextMonday(page)); await page.getByRole('button', { name: new RegExp(` 10:00$`) }).first().click();
+  await page.getByLabel('Full name').fill('Noor Ali'); await page.getByLabel('Mobile number').fill('0501234567'); await page.getByTestId('confirm-booking').click(); await expect(page.getByText('You are booked')).toBeVisible(); await axe(page, 'booking confirmed');
+  await page.getByTestId('manage-link').click(); await expect(page.getByText('Your booking').first()).toBeVisible(); await axe(page, 'manage booking'); await page.getByTestId('cancel-booking').click(); await expect(page.getByText('Your booking is cancelled.')).toBeVisible(); done();
+});
+async function nextMonday(page: import('@playwright/test').Page): Promise<string> { return page.evaluate(() => { const d = new Date(Date.now() + 9 * 86400000); while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); }); }

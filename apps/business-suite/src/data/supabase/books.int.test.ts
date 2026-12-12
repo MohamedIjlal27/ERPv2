@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { makeKit, type Kit } from './testkit';
+import { bookingScenario } from '../booking.scenario';
 
 const port = Number(process.env.SUITE_PGPORT ?? 0);
 describe.skipIf(!port)('Supabase adapter (purchasing and accounting) against the real database', () => {
@@ -264,4 +265,8 @@ describe.skipIf(!port)('Supabase adapter (approvals) against the real database',
     await k.as('maya@demo.ae'); expect((await k.api.quoteApproval(qid))!.approved).toBe(true); expect(await k.api.setQuoteStatus(qid, 'sent', v1)).toBe(v1 + 1);
     await k.as('noura@demo.ae'); await k.api.deleteApprovalRule(rule);
   });
+});
+
+describe.skipIf(!port)('Supabase adapter (booking) against the real database', () => {
+  it('setup, public booking, double-booking, waitlist offer, change and cancel by link', async () => { const k = makeKit(port); await bookingScenario(k.api, (w) => k.as(w === 'admin' ? 'noura@demo.ae' : 'maya@demo.ae'), k.code); });
 });

@@ -8,6 +8,7 @@ import type { StageDef } from '@/core/pipeline';
 import type { Reason, Suggestion } from '@/core/scoring';
 import type { SegmentRule } from '@/core/segments';
 import type { ApprovalRuleDef } from '@/core/approvals';
+import type { BkShift } from '@/core/booking';
 import type { DupPair } from '@/core/dupes';
 import type { AuditEntry } from '@/core/audit';
 import type { AssignmentRule, Company, Consent, EmailLog, Note, Quote, QuoteLine, StageHistory } from '@/core/records';
@@ -133,6 +134,8 @@ export interface DataApi {
   undoMerge(id: string): Promise<void>;
   /** the surviving record when this id was merged away, else null */
   mergeRedirect(object: MergeObject, id: string): Promise<string | null>;
+  /** appointments: services, staff, slots, bookings, waitlist and the public booking page */
+  booking: BookingApi;
   /** approval rules (administrators) and requests: a quote that trips a rule must be approved before it can be sent */
   approvalRules(): Promise<ApprovalRule[]>;
   saveApprovalRule(id: string | null, input: Omit<ApprovalRule, 'id'>): Promise<string>;
@@ -185,3 +188,37 @@ export interface MergeEntry { id: string; object: MergeObject; master_id: string
 export type ApprovalRule = ApprovalRuleDef;
 export interface ApprovalRequest { id: string; rule_id: string | null; rule_name: string | null; record_id: string; record_label: string; amount_fils: number; discount_bp: number; reason: string; status: 'pending' | 'approved' | 'rejected' | 'recalled'; decision_note: string; requested_by: string; decided_by: string | null; decided_at: string | null; created_at: string; can_decide: boolean }
 export interface QuoteApprovalState { needed: boolean; rule_name: string | null; request_id: string | null; status: ApprovalRequest['status'] | null; note: string; approved: boolean; pending: boolean }
+
+export interface BkSetting { slug: string | null; enabled: boolean; title_en: string; title_ar: string; grid_min: number; cutoff_hours: number; grace_min: number }
+export interface BkResource { id: string; name: string; capacity: number; active: boolean }
+export interface BkService { id: string; name_en: string; name_ar: string; description_en: string; duration_min: number; buffer_before_min: number; buffer_after_min: number; price_fils: number; deposit_kind: 'none' | 'fixed' | 'percent'; deposit_value: number; min_notice_min: number; max_advance_days: number; max_per_day: number | null; resource_id: string | null; is_public: boolean; active: boolean; color: string; upcoming: number }
+export interface BkStaff { id: string; name: string; user_id: string | null; active: boolean; service_ids: string[]; shifts: BkShift[] }
+export interface BkTimeOff { id: string; staff_id: string; from_date: string; to_date: string; reason: string }
+export interface BkClosure { id: string; day: string; reason: string }
+export type BookingStatus = 'confirmed' | 'checked_in' | 'completed' | 'cancelled' | 'no_show';
+export interface Booking { id: string; number: string; service_id: string; staff_id: string; resource_id: string | null; customer_name: string; customer_phone: string; customer_email: string; starts_at: string; ends_at: string; status: BookingStatus; channel: 'staff' | 'web' | 'waitlist'; price_fils: number; deposit_fils: number; deposit_status: 'none' | 'due' | 'paid'; notes: string; manage_token: string; cancel_reason: string }
+export interface BkWait { id: string; service_id: string; customer_name: string; customer_phone: string; customer_email: string; from_date: string; to_date: string; status: 'waiting' | 'booked' | 'expired' | 'removed' }
+export interface BkOffer { id: string; waitlist_id: string; service_id: string; staff_id: string; starts_at: string; token: string; expires_at: string; status: 'offered' | 'accepted' | 'gone' | 'expired' }
+export interface BkPublicCatalog { title_en: string; title_ar: string; company: string; services: { id: string; name_en: string; name_ar: string; description_en: string; duration_min: number; price_fils: number; deposit_kind: string; deposit_value: number }[] }
+export interface BkPublicBooking { number: string; service: string; service_ar: string; starts_at: string; ends_at: string; status: BookingStatus; customer_name: string; price_fils: number; deposit_fils: number; deposit_status: string; company: string; can_change: boolean; token?: string }
+export interface BkOfferView { service: string; starts_at: string; status: BkOffer['status']; expires_at: string; company: string }
+export interface BkBookInput { service_id: string; staff_id?: string | null; starts_at: string; customer_name: string; customer_phone?: string; customer_email?: string; notes?: string; idempotency_key?: string }
+export interface BookingApi {
+  me(): Promise<{ read: boolean; create: boolean; edit: boolean; admin: boolean }>;
+  setting(): Promise<BkSetting>; saveSetting(s: BkSetting): Promise<void>;
+  resources(): Promise<BkResource[]>; saveResource(id: string | null, r: Omit<BkResource, 'id'>): Promise<string>;
+  services(): Promise<BkService[]>; saveService(id: string | null, s: Omit<BkService, 'id' | 'upcoming'>): Promise<string>; deleteService(id: string): Promise<void>;
+  staff(): Promise<BkStaff[]>; saveStaff(id: string | null, s: { name: string; user_id: string | null; active: boolean }, serviceIds: string[], shifts: BkShift[]): Promise<string>;
+  timeOff(): Promise<BkTimeOff[]>; addTimeOff(staffId: string, from: string, to: string, reason: string): Promise<string>; deleteTimeOff(id: string): Promise<void>;
+  closures(): Promise<BkClosure[]>; setClosure(day: string, reason: string, closed: boolean): Promise<void>;
+  slots(serviceId: string, from: string, to: string, staffId?: string | null): Promise<{ at: string; staff_id: string }[]>;
+  list(): Promise<Booking[]>; create(i: BkBookInput): Promise<string>; cancel(id: string, reason: string): Promise<void>; reschedule(id: string, start: string, staffId?: string | null): Promise<void>;
+  checkIn(id: string): Promise<void>; complete(id: string): Promise<void>; noShow(id: string): Promise<void>; depositPaid(id: string): Promise<void>;
+  waitlist(): Promise<BkWait[]>; offers(): Promise<BkOffer[]>; removeWaiting(id: string): Promise<void>; runReminders(): Promise<number>;
+  /** public booking page: no sign-in */
+  catalog(slug: string): Promise<BkPublicCatalog>; publicSlots(slug: string, serviceId: string, from: string, to: string): Promise<string[]>; publicCreate(slug: string, i: BkBookInput): Promise<BkPublicBooking>;
+  publicView(token: string): Promise<BkPublicBooking>; manageSlots(token: string, from: string, to: string): Promise<string[]>; publicCancel(token: string): Promise<void>; publicReschedule(token: string, start: string): Promise<void>;
+  joinWaitlist(slug: string, i: { service_id: string; customer_name: string; customer_phone?: string; customer_email?: string; from_date: string; to_date: string }): Promise<string>;
+  offerView(token: string): Promise<BkOfferView>; offerAccept(token: string): Promise<BkPublicBooking>;
+}
+export type { BkShift };

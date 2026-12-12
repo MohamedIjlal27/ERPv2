@@ -12,13 +12,14 @@ import type { ReportResult } from '@/core/reports';
 import type { AssignmentRule } from '@/core/records';
 import { segmentMembers, type SegmentRule } from '@/core/segments';
 import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
-import { ApiError, type ApprovalRequest, type ApprovalRule, type QuoteApprovalState, type MergeEntry, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
+import { ApiError, type BkClosure, type BkOffer, type BkOfferView, type BkPublicBooking, type BkPublicCatalog, type BkResource, type BkService, type BkSetting, type BkStaff, type BkTimeOff, type BkWait, type Booking, type ApprovalRequest, type ApprovalRule, type QuoteApprovalState, type MergeEntry, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
 import { SbCtx, sbError } from './ctx';
 
 const VIEW: Record<ObjectName, string> = { lead: 'lead_v', account: 'account_v', contact: 'contact_v', opportunity: 'opportunity_v', quote: 'quote_v', product: 'product_v', activity: 'activity_v' };
 type R = Record<string, unknown>;
 
 /** The Supabase implementation of the one data interface the screens use. Every rule is enforced by the database; this only calls it and reshapes the answers. */
+const pubB = (b: BkPublicBooking): BkPublicBooking => ({ ...b, starts_at: new Date(b.starts_at).toISOString(), ends_at: new Date(b.ends_at).toISOString() });
 export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fakeLlm): DataApi {
   const sb = ctx.sb;
   const list = async (o: ObjectName): Promise<Row[]> => { ctx.need(o, 'read'); return ctx.q<Row[]>(sb.from(VIEW[o]).select('*')); };
@@ -191,6 +192,46 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
     async merges() { ctx.me(); return ctx.q<MergeEntry[]>(sb.from('merge_log_v').select('id,object,master_id,loser_id,loser_title,taken,dropped,merged_at,undone_at,can_undo').order('merged_at', { ascending: false })); },
     async undoMerge(id) { await ctx.write(() => ctx.rpc('merge_undo', { p_id: id })); },
     async mergeRedirect(o, id) { ctx.me(); return ctx.rpc<string | null>('merge_redirect', { p_object: o, p_id: id }); },
+    booking: {
+      async me() { ctx.me(); return { read: ctx.can('booking', 'read'), create: ctx.can('booking', 'create'), edit: ctx.can('booking', 'edit'), admin: !!ctx.me().isAdmin }; },
+      async setting() { ctx.me(); const r = await ctx.q<BkSetting[]>(sb.from('booking_setting_v').select('slug,enabled,title_en,title_ar,grid_min,cutoff_hours,grace_min')); return r[0] ?? { slug: null, enabled: false, title_en: '', title_ar: '', grid_min: 15, cutoff_hours: 4, grace_min: 15 }; },
+      async saveSetting(s) { await ctx.write(() => ctx.rpc('booking_setting_save', { p: s })); },
+      async resources() { ctx.me(); return ctx.q<BkResource[]>(sb.from('booking_resource_v').select('id,name,capacity,active').order('name')); },
+      async saveResource(id, r) { return ctx.write(() => ctx.rpc<string>('booking_resource_save', { p_id: id, p: r })); },
+      async services() { ctx.me(); return ctx.q<BkService[]>(sb.from('booking_service_v').select('*').order('name_en')); },
+      async saveService(id, s) { return ctx.write(() => ctx.rpc<string>('booking_service_save', { p_id: id, p: s })); },
+      async deleteService(id) { await ctx.write(() => ctx.rpc('booking_service_delete', { p_id: id })); },
+      async staff() { ctx.me(); return ctx.q<BkStaff[]>(sb.from('booking_staff_v').select('id,name,user_id,active,service_ids,shifts').order('name')); },
+      async saveStaff(id, s, serviceIds, shifts) { return ctx.write(() => ctx.rpc<string>('booking_staff_save', { p_id: id, p: s, p_services: serviceIds, p_shifts: shifts })); },
+      async timeOff() { ctx.me(); return ctx.q<BkTimeOff[]>(sb.from('booking_time_off_v').select('id,staff_id,from_date,to_date,reason').order('from_date')); },
+      async addTimeOff(staffId, from, to, reason) { return ctx.write(() => ctx.rpc<string>('booking_time_off_add', { p_staff: staffId, p_from: from, p_to: to, p_reason: reason })); },
+      async deleteTimeOff(id) { await ctx.write(() => ctx.rpc('booking_time_off_delete', { p_id: id })); },
+      async closures() { ctx.me(); return ctx.q<BkClosure[]>(sb.from('booking_closure_v').select('id,day,reason').order('day')); },
+      async setClosure(day, reason, closed) { await ctx.write(() => ctx.rpc('booking_closure_set', { p_day: day, p_reason: reason, p_closed: closed })); },
+      async slots(serviceId, from, to, staffId) { const r = await ctx.rpc<{ slot_at: string; slot_staff: string }[]>('booking_slots', { p_service: serviceId, p_from: from, p_to: to, p_staff: staffId ?? null }); return (r ?? []).map((x) => ({ at: new Date(x.slot_at).toISOString(), staff_id: x.slot_staff })); },
+      async list() { ctx.me(); return (await ctx.q<Booking[]>(sb.from('booking_v').select('*').order('starts_at').limit(2000))).map((b) => ({ ...b, starts_at: new Date(b.starts_at).toISOString(), ends_at: new Date(b.ends_at).toISOString() })); },
+      async create(i) { return ctx.write(() => ctx.rpc<string>('booking_create', { p: i })); },
+      async cancel(id, reason) { await ctx.write(() => ctx.rpc('booking_cancel', { p_id: id, p_reason: reason })); },
+      async reschedule(id, start, staffId) { await ctx.write(() => ctx.rpc('booking_reschedule', { p_id: id, p_start: start, p_staff: staffId ?? null })); },
+      async checkIn(id) { await ctx.write(() => ctx.rpc('booking_check_in', { p_id: id })); },
+      async complete(id) { await ctx.write(() => ctx.rpc('booking_complete', { p_id: id })); },
+      async noShow(id) { await ctx.write(() => ctx.rpc('booking_no_show', { p_id: id })); },
+      async depositPaid(id) { await ctx.write(() => ctx.rpc('booking_deposit_paid', { p_id: id })); },
+      async waitlist() { ctx.me(); return ctx.q<BkWait[]>(sb.from('booking_waitlist_v').select('id,service_id,customer_name,customer_phone,customer_email,from_date,to_date,status').order('created_at', { ascending: false })); },
+      async offers() { ctx.me(); return (await ctx.q<BkOffer[]>(sb.from('booking_offer_v').select('id,waitlist_id,service_id,staff_id,starts_at,token,expires_at,status').order('created_at', { ascending: false }).limit(200))).map((o) => ({ ...o, starts_at: new Date(o.starts_at).toISOString(), expires_at: new Date(o.expires_at).toISOString() })); },
+      async removeWaiting(id) { await ctx.write(() => ctx.rpc('booking_waitlist_remove', { p_id: id })); },
+      async runReminders() { return ctx.write(() => ctx.rpc<number>('booking_reminders', {})); },
+      async catalog(slug) { return ctx.rpc<BkPublicCatalog>('booking_public_catalog', { p_slug: slug }); },
+      async publicSlots(slug, serviceId, from, to) { return ((await ctx.rpc<string[]>('booking_public_slots', { p_slug: slug, p_service: serviceId, p_from: from, p_to: to })) ?? []).map((x) => new Date(x).toISOString()); },
+      async publicCreate(slug, i) { return pubB(await ctx.rpc<BkPublicBooking>('booking_public_create', { p_slug: slug, p: i })); },
+      async publicView(token) { return pubB(await ctx.rpc<BkPublicBooking>('booking_public_view', { p_token: token })); },
+      async manageSlots(token, from, to) { return ((await ctx.rpc<string[]>('booking_manage_slots', { p_token: token, p_from: from, p_to: to })) ?? []).map((x) => new Date(x).toISOString()); },
+      async publicCancel(token) { await ctx.rpc('booking_public_cancel', { p_token: token }); },
+      async publicReschedule(token, start) { await ctx.rpc('booking_public_reschedule', { p_token: token, p_start: start }); },
+      async joinWaitlist(slug, i) { return ctx.rpc<string>('booking_waitlist_join', { p_slug: slug, p: i }); },
+      async offerView(token) { const o = await ctx.rpc<BkOfferView>('booking_offer_view', { p_token: token }); return { ...o, starts_at: new Date(o.starts_at).toISOString() }; },
+      async offerAccept(token) { return pubB(await ctx.rpc<BkPublicBooking>('booking_offer_accept', { p_token: token })); },
+    },
     async approvalRules() { ctx.me(); return ctx.q<ApprovalRule[]>(sb.from('approval_rule_v').select('id,name,min_discount_bp,min_total_fils,approver_kind,approver_user_id,active').order('name')); },
     async saveApprovalRule(id, i) { return ctx.write(() => ctx.rpc<string>('approval_rule_save', { p_id: id, p_name: i.name, p_min_discount_bp: i.min_discount_bp, p_min_total: i.min_total_fils, p_kind: i.approver_kind, p_user: i.approver_user_id, p_active: i.active })); },
     async deleteApprovalRule(id) { await ctx.write(() => ctx.rpc('approval_rule_delete', { p_id: id })); },

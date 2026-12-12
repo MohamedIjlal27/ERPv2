@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeAccounting as acct, fakePurchasing as buy, resetBooks } from './books';
 import { fakeApi, resetDb } from './index';
+import { bookingScenario } from '../booking.scenario';
 import { resetHr } from './hr';
 import { fakeShop as shop, resetShop } from './shop';
 
@@ -280,4 +281,8 @@ describe('approvals (demo)', () => {
     await as('u-maya'); expect((await capi.quoteApproval(qid))!.approved).toBe(true); const v2 = await capi.setQuoteStatus(qid, 'sent', v1); await capi.setQuoteStatus(qid, 'draft', v2);
     await as('u-noura'); await capi.deleteApprovalRule(rule); expect((await capi.approvalRules()).length).toBe(0);
   });
+});
+
+describe('booking (demo)', () => {
+  it('setup, public booking, double-booking, waitlist offer, change and cancel by link', async () => { await bookingScenario(fakeApi, (w) => as(w === 'admin' ? 'u-noura' : 'u-maya'), code); });
 });
