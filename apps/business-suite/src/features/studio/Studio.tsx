@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { SvgXml } from 'react-native-svg';
+import { SvgView } from './SvgView';
 import { useRouter } from 'expo-router';
 import { blankScene, MAX_SIDE, MIN_SIDE, pageToSvg, SIZES } from '@/core/studio';
+import { conform, defaultBrand, STARTERS } from '@/core/studioStarters';
 import { api, type BrandKit, type DesignRow } from '@/data';
 import { useI18n } from '@/i18n';
 import { Badge, Banner, Button, Card, Checkbox, DeniedState, Dialog, EmptyState, Row as HRow, Select, Stack, Tabs, Text, TextField } from '@/ui';
@@ -12,7 +13,7 @@ import { qrMatrix } from './qr';
 export function Thumb({ id, w }: { id: string; w: number }) {
   const d = useLoad(() => api.studio.design(id), [id]); if (!d.data) return <View style={{ width: w, height: w * 0.75, backgroundColor: '#eee' }} />;
   const k = w / d.data.w; const h = Math.round(d.data.h * k);
-  return <View style={{ width: w, height: h, borderWidth: 1, borderColor: '#d4d4d8' }}><SvgXml xml={pageToSvg(d.data.scene.pages[0]!, d.data.w, d.data.h, qrMatrix)} width={w} height={h} /></View>;
+  return <View style={{ width: w, height: h, borderWidth: 1, borderColor: '#d4d4d8' }}><SvgView xml={pageToSvg(d.data.scene.pages[0]!, d.data.w, d.data.h, qrMatrix)} width={w} height={h} thumb /></View>;
 }
 
 export function StudioScreen() {
@@ -49,14 +50,15 @@ function Designs({ templates, canCreate, admin, userId }: { templates: boolean; 
 }
 
 function NewDesign({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
-  const { L } = useI18n(); const errText = useErrorText(); const kits = useLoad(() => api.studio.kits(), []); const [name, setName] = useState(''); const [size, setSize] = useState('ig-post'); const [cw, setCw] = useState('1080'); const [ch, setCh] = useState('1080'); const [kit, setKit] = useState(''); const [err, setErr] = useState<string | null>(null);
-  const p = SIZES.find((x) => x.key === size); const w = p ? p.w : Number(cw); const h = p ? p.h : Number(ch);
-  const make = async () => { setErr(null); try { const k = (kits.data ?? []).find((x) => x.id === kit); const r = await api.studio.save(null, { name: name.trim() || L({ en: 'Untitled design', ar: 'تصميم بلا عنوان' }), w, h, kit_id: kit || null, scene: blankScene(k?.colors[0] ? '#ffffff' : '#ffffff') }, null); onCreated(r.id); } catch (e) { setErr(errText(e)); } };
+  const { L } = useI18n(); const errText = useErrorText(); const kits = useLoad(() => api.studio.kits(), []); const [name, setName] = useState(''); const [size, setSize] = useState('ig-post'); const [cw, setCw] = useState('1080'); const [ch, setCh] = useState('1080'); const [kit, setKit] = useState(''); const [start, setStart] = useState(''); const [err, setErr] = useState<string | null>(null);
+  const st = STARTERS.find((x) => x.key === start); const p = SIZES.find((x) => x.key === size); const w = st ? st.w : p ? p.w : Number(cw); const h = st ? st.h : p ? p.h : Number(ch);
+  const make = async () => { setErr(null); try { const k = (kits.data ?? []).find((x) => x.id === kit); const r = await api.studio.save(null, { name: name.trim() || L({ en: 'Untitled design', ar: 'تصميم بلا عنوان' }), w, h, kit_id: kit || null, scene: st ? (k?.brand_only ? conform(st.build(defaultBrand(k.colors.map((c) => c.hex), k.fonts, k.name)), k.colors.map((c) => c.hex)) : st.build(defaultBrand((k?.colors ?? []).map((c) => c.hex), k?.fonts ?? [], k?.name))) : blankScene() }, null); onCreated(r.id); } catch (e) { setErr(errText(e)); } };
   return (
     <Dialog title={L({ en: 'New design', ar: 'تصميم جديد' })} size="md" onClose={onClose} footer={<><Button variant="ghost" label={L({ en: 'Close', ar: 'إغلاق' })} onPress={onClose} /><Button label={L({ en: 'Create', ar: 'إنشاء' })} disabled={!(w >= MIN_SIDE && w <= MAX_SIDE && h >= MIN_SIDE && h <= MAX_SIDE)} onPress={() => void make()} testID="create-design" /></>}>
       <Stack gap={3}>{err ? <Banner tone="danger" body={err} /> : null}<TextField label={L({ en: 'Name', ar: 'الاسم' })} value={name} onChangeText={setName} />
-        <Select label={L({ en: 'Size', ar: 'المقاس' })} value={size} onChange={setSize} options={[...SIZES.map((x) => ({ value: x.key, label: `${L({ en: x.en, ar: x.ar })} (${x.w}×${x.h})` })), { value: 'custom', label: L({ en: 'Custom size', ar: 'مقاس مخصص' }) }]} />
-        {size === 'custom' ? <HRow gap={3}><View style={{ flex: 1 }}><TextField label={L({ en: 'Width (px)', ar: 'العرض (بكسل)' })} value={cw} onChangeText={setCw} ltr inputMode="numeric" /></View><View style={{ flex: 1 }}><TextField label={L({ en: 'Height (px)', ar: 'الارتفاع (بكسل)' })} value={ch} onChangeText={setCh} ltr inputMode="numeric" /></View></HRow> : null}
+        <Select label={L({ en: 'Start from', ar: 'ابدأ من' })} value={start} onChange={setStart} placeholder={L({ en: 'Blank page', ar: 'صفحة فارغة' })} options={[{ value: '', label: L({ en: 'Blank page', ar: 'صفحة فارغة' }) }, ...STARTERS.map((x) => ({ value: x.key, label: `${L({ en: x.en, ar: x.ar })} (${x.w}×${x.h})` }))]} />
+        {st ? null : <Select label={L({ en: 'Size', ar: 'المقاس' })} value={size} onChange={setSize} options={[...SIZES.map((x) => ({ value: x.key, label: `${L({ en: x.en, ar: x.ar })} (${x.w}×${x.h})` })), { value: 'custom', label: L({ en: 'Custom size', ar: 'مقاس مخصص' }) }]} />}
+        {!st && size === 'custom' ? <HRow gap={3}><View style={{ flex: 1 }}><TextField label={L({ en: 'Width (px)', ar: 'العرض (بكسل)' })} value={cw} onChangeText={setCw} ltr inputMode="numeric" /></View><View style={{ flex: 1 }}><TextField label={L({ en: 'Height (px)', ar: 'الارتفاع (بكسل)' })} value={ch} onChangeText={setCh} ltr inputMode="numeric" /></View></HRow> : null}
         <Select label={L({ en: 'Brand kit', ar: 'هوية العلامة' })} value={kit} onChange={setKit} placeholder={L({ en: 'None', ar: 'بدون' })} options={(kits.data ?? []).map((k) => ({ value: k.id, label: k.name }))} /></Stack>
     </Dialog>
   );

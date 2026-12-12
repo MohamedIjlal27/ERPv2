@@ -1,43 +1,45 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Platform, View, type LayoutChangeEvent } from 'react-native';
-import { SvgXml } from 'react-native-svg';
+import { PanResponder, Platform, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { alignEl, brandViolations, FONTS, hashtagsFor, hit, isHex, makeEl, newId, pageToSvg, reorder, resizeScene, SIZES, suggestCaptions, type Align, type El, type ElType, type Scene } from '@/core/studio';
+import { bbox, brandViolations, FONTS, hashtagsFor, hit, makeEl, newId, pageToSvg, reorder, resizeScene, SIZES, snapBox, suggestCaptions, textHeight, unionBox, type Box, type El, type Page as DPage, type Scene } from '@/core/studio';
 import { api, type BrandKit, type Design, type DesignVersion } from '@/data';
 import { useI18n } from '@/i18n';
-import { Badge, Banner, Button, Card, Dialog, Row as HRow, Select, Stack, Text, TextField, useTheme, useWide } from '@/ui';
+import { Badge, Banner, Button, Card, Checkbox, Dialog, Row as HRow, Select, Stack, Text, TextField, useTheme, useWide } from '@/ui';
+import { conform } from '@/core/studioStarters';
 import { Page, useErrorText } from '../common';
-import { canExport, exportDesign, pickImage } from './exportDesign';
+import { Chip } from './controls';
+import { canExport, exportDesign } from './exportDesign';
+import { Inspector } from './Inspector';
+import { BackgroundPanel, BrandPanel, ElementsPanel, LayersPanel, PhotosPanel, TemplatesPanel, TextPanel, type PanelCtx } from './Panels';
 import { qrMatrix } from './qr';
+import { SvgView } from './SvgView';
 
-const ELNAME: Record<ElType, [string, string]> = { text: ['Text', 'نص'], rect: ['Rectangle', 'مستطيل'], ellipse: ['Circle', 'دائرة'], line: ['Line', 'خط'], image: ['Picture', 'صورة'], qr: ['QR code', 'رمز QR'] };
-const num = (v: string, d: number) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+type Mode = 'move' | 'marquee' | null;
+interface DragState { mode: Mode; ids: string[]; start: Scene; orig: Map<string, El>; box: Box | null; moved: boolean; x0: number; y0: number }
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const TABS = ['templates', 'elements', 'text', 'photos', 'background', 'layers', 'brand'] as const;
+type Tab = (typeof TABS)[number];
 
-function ColorPick({ label, value, onChange, palette, free }: { label: string; value: string | undefined; onChange: (v: string) => void; palette: string[]; free: boolean }) {
-  const sw = [...new Set([...palette, '#ffffff', '#000000'])]; const [draft, setDraft] = useState<string | null>(null);
-  return (
-    <Stack gap={1}><Text variant="caption" tone="text-muted">{label}</Text>
-      <HRow gap={1} wrap>{sw.map((c) => <Button key={c} size="sm" variant={value?.toLowerCase() === c.toLowerCase() ? 'primary' : 'secondary'} label={c} accessibilityLabel={`${label} ${c}`} onPress={() => onChange(c)} />)}</HRow>
-      {free ? <TextField label={`${label} hex`} value={draft ?? value ?? ''} onChangeText={(v) => { setDraft(v); if (isHex(v)) onChange(v); }} ltr placeholder="#2f6fb3" /> : null}
-    </Stack>
-  );
+/** A grab point on the selection box. dx/dy are screen pixels since the grab. */
+function Handle({ left, top, size = 14, round, label, onStart, onMove, onEnd }: { left: number; top: number; size?: number; round?: boolean; label: string; onStart: () => void; onMove: (dx: number, dy: number, shift: boolean) => void; onEnd: () => void }) {
+  const pr = useMemo(() => PanResponder.create({ onStartShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false, onPanResponderGrant: () => onStart(), onPanResponderMove: (e, g) => onMove(g.dx, g.dy, !!(e.nativeEvent as unknown as { shiftKey?: boolean }).shiftKey), onPanResponderRelease: () => onEnd(), onPanResponderTerminate: () => onEnd() }), [onStart, onMove, onEnd]);
+  return <View {...pr.panHandlers} accessibilityLabel={label} role="button" style={{ position: 'absolute', left: left - size / 2, top: top - size / 2, width: size, height: size, borderRadius: round ? size / 2 : 3, backgroundColor: '#ffffff', borderWidth: 2, borderColor: '#2f6fb3' }} />;
 }
 
 export function Editor() {
   const { L } = useI18n(); const { c } = useTheme(); const wide = useWide(); const router = useRouter(); const errText = useErrorText(); const id = String(useLocalSearchParams<{ id: string }>().id ?? '');
   const [d, setD] = useState<Design | null>(null); const [me, setMe] = useState<{ admin: boolean; userId: string } | null>(null); const [kit, setKit] = useState<BrandKit | null>(null); const [scene, setScene] = useState<Scene | null>(null);
-  const [pi, setPi] = useState(0); const [sel, setSel] = useState<string | null>(null); const [zoom, setZoom] = useState(1); const [avail, setAvail] = useState(600); const [err, setErr] = useState<string | null>(null); const [status, setStatus] = useState<'saved' | 'saving' | 'unsaved'>('saved');
-  const [dlg, setDlg] = useState<null | 'versions' | 'resize' | 'captions'>(null); const past = useRef<Scene[]>([]); const future = useRef<Scene[]>([]); const [, bump] = useState(0); const lastKey = useRef(''); const lastAt = useRef(0); const ver = useRef(0); const dirty = useRef(false);
-  const sceneRef = useRef<Scene | null>(null); sceneRef.current = scene; const dRef = useRef<Design | null>(null); dRef.current = d;
+  const [pi, setPi] = useState(0); const [sel, setSel] = useState<string[]>([]); const [zoom, setZoom] = useState(1); const [avail, setAvail] = useState(600); const [err, setErr] = useState<string | null>(null); const [status, setStatus] = useState<'saved' | 'saving' | 'unsaved'>('saved');
+  const [tab, setTab] = useState<Tab>('templates'); const [dlg, setDlg] = useState<null | 'versions' | 'resize' | 'captions' | 'export'>(null); const [guides, setGuides] = useState<{ gx: number[]; gy: number[] }>({ gx: [], gy: [] }); const [marquee, setMarquee] = useState<Box | null>(null); const [editing, setEditing] = useState<string | null>(null); const [snapOn, setSnapOn] = useState(true); const [, bump] = useState(0);
+  const past = useRef<Scene[]>([]); const future = useRef<Scene[]>([]); const lastKey = useRef(''); const lastAt = useRef(0); const ver = useRef(0); const dirty = useRef(false); const clip = useRef<El[]>([]); const lastTap = useRef({ id: '', at: 0 });
+  const sceneRef = useRef<Scene | null>(null); sceneRef.current = scene; const dRef = useRef<Design | null>(null); dRef.current = d; const selRef = useRef<string[]>([]); selRef.current = sel; const piRef = useRef(0); piRef.current = pi;
 
-  useEffect(() => { (async () => { try { const [dd, m, ks] = await Promise.all([api.studio.design(id), api.studio.me(), api.studio.kits()]); setD(dd); setScene(dd.scene); ver.current = dd.version; setMe(m); setKit(ks.find((k) => k.id === dd.kit_id) ?? null); } catch (e) { setErr(errText(e)); } })(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { (async () => { try { const [dd, m, ks] = await Promise.all([api.studio.design(id), api.studio.me(), api.studio.kits()]); setD(dd); setScene(dd.scene); ver.current = dd.version; setMe(m); const k = ks.find((x) => x.id === dd.kit_id) ?? null; setKit(k); if (dd.template_id) setTab('layers'); } catch (e) { setErr(errText(e)); } })(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const commit = useCallback((next: Scene, key = '') => {
-    const cur = sceneRef.current; if (!cur) return; const now = Date.now();
-    if (!(key && key === lastKey.current && now - lastAt.current < 1000)) { past.current = [...past.current.slice(-49), cur]; future.current = []; } lastKey.current = key; lastAt.current = now; dirty.current = true; setScene(next); setStatus('unsaved'); bump((n) => n + 1);
-  }, []);
-  const undo = () => { const p = past.current.pop(); if (!p || !sceneRef.current) return; future.current.push(sceneRef.current); lastKey.current = ''; dirty.current = true; setScene(p); setStatus('unsaved'); bump((n) => n + 1); };
-  const redo = () => { const f = future.current.pop(); if (!f || !sceneRef.current) return; past.current.push(sceneRef.current); lastKey.current = ''; dirty.current = true; setScene(f); setStatus('unsaved'); bump((n) => n + 1); };
+  const touch = () => { dirty.current = true; setStatus('unsaved'); bump((n) => n + 1); };
+  const commit = useCallback((next: Scene, key = '') => { const cur = sceneRef.current; if (!cur) return; const now = Date.now(); if (!(key && key === lastKey.current && now - lastAt.current < 1000)) { past.current = [...past.current.slice(-59), cur]; future.current = []; } lastKey.current = key; lastAt.current = now; sceneRef.current = next; setScene(next); touch(); }, []);
+  const undo = () => { const p = past.current.pop(); if (!p || !sceneRef.current) return; future.current.push(sceneRef.current); lastKey.current = ''; sceneRef.current = p; setScene(p); setSel([]); touch(); };
+  const redo = () => { const f = future.current.pop(); if (!f || !sceneRef.current) return; past.current.push(sceneRef.current); lastKey.current = ''; sceneRef.current = f; setScene(f); setSel([]); touch(); };
 
   const persist = useCallback(async (name?: string) => {
     const dd = dRef.current; const sc = sceneRef.current; if (!dd || !sc) return; setStatus('saving'); setErr(null); dirty.current = false;
@@ -46,98 +48,159 @@ export function Editor() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (status !== 'unsaved' || !dirty.current) return; const t = setTimeout(() => void persist(), 1200); return () => clearTimeout(t); }, [scene, status, persist]);
 
-  const isTplCopy = !!d?.template_id; const editableEl = useCallback((e: El) => !e.locked && !(isTplCopy && e.zone === 'locked'), [isTplCopy]);
-  const page = scene?.pages[pi]; const el = page?.els.find((e) => e.id === sel) ?? null; const W = d?.w ?? 1; const H = d?.h ?? 1;
-  const fit = Math.min(avail / W, (wide ? 720 : 520) / H); const scale = Math.max(0.05, fit * zoom);
-  const patchEl = (eid: string, p: Partial<El>, key = '') => { if (!scene) return; commit({ pages: scene.pages.map((pg, i) => (i === pi ? { ...pg, els: pg.els.map((e) => (e.id === eid ? { ...e, ...p } : e)) } : pg)) }, key ? `${key}:${eid}` : ''); };
-  const setEls = (els: El[]) => { if (scene) commit({ pages: scene.pages.map((pg, i) => (i === pi ? { ...pg, els } : pg)) }); };
-  const add = (t: ElType, extra: Partial<El> = {}) => { if (!page || isTplCopy && false) return; const e = { ...makeEl(t, W, H), ...extra }; setEls([...page.els, e]); setSel(e.id); };
+  const tplCopy = !!d?.template_id; const editableEl = useCallback((e: El) => !e.locked && !(tplCopy && e.zone === 'locked'), [tplCopy]);
+  const page: DPage | undefined = scene?.pages[pi]; const W = d?.w ?? 1; const H = d?.h ?? 1; const els = page?.els ?? [];
+  const selEls = els.filter((e) => sel.includes(e.id)); const editableSel = selEls.filter(editableEl);
+  const fit = Math.min(avail / W, (wide ? 640 : 460) / H); const scale = Math.max(0.03, fit * zoom);
 
-  const drag = useRef<{ id: string; ox: number; oy: number; ow: number; oh: number; mode: 'move' | 'resize'; start: Scene; moved: boolean } | null>(null);
-  const live = (eid: string, p: Partial<El>) => { const sc = sceneRef.current; if (!sc) return; const next = { pages: sc.pages.map((pg, i) => (i === pi ? { ...pg, els: pg.els.map((e) => (e.id === eid ? { ...e, ...p } : e)) } : pg)) }; sceneRef.current = next; setScene(next); };
+  const setEls = useCallback((next: El[], key = '') => { const sc = sceneRef.current; if (!sc) return; commit({ pages: sc.pages.map((pg, i) => (i === piRef.current ? { ...pg, els: next } : pg)) }, key); }, [commit]);
+  const setPage = useCallback((p: Partial<DPage>) => { const sc = sceneRef.current; if (!sc) return; commit({ pages: sc.pages.map((pg, i) => { if (i !== piRef.current) return pg; const n = { ...pg, ...p } as DPage; for (const k of Object.keys(n) as (keyof DPage)[]) if (n[k] === undefined) delete n[k]; return n; }) }); }, [commit]);
+  const patchIds = (ids: string[], f: (e: El) => El, key = '') => { const cur = sceneRef.current?.pages[piRef.current]?.els; if (!cur) return; setEls(cur.map((e) => (ids.includes(e.id) && editableEl(e) ? f(e) : e)), key ? `${key}:${ids.join(',')}` : ''); };
+  const add = useCallback((e: El) => { const cur = sceneRef.current?.pages[piRef.current]?.els ?? []; setEls([...cur, e]); setSel([e.id]); }, [setEls]);
+  const removeSel = () => { if (!editableSel.length) return; setEls(els.filter((e) => !editableSel.some((s) => s.id === e.id))); setSel([]); };
+  const duplicateSel = () => { if (!editableSel.length) return; const copies = editableSel.map((e) => ({ ...e, id: newId(), x: e.x + 24, y: e.y + 24, zone: undefined })); setEls([...els, ...copies]); setSel(copies.map((x) => x.id)); };
+  const copySel = () => { clip.current = editableSel.map((e) => ({ ...e })); };
+  const paste = () => { if (!clip.current.length) return; const copies = clip.current.map((e) => ({ ...e, id: newId(), x: e.x + 30, y: e.y + 30, zone: undefined })); clip.current = copies.map((x) => ({ ...x })); setEls([...els, ...copies]); setSel(copies.map((x) => x.id)); };
+  const nudge = (dx: number, dy: number) => patchIds(sel, (e) => ({ ...e, x: e.x + dx, y: e.y + dy }), 'nudge');
+
+  // keyboard shortcuts (web)
+  const kb = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  kb.current = (ev) => {
+    const t = ev.target as HTMLElement | null; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return; const mod = ev.metaKey || ev.ctrlKey; const k = ev.key.toLowerCase(); const step = ev.shiftKey ? 10 : 1;
+    if (mod && k === 'z') { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); } else if (mod && k === 'y') { ev.preventDefault(); redo(); } else if (mod && k === 'd') { ev.preventDefault(); duplicateSel(); } else if (mod && k === 'c') copySel(); else if (mod && k === 'v') paste(); else if (mod && k === 'a') { ev.preventDefault(); setSel(els.filter(editableEl).map((e) => e.id)); }
+    else if (k === 'delete' || k === 'backspace') { ev.preventDefault(); removeSel(); } else if (k === 'escape') { setSel([]); setEditing(null); } else if (k === 'arrowleft') { ev.preventDefault(); nudge(-step, 0); } else if (k === 'arrowright') { ev.preventDefault(); nudge(step, 0); } else if (k === 'arrowup') { ev.preventDefault(); nudge(0, -step); } else if (k === 'arrowdown') { ev.preventDefault(); nudge(0, step); }
+  };
+  useEffect(() => { if (Platform.OS !== 'web') return; const h = (e: KeyboardEvent) => kb.current(e); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, []);
+
+  // canvas gestures ------------------------------------------------------------------------------------------------------------
+  const drag = useRef<DragState | null>(null); const live = (next: El[]) => { const sc = sceneRef.current!; const n = { pages: sc.pages.map((pg, i) => (i === piRef.current ? { ...pg, els: next } : pg)) }; sceneRef.current = n; setScene(n); };
+  const endDrag = () => { const s = drag.current; drag.current = null; setGuides({ gx: [], gy: [] }); if (s?.mode === 'marquee') setMarquee(null); if (s?.moved && s.mode === 'move') { past.current = [...past.current.slice(-59), s.start]; future.current = []; touch(); } else if (s?.moved && s.mode === null) { past.current = [...past.current.slice(-59), s.start]; future.current = []; touch(); } };
   const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
-    onPanResponderGrant: (e) => { const sc = sceneRef.current; if (!sc) return; const pg = sc.pages[pi]!; const t = hit(pg, e.nativeEvent.locationX / scale, e.nativeEvent.locationY / scale); setSel(t?.id ?? null); drag.current = t && editableEl(t) ? { id: t.id, ox: t.x, oy: t.y, ow: t.w, oh: t.h, mode: 'move', start: sc, moved: false } : null; },
-    onPanResponderMove: (_, g) => { const s = drag.current; if (!s) return; if (Math.abs(g.dx) + Math.abs(g.dy) > 2) s.moved = true; if (s.moved) live(s.id, { x: Math.round(s.ox + g.dx / scale), y: Math.round(s.oy + g.dy / scale) }); },
-    onPanResponderRelease: () => { const s = drag.current; drag.current = null; if (s?.moved) { past.current = [...past.current.slice(-49), s.start]; future.current = []; dirty.current = true; setStatus('unsaved'); bump((n) => n + 1); } },
-  }), [scale, pi, editableEl]); // eslint-disable-line react-hooks/exhaustive-deps
-  const handle = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onPanResponderGrant: () => { const sc = sceneRef.current; const e = sc?.pages[pi]?.els.find((x) => x.id === sel); if (!sc || !e) return; drag.current = { id: e.id, ox: e.x, oy: e.y, ow: e.w, oh: e.h, mode: 'resize', start: sc, moved: false }; },
-    onPanResponderMove: (_, g) => { const s = drag.current; if (!s || s.mode !== 'resize') return; s.moved = true; live(s.id, { w: Math.max(10, Math.round(s.ow + g.dx / scale)), h: Math.max(10, Math.round(s.oh + g.dy / scale)) }); },
-    onPanResponderRelease: () => { const s = drag.current; drag.current = null; if (s?.moved) { past.current = [...past.current.slice(-49), s.start]; future.current = []; dirty.current = true; setStatus('unsaved'); bump((n) => n + 1); } },
-  }), [scale, pi, sel]); // eslint-disable-line react-hooks/exhaustive-deps
+    onPanResponderGrant: (e) => {
+      const sc = sceneRef.current; if (!sc) return; const pg = sc.pages[piRef.current]!; const x = e.nativeEvent.locationX / scale; const y = e.nativeEvent.locationY / scale; const shift = !!(e.nativeEvent as unknown as { shiftKey?: boolean }).shiftKey;
+      const t = hit({ ...pg, els: pg.els.filter(editableEl) }, x, y); setEditing(null);
+      if (t) { let ids = selRef.current; if (shift) ids = ids.includes(t.id) ? ids.filter((i) => i !== t.id) : [...ids, t.id]; else if (!ids.includes(t.id)) ids = [t.id]; setSel(ids); const now = Date.now(); const dbl = lastTap.current.id === t.id && now - lastTap.current.at < 400 && t.type === 'text'; lastTap.current = { id: t.id, at: now }; if (dbl) { setEditing(t.id); drag.current = null; return; }
+        drag.current = { mode: 'move', ids, start: sc, orig: new Map(pg.els.filter((q) => ids.includes(q.id)).map((q) => [q.id, q])), box: null, moved: false, x0: x, y0: y }; }
+      else { if (!shift) setSel([]); lastTap.current = { id: '', at: 0 }; drag.current = { mode: 'marquee', ids: [], start: sc, orig: new Map(), box: null, moved: false, x0: x, y0: y }; }
+    },
+    onPanResponderMove: (_, g) => {
+      const s = drag.current; if (!s) return; const dx = g.dx / scale; const dy = g.dy / scale; if (!s.moved && Math.abs(g.dx) + Math.abs(g.dy) < 3) return; s.moved = true; const pg = s.start.pages[piRef.current]!;
+      if (s.mode === 'marquee') { const b: Box = { x: Math.min(s.x0, s.x0 + dx), y: Math.min(s.y0, s.y0 + dy), w: Math.abs(dx), h: Math.abs(dy) }; setMarquee(b); setSel(pg.els.filter((q) => editableEl(q) && (() => { const qb = bbox(q); return qb.x < b.x + b.w && qb.x + qb.w > b.x && qb.y < b.y + b.h && qb.y + qb.h > b.y; })()).map((q) => q.id)); return; }
+      const moving = [...s.orig.values()]; if (!moving.length) return; let sx = dx; let sy = dy;
+      if (snapOn) { const base = unionBox(moving.map(bbox)); const others = pg.els.filter((q) => !s.orig.has(q.id)).map(bbox); const sn = snapBox({ ...base, x: base.x + dx, y: base.y + dy }, others, W, H, 8 / scale); sx += sn.dx; sy += sn.dy; setGuides({ gx: sn.gx, gy: sn.gy }); }
+      live(pg.els.map((q) => (s.orig.has(q.id) ? { ...q, x: Math.round((s.orig.get(q.id)!.x + sx) * 100) / 100, y: Math.round((s.orig.get(q.id)!.y + sy) * 100) / 100 } : q)));
+    },
+    onPanResponderRelease: endDrag, onPanResponderTerminate: endDrag,
+  }), [scale, snapOn, W, H, editableEl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const palette = (kit?.colors ?? []).map((x) => x.hex); const brandOnly = !!kit?.brand_only; const fonts = brandOnly ? (kit?.fonts ?? []) : [...new Set([...(kit?.fonts ?? []), ...FONTS])];
+  // single-element resize / rotate
+  const hs = useRef<{ el: El; start: Scene } | null>(null); const hStart = useCallback(() => { const sc = sceneRef.current; const e = sc?.pages[piRef.current]?.els.find((q) => q.id === selRef.current[0]); if (sc && e) hs.current = { el: e, start: sc }; }, []);
+  const hEnd = useCallback(() => { const s = hs.current; hs.current = null; setGuides({ gx: [], gy: [] }); if (s) { past.current = [...past.current.slice(-59), s.start]; future.current = []; touch(); } }, []);
+  const liveEl = (id: string, p: Partial<El>) => { const cur = sceneRef.current!.pages[piRef.current]!.els; live(cur.map((q) => (q.id === id ? { ...q, ...p } : q))); };
+  const resizeHandle = (hx: -1 | 0 | 1, hy: -1 | 0 | 1) => (dx: number, dy: number, shift: boolean) => {
+    const s = hs.current; if (!s) return; const e = s.el; const r = ((e.rot ?? 0) * Math.PI) / 180; const ldx = (dx * Math.cos(r) + dy * Math.sin(r)) / scale; const ldy = (-dx * Math.sin(r) + dy * Math.cos(r)) / scale; const h0 = e.type === 'text' ? textHeight(e) : e.h; const corner = hx !== 0 && hy !== 0; const keep = (corner && e.type !== 'line') !== shift && e.type !== 'line' && corner;
+    let nw = hx ? Math.max(10, e.w + hx * ldx) : e.w; let nh = hy ? Math.max(10, h0 + hy * ldy) : h0; if (keep || (corner && e.type === 'text')) { const k = Math.max(nw / e.w, nh / h0); nw = e.w * k; nh = h0 * k; }
+    const cx = e.x + e.w / 2 + (Math.cos(r) * hx * (nw - e.w) / 2 - Math.sin(r) * hy * (nh - h0) / 2); const cy = e.y + h0 / 2 + (Math.sin(r) * hx * (nw - e.w) / 2 + Math.cos(r) * hy * (nh - h0) / 2); const p: Partial<El> = { w: Math.round(nw * 100) / 100, h: e.type === 'text' ? e.h : Math.round(nh * 100) / 100, x: Math.round((cx - nw / 2) * 100) / 100, y: Math.round((cy - nh / 2) * 100) / 100 };
+    if (e.type === 'text' && corner) { p.size = Math.max(6, Math.round((e.size ?? 32) * (nw / e.w))); p.h = Math.round(e.h * (nw / e.w)); } liveEl(e.id, p);
+  };
+  const rotateHandle = (dx: number, dy: number, shift: boolean) => { const s = hs.current; if (!s) return; const e = s.el; const h0 = e.type === 'text' ? textHeight(e) : e.h; const cx = e.x + e.w / 2; const cy = e.y + h0 / 2; const r = ((e.rot ?? 0) * Math.PI) / 180; const sx = cx + Math.sin(r) * (h0 / 2 + 28 / scale); const sy = cy - Math.cos(r) * (h0 / 2 + 28 / scale); const px = sx + dx / scale; const py = sy + dy / scale; let a = (Math.atan2(py - cy, px - cx) * 180) / Math.PI + 90; a = ((a + 540) % 360) - 180; const near = Math.round(a / 15) * 15; if (shift || Math.abs(a - near) < 4) a = near; liveEl(e.id, { rot: Math.round(a) }); };
+
+  const applyStarter = (sc0: Scene, sw: number, sh: number) => { const sc = kit?.brand_only ? conform(sc0, kit.colors.map((x) => x.hex)) : sc0; const r = resizeScene(sc, sw, sh, W, H).pages[0]!; const cur = sceneRef.current!.pages[piRef.current]!; commit({ pages: sceneRef.current!.pages.map((pg, i) => (i === piRef.current ? { ...cur, ...r, id: cur.id } : pg)) }); setSel([]); };
+
+  const palette = (kit?.colors ?? []).map((x) => x.hex); const brandOnly = !!kit?.brand_only; const fonts = brandOnly ? (kit?.fonts ?? []) : [...new Set([...(kit?.fonts ?? []), ...FONTS])]; const free = !brandOnly;
   const bad = kit?.brand_only && scene ? brandViolations(scene, palette, kit.fonts) : [];
-  const svg = useMemo(() => (page ? pageToSvg(page, W, H, qrMatrix) : ''), [page, W, H]);
+  const xml = useMemo(() => (page ? pageToSvg(page, W, H, qrMatrix) : ''), [page, W, H]);
   const title = d?.name ?? L({ en: 'Design', ar: 'تصميم' });
   if (!d || !scene || !page) return <Page title={title}>{err ? <Banner tone="danger" body={err} /> : <Text>…</Text>}</Page>;
   const tplAdmin = !!me?.admin && d.is_template; const mayZone = tplAdmin || (!!me?.admin && !d.template_id);
-
-  const props = el ? (
-    <Card style={{ gap: 8 }}>
-      <Text variant="h3" level={2}>{L({ en: ELNAME[el.type][0], ar: ELNAME[el.type][1] })}{!editableEl(el) ? ` · ${L({ en: 'locked', ar: 'مقفل' })}` : ''}</Text>
-      {editableEl(el) ? <Stack gap={2}>
-        <HRow gap={2} wrap>{(['x', 'y', 'w', 'h'] as const).map((k) => <View key={k} style={{ width: 82 }}><TextField label={k === 'x' ? 'X' : k === 'y' ? 'Y' : k === 'w' ? L({ en: 'Width', ar: 'العرض' }) : L({ en: 'Height', ar: 'الارتفاع' })} value={String(el[k])} onChangeText={(v) => patchEl(el.id, { [k]: num(v, el[k]) }, k)} ltr inputMode="numeric" /></View>)}
-          <View style={{ width: 82 }}><TextField label={L({ en: 'Rotate', ar: 'تدوير' })} value={String(el.rot ?? 0)} onChangeText={(v) => patchEl(el.id, { rot: num(v, 0) }, 'rot')} ltr inputMode="numeric" /></View><View style={{ width: 82 }}><TextField label={L({ en: 'Opacity %', ar: 'الشفافية %' })} value={String(Math.round((el.opacity ?? 1) * 100))} onChangeText={(v) => patchEl(el.id, { opacity: Math.max(0, Math.min(1, num(v, 100) / 100)) }, 'op')} ltr inputMode="numeric" /></View></HRow>
-        {el.type === 'text' ? <>
-          <TextField label={L({ en: 'Text', ar: 'النص' })} value={el.text ?? ''} onChangeText={(v) => patchEl(el.id, { text: v }, 'text')} multiline testID="el-text" />
-          <HRow gap={2} wrap><View style={{ minWidth: 150, flex: 1 }}><Select label={L({ en: 'Font', ar: 'الخط' })} value={el.font ?? 'Inter'} onChange={(v) => patchEl(el.id, { font: v })} options={fonts.map((f) => ({ value: f, label: f }))} /></View><View style={{ width: 82 }}><TextField label={L({ en: 'Size', ar: 'الحجم' })} value={String(el.size ?? 32)} onChangeText={(v) => patchEl(el.id, { size: Math.max(6, Math.min(600, num(v, 32))) }, 'size')} ltr inputMode="numeric" /></View></HRow>
-          <HRow gap={2} wrap><View style={{ minWidth: 110, flex: 1 }}><Select label={L({ en: 'Weight', ar: 'السماكة' })} value={String(el.weight ?? 400)} onChange={(v) => patchEl(el.id, { weight: Number(v) })} options={[{ value: '400', label: L({ en: 'Regular', ar: 'عادي' }) }, { value: '700', label: L({ en: 'Bold', ar: 'عريض' }) }]} /></View><View style={{ minWidth: 110, flex: 1 }}><Select label={L({ en: 'Align', ar: 'المحاذاة' })} value={el.align ?? 'left'} onChange={(v) => patchEl(el.id, { align: v as El['align'] })} options={[{ value: 'left', label: L({ en: 'Left', ar: 'يسار' }) }, { value: 'center', label: L({ en: 'Centre', ar: 'وسط' }) }, { value: 'right', label: L({ en: 'Right', ar: 'يمين' }) }]} /></View>
-            <View style={{ minWidth: 110, flex: 1 }}><Select label={L({ en: 'Direction', ar: 'الاتجاه' })} value={el.dir ?? 'ltr'} onChange={(v) => patchEl(el.id, { dir: v as 'ltr' | 'rtl' })} options={[{ value: 'ltr', label: L({ en: 'Left to right', ar: 'يسار إلى يمين' }) }, { value: 'rtl', label: L({ en: 'Right to left', ar: 'يمين إلى يسار' }) }]} /></View></HRow>
-          <ColorPick label={L({ en: 'Text colour', ar: 'لون النص' })} value={el.color} onChange={(v) => patchEl(el.id, { color: v })} palette={palette} free={!brandOnly} /></> : null}
-        {el.type === 'rect' || el.type === 'ellipse' ? <><ColorPick label={L({ en: 'Fill', ar: 'التعبئة' })} value={el.fill} onChange={(v) => patchEl(el.id, { fill: v })} palette={palette} free={!brandOnly} />{el.type === 'rect' ? <View style={{ width: 110 }}><TextField label={L({ en: 'Corner radius', ar: 'استدارة الزوايا' })} value={String(el.radius ?? 0)} onChangeText={(v) => patchEl(el.id, { radius: Math.max(0, num(v, 0)) }, 'rad')} ltr inputMode="numeric" /></View> : null}</> : null}
-        {el.type === 'line' ? <ColorPick label={L({ en: 'Line colour', ar: 'لون الخط' })} value={el.stroke} onChange={(v) => patchEl(el.id, { stroke: v })} palette={palette} free={!brandOnly} /> : null}
-        {el.type === 'qr' ? <TextField label={L({ en: 'Link or text in the code', ar: 'الرابط أو النص داخل الرمز' })} value={el.data ?? ''} onChangeText={(v) => patchEl(el.id, { data: v.slice(0, 300) }, 'qr')} ltr /> : null}
-        {el.type === 'image' ? <Button size="sm" variant="secondary" label={L({ en: 'Choose picture', ar: 'اختر صورة' })} onPress={() => void pickImage().then((s) => s && patchEl(el.id, { src: s }))} /> : null}
-        <HRow gap={1} wrap>{(['left', 'hcenter', 'right', 'top', 'vcenter', 'bottom'] as Align[]).map((a) => <Button key={a} size="sm" variant="ghost" label={({ left: L({ en: 'Align left', ar: 'محاذاة يسار' }), hcenter: L({ en: 'Centre across', ar: 'توسيط أفقي' }), right: L({ en: 'Align right', ar: 'محاذاة يمين' }), top: L({ en: 'Align top', ar: 'محاذاة أعلى' }), vcenter: L({ en: 'Centre down', ar: 'توسيط رأسي' }), bottom: L({ en: 'Align bottom', ar: 'محاذاة أسفل' }) })[a]} onPress={() => { const n = alignEl(el, a, W, H); patchEl(el.id, { x: n.x, y: n.y }); }} />)}</HRow>
-        <HRow gap={1} wrap>{(['front', 'up', 'down', 'back'] as const).map((o) => <Button key={o} size="sm" variant="ghost" label={({ front: L({ en: 'To front', ar: 'إلى الأمام' }), up: L({ en: 'Forward', ar: 'للأمام' }), down: L({ en: 'Backward', ar: 'للخلف' }), back: L({ en: 'To back', ar: 'إلى الخلف' }) })[o]} onPress={() => setEls(reorder(page.els, el.id, o))} />)}
-          <Button size="sm" variant="ghost" label={L({ en: 'Duplicate', ar: 'تكرار' })} onPress={() => { const n = { ...el, id: newId(), x: el.x + 20, y: el.y + 20, zone: undefined }; setEls([...page.els, n]); setSel(n.id); }} /><Button size="sm" variant="ghost" label={L({ en: 'Delete element', ar: 'حذف العنصر' })} onPress={() => { setEls(page.els.filter((x) => x.id !== el.id)); setSel(null); }} testID="el-delete" /></HRow>
-      </Stack> : null}
-      <HRow gap={2} wrap>{!(isTplCopy && el.zone === 'locked') ? <Button size="sm" variant="secondary" label={el.locked ? L({ en: 'Unlock element', ar: 'فك القفل' }) : L({ en: 'Lock element', ar: 'قفل العنصر' })} onPress={() => patchEl(el.id, { locked: !el.locked })} /> : null}
-        {mayZone ? <View style={{ minWidth: 190 }}><Select label={L({ en: 'Template zone', ar: 'منطقة القالب' })} value={el.zone ?? ''} onChange={(v) => patchEl(el.id, { zone: v ? (v as 'locked' | 'editable') : undefined })} placeholder={L({ en: 'Not set', ar: 'غير محدد' })} options={[{ value: 'locked', label: L({ en: 'Locked for staff', ar: 'مقفلة للموظفين' }) }, { value: 'editable', label: L({ en: 'Editable by staff', ar: 'قابلة للتعديل' }) }]} /></View> : null}</HRow>
-    </Card>) : null;
+  const ctx: PanelCtx = { W, H, page, kit, palette, fonts, free, tplCopy, sel, bad, add, setPage, applyStarter, setEls: (n) => setEls(n), select: setSel, patchSel: (p) => patchIds(sel, (e) => ({ ...e, ...p })), selEls };
+  const single = selEls.length === 1 ? selEls[0]! : null; const ub = selEls.length ? unionBox(selEls.map(bbox)) : null; const ed = editing ? els.find((e) => e.id === editing) : null;
+  const TABNAME: Record<Tab, [string, string]> = { templates: ['Layouts', 'تخطيطات'], elements: ['Elements', 'عناصر'], text: ['Text', 'نص'], photos: ['Photos', 'صور'], background: ['Background', 'الخلفية'], layers: ['Layers', 'الطبقات'], brand: ['Brand', 'العلامة'] };
+  const panel = tab === 'templates' ? <TemplatesPanel ctx={ctx} /> : tab === 'elements' ? <ElementsPanel ctx={ctx} /> : tab === 'text' ? <TextPanel ctx={ctx} /> : tab === 'photos' ? <PhotosPanel ctx={ctx} /> : tab === 'background' ? <BackgroundPanel ctx={ctx} /> : tab === 'layers' ? <LayersPanel ctx={ctx} /> : <BrandPanel ctx={ctx} />;
 
   return (
     <Page title={title} actions={<HRow gap={2} wrap><Badge tone={status === 'saved' ? 'success' : status === 'saving' ? 'info' : 'warning'} label={status === 'saved' ? L({ en: 'Saved', ar: 'تم الحفظ' }) : status === 'saving' ? L({ en: 'Saving…', ar: 'جارٍ الحفظ…' }) : L({ en: 'Unsaved', ar: 'غير محفوظ' })} /><Button variant="secondary" label={L({ en: 'Back to designs', ar: 'العودة للتصاميم' })} onPress={() => router.push('/crm/studio' as never)} /></HRow>}>
       {err ? <Banner tone="danger" body={err} /> : null}
-      {isTplCopy ? <Banner tone="info" body={L({ en: 'This design came from a template. Locked parts cannot be changed; edit the open parts.', ar: 'جاء هذا التصميم من قالب. لا يمكن تغيير الأجزاء المقفلة؛ عدّل الأجزاء المفتوحة.' })} /> : null}
+      {tplCopy ? <Banner tone="info" body={L({ en: 'This design came from a template. Locked parts cannot be changed; edit the open parts.', ar: 'جاء هذا التصميم من قالب. لا يمكن تغيير الأجزاء المقفلة؛ عدّل الأجزاء المفتوحة.' })} /> : null}
       {d.is_template ? <Banner tone="warning" body={L({ en: 'You are editing a template. Mark each element as locked or editable for staff.', ar: 'أنت تعدّل قالبا. حدد كل عنصر كمقفل أو قابل للتعديل للموظفين.' })} /> : null}
-      {bad.length ? <Banner tone="warning" title={L({ en: 'Outside the brand kit', ar: 'خارج هوية العلامة' })} body={bad.join(', ')} /> : null}
       <HRow gap={2} wrap>
-        <TextField label={L({ en: 'Design name', ar: 'اسم التصميم' })} value={d.name} onChangeText={(v) => { setD({ ...d, name: v }); dirty.current = true; setStatus('unsaved'); }} />
+        <View style={{ minWidth: 200 }}><TextField label={L({ en: 'Design name', ar: 'اسم التصميم' })} value={d.name} onChangeText={(v) => { setD({ ...d, name: v }); touch(); }} /></View>
         <Button size="sm" variant="secondary" label={L({ en: 'Undo', ar: 'تراجع' })} disabled={!past.current.length} onPress={undo} testID="undo" /><Button size="sm" variant="secondary" label={L({ en: 'Redo', ar: 'إعادة' })} disabled={!future.current.length} onPress={redo} />
-        <Button size="sm" variant="secondary" label={L({ en: 'Zoom out', ar: 'تصغير' })} onPress={() => setZoom(Math.max(0.3, zoom - 0.2))} /><Button size="sm" variant="secondary" label={L({ en: 'Zoom in', ar: 'تكبير' })} onPress={() => setZoom(Math.min(3, zoom + 0.2))} />
+        <Button size="sm" variant="secondary" label={L({ en: 'Zoom out', ar: 'تصغير' })} onPress={() => setZoom(clamp(zoom - 0.2, 0.2, 4))} /><Text variant="caption">{Math.round(scale * 100)}%</Text><Button size="sm" variant="secondary" label={L({ en: 'Zoom in', ar: 'تكبير' })} onPress={() => setZoom(clamp(zoom + 0.2, 0.2, 4))} /><Button size="sm" variant="ghost" label={L({ en: 'Fit', ar: 'ملاءمة' })} onPress={() => setZoom(1)} />
+        <Chip label={L({ en: 'Snap', ar: 'التقاط' })} a11y={L({ en: 'Snap to guides', ar: 'الالتقاط بالأدلة' })} on={snapOn} onPress={() => setSnapOn(!snapOn)} />
         <Button size="sm" variant="secondary" label={L({ en: 'Versions', ar: 'النسخ' })} onPress={() => setDlg('versions')} testID="open-versions" /><Button size="sm" variant="secondary" label={L({ en: 'Resize', ar: 'تغيير المقاس' })} onPress={() => setDlg('resize')} /><Button size="sm" variant="secondary" label={L({ en: 'Caption ideas', ar: 'أفكار للنص' })} onPress={() => setDlg('captions')} />
         {me?.admin && !d.template_id ? <Button size="sm" variant="secondary" label={d.is_template ? L({ en: 'Stop being a template', ar: 'إلغاء كقالب' }) : L({ en: 'Save as template', ar: 'حفظ كقالب' })} onPress={() => void (async () => { try { await persist(); await api.studio.setTemplate(d.id, !d.is_template); setD({ ...d, is_template: !d.is_template }); } catch (e) { setErr(errText(e)); } })()} testID="toggle-template" /> : null}
+        <Button size="sm" label={L({ en: 'Download', ar: 'تنزيل' })} onPress={() => setDlg('export')} testID="open-export" />
       </HRow>
-      <HRow gap={2} wrap>{(['png', 'jpg', 'svg', 'pdf'] as const).map((k) => <Button key={k} size="sm" variant="ghost" label={`${L({ en: 'Export', ar: 'تصدير' })} ${k.toUpperCase()}`} disabled={!canExport()} onPress={() => void exportDesign(k, scene, pi, W, H, d.name).catch((e) => setErr(String(e.message ?? e)))} testID={`export-${k}`} />)}{!canExport() ? <Text variant="caption" tone="text-muted">{L({ en: 'Export works in the web app.', ar: 'التصدير متاح في تطبيق الويب.' })}</Text> : null}</HRow>
-      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 16, alignItems: 'flex-start' }}>
-        <View style={{ width: wide ? 150 : '100%' }}><Card style={{ gap: 6 }}><Text variant="h3" level={2}>{L({ en: 'Add', ar: 'إضافة' })}</Text>
-          <HRow gap={1} wrap>{(['text', 'rect', 'ellipse', 'line', 'image', 'qr'] as ElType[]).map((t) => <Button key={t} size="sm" variant="secondary" label={`${L({ en: 'Add', ar: 'إضافة' })} ${L({ en: ELNAME[t][0], ar: ELNAME[t][1] }).toLowerCase()}`} onPress={() => add(t, t === 'text' ? { font: kit?.fonts[0] ?? 'Inter', color: palette[2] ?? '#111111' } : t === 'rect' || t === 'ellipse' ? { fill: palette[0] ?? '#2f6fb3' } : {})} />)}</HRow>
-          <Text variant="h3" level={2}>{L({ en: 'Background', ar: 'الخلفية' })}</Text><ColorPick label={L({ en: 'Page colour', ar: 'لون الصفحة' })} value={page.bg} onChange={(v) => commit({ pages: scene.pages.map((p, i) => (i === pi ? { ...p, bg: v } : p)) })} palette={palette} free={!brandOnly} /></Card></View>
-        <View style={{ flex: 1, minWidth: 0, width: wide ? undefined : '100%', gap: 8 }} onLayout={(e: LayoutChangeEvent) => setAvail(Math.max(200, e.nativeEvent.layout.width - 8))}>
-          <HRow gap={2} wrap>{scene.pages.map((p, i) => <Button key={p.id} size="sm" variant={i === pi ? 'primary' : 'secondary'} label={`${L({ en: 'Page', ar: 'صفحة' })} ${i + 1}`} onPress={() => { setPi(i); setSel(null); }} />)}<Button size="sm" variant="ghost" label={L({ en: 'Add page', ar: 'إضافة صفحة' })} onPress={() => { commit({ pages: [...scene.pages, { id: newId('p'), bg: '#ffffff', els: [] }] }); setPi(scene.pages.length); }} />{scene.pages.length > 1 ? <Button size="sm" variant="ghost" label={L({ en: 'Delete page', ar: 'حذف الصفحة' })} onPress={() => { commit({ pages: scene.pages.filter((_, i) => i !== pi) }); setPi(Math.max(0, pi - 1)); }} /> : null}</HRow>
-          <View style={{ overflow: 'scroll' as never, maxWidth: '100%', backgroundColor: c['surface-2'], padding: 4 }}>
-            <View style={{ width: W * scale, height: H * scale }} role="group" accessibilityLabel={L({ en: 'Design canvas', ar: 'لوحة التصميم' })} testID="canvas">
-              <SvgXml xml={svg} width={W * scale} height={H * scale} pointerEvents="none" />
+      {(() => { const leftCol = (
+        <View style={{ width: wide ? 300 : '100%', gap: 8 }}>
+          <HRow gap={1} wrap>{TABS.map((k) => <Chip key={k} label={L({ en: TABNAME[k][0], ar: TABNAME[k][1] })} on={tab === k} onPress={() => setTab(k)} />)}</HRow>
+          <Card style={{ gap: 8, maxHeight: wide ? 640 : undefined }}>{panel}</Card>
+        </View>
+); const centerCol = (
+        <View style={{ flex: 1, minWidth: 0, width: wide ? undefined : '100%', gap: 8 }} onLayout={(e: LayoutChangeEvent) => setAvail(Math.max(200, e.nativeEvent.layout.width - 24))}>
+          <HRow gap={1} wrap>
+            <Button size="sm" variant="ghost" label={L({ en: 'Duplicate', ar: 'تكرار' })} disabled={!editableSel.length} onPress={duplicateSel} /><Button size="sm" variant="ghost" label={L({ en: 'Delete', ar: 'حذف' })} accessibilityLabel={L({ en: 'Delete selected', ar: 'حذف المحدد' })} disabled={!editableSel.length} onPress={removeSel} testID="el-delete" />
+            <Button size="sm" variant="ghost" label={L({ en: 'To front', ar: 'إلى الأمام' })} disabled={!single || !editableEl(single)} onPress={() => single && setEls(reorder(els, single.id, 'front'))} /><Button size="sm" variant="ghost" label={L({ en: 'To back', ar: 'إلى الخلف' })} disabled={!single || !editableEl(single)} onPress={() => single && setEls(reorder(els, single.id, 'back'))} />
+            <Button size="sm" variant="ghost" label={L({ en: 'Select all', ar: 'تحديد الكل' })} onPress={() => setSel(els.filter(editableEl).map((e) => e.id))} /><Text variant="caption" tone="text-muted">{L({ en: 'Shift-click to add. Arrow keys nudge. Double-click text to type.', ar: 'Shift لإضافة. الأسهم للتحريك. نقر مزدوج على النص للكتابة.' })}</Text>
+          </HRow>
+          <View style={{ overflow: 'scroll' as never, maxWidth: '100%', backgroundColor: c['surface-2'], padding: 12, alignItems: 'center' }}>
+            <View style={{ width: W * scale, height: H * scale, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 8 }} role="group" accessibilityLabel={L({ en: 'Design canvas', ar: 'لوحة التصميم' })} testID="canvas">
+              <SvgView xml={xml} width={W * scale} height={H * scale} />
               <View style={{ position: 'absolute', left: 0, top: 0, width: W * scale, height: H * scale }} {...pan.panHandlers}>
-                {el ? <View pointerEvents="none" style={{ position: 'absolute', left: el.x * scale - 1, top: Math.min(el.y, el.y + el.h) * scale - 1, width: el.w * scale + 2, height: Math.max(el.h, 2) * scale + 2, borderWidth: 2, borderColor: '#2f6fb3', borderStyle: 'dashed' }} /> : null}
-                {el && el.type !== 'line' && editableEl(el) ? <View {...handle.panHandlers} accessibilityLabel={L({ en: 'Resize', ar: 'تغيير الحجم' })} style={{ position: 'absolute', left: (el.x + el.w) * scale - 9, top: (el.y + el.h) * scale - 9, width: 18, height: 18, borderRadius: 9, backgroundColor: '#2f6fb3', borderWidth: 2, borderColor: '#ffffff' }} /> : null}
+                {guides.gx.map((x) => <View key={`gx${x}`} pointerEvents="none" style={{ position: 'absolute', left: x * scale, top: 0, width: 1, height: H * scale, backgroundColor: '#ec4899' }} />)}
+                {guides.gy.map((y) => <View key={`gy${y}`} pointerEvents="none" style={{ position: 'absolute', top: y * scale, left: 0, height: 1, width: W * scale, backgroundColor: '#ec4899' }} />)}
+                {marquee ? <View pointerEvents="none" style={{ position: 'absolute', left: marquee.x * scale, top: marquee.y * scale, width: marquee.w * scale, height: marquee.h * scale, borderWidth: 1, borderColor: '#2f6fb3', backgroundColor: 'rgba(47,111,179,0.12)' }} /> : null}
+                {selEls.length > 1 && ub ? <View pointerEvents="none" style={{ position: 'absolute', left: ub.x * scale, top: ub.y * scale, width: ub.w * scale, height: ub.h * scale, borderWidth: 2, borderColor: '#2f6fb3', borderStyle: 'dashed' }} /> : null}
+                {selEls.length > 1 ? selEls.map((e) => { const b = bbox(e); return <View key={e.id} pointerEvents="none" style={{ position: 'absolute', left: b.x * scale, top: b.y * scale, width: b.w * scale, height: b.h * scale, borderWidth: 1, borderColor: '#2f6fb3' }} />; }) : null}
+                {single ? (() => { const h0 = single.type === 'text' ? textHeight(single) : single.h; const w = Math.abs(single.w) * scale; const h = Math.max(Math.abs(h0), 2) * scale; const ok = editableEl(single) && single.type !== 'line'; const lockedLook = !editableEl(single);
+                  return <View style={{ position: 'absolute', left: Math.min(single.x, single.x + single.w) * scale, top: Math.min(single.y, single.y + h0) * scale, width: w, height: h, transform: [{ rotate: `${single.rot ?? 0}deg` }], borderWidth: 2, borderColor: lockedLook ? '#9ca3af' : '#2f6fb3', borderStyle: lockedLook ? 'dashed' : 'solid' }} pointerEvents="box-none">
+                    {ok ? <>
+                      <Handle left={-1} top={-1} label={L({ en: 'Resize top left', ar: 'تغيير الحجم أعلى اليسار' })} onStart={hStart} onMove={resizeHandle(-1, -1)} onEnd={hEnd} /><Handle left={w - 1} top={-1} label={L({ en: 'Resize top right', ar: 'تغيير الحجم أعلى اليمين' })} onStart={hStart} onMove={resizeHandle(1, -1)} onEnd={hEnd} />
+                      <Handle left={-1} top={h - 1} label={L({ en: 'Resize bottom left', ar: 'تغيير الحجم أسفل اليسار' })} onStart={hStart} onMove={resizeHandle(-1, 1)} onEnd={hEnd} /><Handle left={w - 1} top={h - 1} label={L({ en: 'Resize bottom right', ar: 'تغيير الحجم أسفل اليمين' })} onStart={hStart} onMove={resizeHandle(1, 1)} onEnd={hEnd} />
+                      <Handle left={w / 2} top={-1} size={12} label={L({ en: 'Resize top', ar: 'تغيير الحجم من الأعلى' })} onStart={hStart} onMove={resizeHandle(0, -1)} onEnd={hEnd} /><Handle left={w / 2} top={h - 1} size={12} label={L({ en: 'Resize bottom', ar: 'تغيير الحجم من الأسفل' })} onStart={hStart} onMove={resizeHandle(0, 1)} onEnd={hEnd} />
+                      <Handle left={-1} top={h / 2} size={12} label={L({ en: 'Resize left', ar: 'تغيير الحجم من اليسار' })} onStart={hStart} onMove={resizeHandle(-1, 0)} onEnd={hEnd} /><Handle left={w - 1} top={h / 2} size={12} label={L({ en: 'Resize right', ar: 'تغيير الحجم من اليمين' })} onStart={hStart} onMove={resizeHandle(1, 0)} onEnd={hEnd} />
+                      <Handle left={w / 2} top={-28} round size={18} label={L({ en: 'Rotate', ar: 'تدوير' })} onStart={hStart} onMove={rotateHandle} onEnd={hEnd} /></> : null}</View>; })() : null}
+                {ed ? <TextInput autoFocus multiline value={ed.text ?? ''} onChangeText={(v) => patchIds([ed.id], (e) => ({ ...e, text: v }), 'text')} onBlur={() => setEditing(null)} accessibilityLabel={L({ en: 'Edit text on the design', ar: 'تحرير النص على التصميم' })}
+                  style={{ position: 'absolute', left: ed.x * scale, top: ed.y * scale, width: ed.w * scale, minHeight: textHeight(ed) * scale, fontSize: (ed.size ?? 32) * scale, fontWeight: String(ed.weight ?? 400) as '400', fontFamily: ed.font ?? 'Inter', color: ed.color ?? '#111111', textAlign: ed.align ?? 'left', padding: 0, margin: 0, backgroundColor: 'rgba(255,255,255,0.6)', borderWidth: 1, borderColor: '#2f6fb3', lineHeight: (ed.size ?? 32) * (ed.lh ?? 1.2) * scale, transform: [{ rotate: `${ed.rot ?? 0}deg` }], outlineStyle: 'none' } as never} /> : null}
               </View>
             </View>
           </View>
+          <HRow gap={2} wrap>{scene.pages.map((p, i) => <View key={p.id} style={{ gap: 4 }}><Button size="sm" variant={i === pi ? 'primary' : 'secondary'} label={`${L({ en: 'Page', ar: 'صفحة' })} ${i + 1}`} onPress={() => { setPi(i); setSel([]); }} /></View>)}
+            <Button size="sm" variant="ghost" label={L({ en: 'Add page', ar: 'إضافة صفحة' })} onPress={() => { commit({ pages: [...scene.pages, { id: newId('p'), bg: '#ffffff', els: [] }] }); setPi(scene.pages.length); setSel([]); }} />
+            <Button size="sm" variant="ghost" label={L({ en: 'Duplicate page', ar: 'تكرار الصفحة' })} onPress={() => { const cp: DPage = { ...structuredClone(page), id: newId('p'), els: page.els.map((e) => ({ ...structuredClone(e), id: newId(), zone: undefined })) }; const pages = [...scene.pages]; pages.splice(pi + 1, 0, cp); commit({ pages }); setPi(pi + 1); setSel([]); }} />
+            {pi > 0 ? <Button size="sm" variant="ghost" label={L({ en: 'Move page left', ar: 'نقل الصفحة لليسار' })} onPress={() => { const pages = [...scene.pages]; [pages[pi - 1], pages[pi]] = [pages[pi]!, pages[pi - 1]!]; commit({ pages }); setPi(pi - 1); }} /> : null}
+            {scene.pages.length > 1 ? <Button size="sm" variant="ghost" label={L({ en: 'Delete page', ar: 'حذف الصفحة' })} onPress={() => { commit({ pages: scene.pages.filter((_, i) => i !== pi) }); setPi(Math.max(0, pi - 1)); setSel([]); }} /> : null}</HRow>
         </View>
+); const rightCol = (
         <View style={{ width: wide ? 330 : '100%', gap: 12 }}>
-          {props}
-          <Card style={{ gap: 6 }}><Text variant="h3" level={2}>{L({ en: 'Layers', ar: 'الطبقات' })}</Text>{[...page.els].reverse().map((e) => <Button key={e.id} size="sm" variant={e.id === sel ? 'primary' : 'ghost'} label={`${e.name ?? L({ en: ELNAME[e.type][0], ar: ELNAME[e.type][1] })}${e.type === 'text' ? `: ${(e.text ?? '').slice(0, 18)}` : ''}${e.zone ? ` · ${e.zone === 'locked' ? '🔒' : '✎'}` : ''}`} accessibilityLabel={`${L({ en: 'Layer', ar: 'طبقة' })} ${e.name ?? L({ en: ELNAME[e.type][0], ar: ELNAME[e.type][1] })} ${e.type === 'text' ? (e.text ?? '').slice(0, 18) : ''}`} onPress={() => setSel(e.id)} />)}{page.els.length === 0 ? <Text tone="text-muted">{L({ en: 'Nothing on this page yet. Add text, a shape or a picture.', ar: 'لا شيء في هذه الصفحة بعد. أضف نصا أو شكلا أو صورة.' })}</Text> : null}</Card>
+          {selEls.length ? <Inspector els={selEls} ids={sel} all={els} ctx={{ palette, fonts, free, mayZone, tplCopy, W, H }} patch={(p, key) => patchIds(sel, (e) => ({ ...e, ...p }), key)} patchAll={(f) => patchIds(sel, f)} setAll={(n) => setEls(n)} />
+            : <Card style={{ gap: 6 }}><Text variant="h3" level={2}>{L({ en: 'This page', ar: 'هذه الصفحة' })}</Text><Text tone="text-muted">{W} × {H}px · {els.length} {L({ en: 'elements', ar: 'عناصر' })}</Text><Text tone="text-muted">{L({ en: 'Click anything on the page to change it. Drag on empty space to select several things at once.', ar: 'انقر أي عنصر لتعديله. اسحب على مساحة فارغة لتحديد عدة عناصر.' })}</Text></Card>}
         </View>
-      </View>
+); return (
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 16, alignItems: 'flex-start' }}>{wide ? <>{leftCol}{centerCol}{rightCol}</> : <>{centerCol}{leftCol}{rightCol}</>}</View>
+      ); })()}
       {dlg === 'versions' ? <Versions design={d} onClose={() => setDlg(null)} onRestore={(s) => { commit(s); setDlg(null); }} onErr={setErr} flush={() => persist()} /> : null}
       {dlg === 'resize' ? <ResizeDlg design={d} scene={scene} onClose={() => setDlg(null)} onDone={(nid) => router.push(`/crm/studio/${nid}` as never)} onErr={setErr} /> : null}
-      {dlg === 'captions' ? <Captions kit={kit} onClose={() => setDlg(null)} onUse={(t) => { add('text', { text: t, size: Math.round(W * 0.03), weight: 400, w: Math.round(W * 0.8), h: 200 }); setDlg(null); }} /> : null}
+      {dlg === 'captions' ? <Captions kit={kit} onClose={() => setDlg(null)} onUse={(t) => { add({ ...makeEl('text', W, H), text: t, size: Math.round(W * 0.03), weight: 400, w: Math.round(W * 0.8), h: 200 }); setDlg(null); }} /> : null}
+      {dlg === 'export' ? <ExportDlg scene={scene} pi={pi} w={W} h={H} name={d.name} onClose={() => setDlg(null)} onErr={setErr} /> : null}
     </Page>
+  );
+}
+
+function ExportDlg({ scene, pi, w, h, name, onClose, onErr }: { scene: Scene; pi: number; w: number; h: number; name: string; onClose: () => void; onErr: (m: string | null) => void }) {
+  const { L } = useI18n(); const [scale, setScale] = useState(1); const [transparent, setTransparent] = useState(false); const [all, setAll] = useState(false); const [busy, setBusy] = useState(false);
+  const go = async (k: 'png' | 'jpg' | 'svg' | 'pdf') => { setBusy(true); onErr(null); try { const pages = all && k !== 'pdf' ? scene.pages.map((_, i) => i) : [pi]; for (const p of pages) await exportDesign(k, scene, p, w, h, name, { scale, transparent }); onClose(); } catch (e) { onErr(String((e as Error).message ?? e)); } finally { setBusy(false); } };
+  return (
+    <Dialog title={L({ en: 'Download', ar: 'تنزيل' })} size="sm" onClose={onClose} footer={<Button variant="ghost" label={L({ en: 'Close', ar: 'إغلاق' })} onPress={onClose} />}>
+      <Stack gap={3}>{!canExport() ? <Banner tone="info" body={L({ en: 'Downloads work in the web app.', ar: 'التنزيل متاح في تطبيق الويب.' })} /> : null}
+        <Text tone="text-muted">{w * scale} × {h * scale}px</Text>
+        <HRow gap={1} wrap>{[1, 2, 3].map((k) => <Chip key={k} label={`${k}x`} on={scale === k} a11y={`${L({ en: 'Size', ar: 'الحجم' })} ${k}x`} onPress={() => setScale(k)} />)}</HRow>
+        <Checkbox label={L({ en: 'Transparent background (PNG)', ar: 'خلفية شفافة (PNG)' })} checked={transparent} onChange={setTransparent} />{scene.pages.length > 1 ? <Checkbox label={L({ en: 'Every page (PNG, JPG, SVG)', ar: 'كل الصفحات (PNG وJPG وSVG)' })} checked={all} onChange={setAll} /> : null}
+        <HRow gap={2} wrap>{(['png', 'jpg', 'svg', 'pdf'] as const).map((k) => <Button key={k} variant={k === 'png' ? 'primary' : 'secondary'} label={`${L({ en: 'Download', ar: 'تنزيل' })} ${k.toUpperCase()}`} disabled={!canExport() || busy} onPress={() => void go(k)} testID={`export-${k}`} />)}</HRow>
+        <Text variant="caption" tone="text-muted">{L({ en: 'PDF opens the print window: choose Save as PDF there. It includes every page.', ar: 'ملف PDF يفتح نافذة الطباعة: اختر الحفظ كـ PDF. يشمل كل الصفحات.' })}</Text></Stack>
+    </Dialog>
   );
 }
 

@@ -172,8 +172,8 @@ test('studio: a poster from a template keeps its locked parts, is edited, versio
   await page.getByRole('button', { name: /^Layer Headline|^Layer Text Big sale/ }).first().click(); await page.getByTestId('el-text').fill('Eid mega sale'); await expect(page.getByText('Saved')).toBeVisible({ timeout: 8000 });
   await page.getByRole('button', { name: /^Layer .*Brand band/ }).first().click().catch(() => undefined);
   await page.getByTestId('open-versions').click(); await page.getByLabel('Name this version').fill('First draft'); await page.getByTestId('save-version').click(); await expect(page.getByText('First draft')).toBeVisible(); await axe(page, 'studio versions'); await page.getByRole('button', { name: 'Close', exact: true }).last().click();
-  const dl = page.waitForEvent('download'); await page.getByTestId('export-png').click(); expect((await dl).suggestedFilename()).toMatch(/\.png$/);
-  const dl2 = page.waitForEvent('download'); await page.getByTestId('export-svg').click(); expect((await dl2).suggestedFilename()).toMatch(/\.svg$/);
+  await page.getByTestId('open-export').click(); await axe(page, 'studio export'); const dl = page.waitForEvent('download'); await page.getByTestId('export-png').click(); expect((await dl).suggestedFilename()).toMatch(/\.png$/);
+  await page.getByTestId('open-export').click(); const dl2 = page.waitForEvent('download'); await page.getByTestId('export-svg').click(); expect((await dl2).suggestedFilename()).toMatch(/\.svg$/);
   await page.getByRole('button', { name: 'Caption ideas' }).click(); await page.getByTestId('caption-brief').fill('Eid offers'); await expect(page.getByText(/Book your spot today/)).toBeVisible(); await axe(page, 'studio captions'); done();
 });
 
@@ -185,4 +185,17 @@ test('loyalty: earn, redeem, sell a package, top up the wallet', async ({ page }
   await page.getByLabel('Package', { exact: true }).selectOption({ index: 1 }); await page.getByTestId('lo-sell').click(); await expect(page.getByText('Package sold.')).toBeVisible();
   await page.getByLabel('Wallet amount (AED)').fill('50'); await page.getByTestId('lo-topup').click(); await expect(page.getByText('Wallet topped up.')).toBeVisible(); await axe(page, 'loyalty customer');
   await page.getByRole('tab', { name: 'Rules and plans' }).click(); await expect(page.getByText('Points rules')).toBeVisible(); await axe(page, 'loyalty setup'); done();
+});
+
+test('studio: layouts, shapes, gradients, drag with snapping, shortcuts and a download at 2x', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/crm/studio'); await page.getByRole('button', { name: 'New design' }).click(); await page.getByLabel('Name', { exact: true }).fill('Rich poster'); await page.getByLabel('Start from').selectOption({ label: 'Big sale (1080×1080)' }); await page.getByRole('button', { name: 'Create' }).click();
+  await page.getByTestId('canvas').waitFor(); await axe(page, 'studio rich editor');
+  await page.getByRole('button', { name: 'Layers', exact: true }).click(); await page.getByRole('button', { name: /^Layer .*MEGA SALE/ }).click();
+  await page.getByTestId('el-text').fill('Winter sale'); await expect(page.getByText('Saved')).toBeVisible({ timeout: 8000 });
+  await page.getByRole('button', { name: 'Elements', exact: true }).click(); await page.getByRole('button', { name: 'Add Heart' }).click(); await page.getByRole('button', { name: 'Gradient', exact: true }).click(); await expect(page.getByLabel('Gradient end hex')).toBeVisible(); await axe(page, 'studio shape inspector');
+  await page.getByTestId('canvas').scrollIntoViewIfNeeded(); const x0 = await page.getByLabel('X', { exact: true }).inputValue(); const box = (await page.getByTestId('canvas').boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5, { steps: 8 }); await page.mouse.up(); expect(await page.getByLabel('X', { exact: true }).inputValue()).not.toBe(x0);
+  await page.getByTestId('undo').click(); await page.getByRole('button', { name: 'Select all' }).click(); await page.getByRole('button', { name: 'Duplicate', exact: true }).first().click(); await page.getByTestId('el-delete').click(); await page.getByRole('button', { name: 'Text', exact: true }).click(); await page.getByRole('button', { name: 'Add spaced capitals' }).click(); await expect(page.getByTestId('el-text')).toBeVisible();
+  await page.getByRole('button', { name: 'Background', exact: true }).click(); await page.getByRole('button', { name: 'Gradient 1' }).click(); await page.getByRole('button', { name: 'Dots' }).click(); await axe(page, 'studio background');
+  await page.getByTestId('open-export').click(); await page.getByRole('button', { name: 'Size 2x' }).click(); const dl = page.waitForEvent('download'); await page.getByTestId('export-png').click(); expect((await dl).suggestedFilename()).toMatch(/@2x\.png$/); done();
 });
