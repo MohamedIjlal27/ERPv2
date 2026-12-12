@@ -3,9 +3,10 @@ import { Pressable, View } from 'react-native';
 import { makeEl, newId, pageToSvg, SHAPES, TYPE_NAME, type El, type ElType, type Page, type Scene } from '@/core/studio';
 import { STARTERS, defaultBrand, type Starter } from '@/core/studioStarters';
 import { TOKENS, type Issue } from '@/core/studioChecks';
+import { recolour, studioAi, type Tone, type Variant } from '@/core/studioAi';
 import type { BrandKit } from '@/data';
 import { useI18n } from '@/i18n';
-import { Badge, Banner, Button, Card, Row as HRow, Select, Stack, Text } from '@/ui';
+import { Badge, Banner, Button, Card, Row as HRow, Select, Stack, Text, TextField } from '@/ui';
 import { ColorField, Chip } from './controls';
 import { pickImage, pictureColors } from './exportDesign';
 import { qrMatrix } from './qr';
@@ -13,6 +14,7 @@ import { SvgView } from './SvgView';
 
 export interface PanelCtx {
   W: number; H: number; page: Page; kit: BrandKit | null; palette: string[]; fonts: string[]; free: boolean; tplCopy: boolean; sel: string[]; bad: string[];
+  brandName: string; aiScene: (fn: (s: Scene) => Scene) => void; scene: Scene;
   issues: Issue[]; score: number; fixIssue: (i: Issue) => void; fixEverything: () => void; tool: (k: 'merge' | 'arabic' | 'pack') => void; extra: string[]; setExtra: (c: string[]) => void; focus: (page: number, id?: string) => void; tokensUsed: boolean;
   add: (e: El) => void; setPage: (p: Partial<Page>) => void; applyStarter: (s: Scene, w: number, h: number) => void; setEls: (els: El[]) => void; select: (ids: string[]) => void; patchSel: (p: Partial<El>) => void; selEls: El[];
 }
@@ -152,6 +154,33 @@ export function SmartPanel({ ctx }: { ctx: PanelCtx }) {
       {card(L({ en: 'Campaign pack', ar: 'حزمة الحملة' }), L({ en: 'Make every format for a campaign in one go: social posts, stories, covers, print. Each one is its own design you can fine-tune.', ar: 'أنشئ كل صيغ الحملة دفعة واحدة: منشورات وقصص وأغلفة ومطبوعات. كل واحد تصميم مستقل يمكنك ضبطه.' }), L({ en: 'Make a pack', ar: 'أنشئ حزمة' }), 'pack', 'tool-pack')}
       <Text variant="caption" tone="text-muted">{L({ en: 'Fields you can use', ar: 'الحقول المتاحة' })}: {TOKENS.map(([k]) => `{{${k}}}`).join(' ')} · {'{{first_name|there}}'}</Text>
       <HRow gap={1} wrap>{TOKENS.map(([k, en, ar]) => <Button key={k} size="sm" variant="ghost" label={L({ en, ar })} accessibilityLabel={`${L({ en: 'Add field', ar: 'أضف حقل' })} ${L({ en, ar })}`} onPress={() => ctx.add({ ...makeEl('text', ctx.W, ctx.H), text: `{{${k}${k === 'first_name' ? '|there' : ''}}}`, size: Math.round(ctx.W * 0.05), font: ctx.fonts[0] ?? 'Inter', color: ctx.palette[2] ?? '#111111', name: `Field ${k}` })} />)}</HRow>
+    </Stack>
+  );
+}
+
+const TONES: [Tone, string, string][] = [['shorter', 'Shorter', 'أقصر'], ['punchier', 'Punchier', 'أقوى'], ['friendlier', 'Friendlier', 'ودّي'], ['formal', 'Formal', 'رسمي'], ['emoji', 'Add emoji', 'أضف رموزا'], ['arabic', 'To Arabic', 'للعربية']];
+export function AiPanel({ ctx }: { ctx: PanelCtx }) {
+  const { L } = useI18n(); const [brief, setBrief] = useState(''); const [vars, setVars] = useState<Variant[] | null>(null); const [busy, setBusy] = useState(''); const [opts, setOpts] = useState<string[] | null>(null); const [mood, setMood] = useState(''); const [pals, setPals] = useState<string[][] | null>(null); const [note, setNote] = useState<string | null>(null);
+  const one = ctx.selEls.length === 1 && ctx.selEls[0]!.type === 'text' ? ctx.selEls[0]! : null; const run = async (k: string, f: () => Promise<void>) => { setBusy(k); try { await f(); } finally { setBusy(''); } };
+  return (
+    <Stack gap={3}>
+      <Banner tone="info" body={L({ en: `Assistant: ${studioAi.name}. It writes and lays out from simple rules, so treat the wording as a first draft.`, ar: `المساعد: ${studioAi.name}. يكتب ويرتب بقواعد بسيطة فاعتبر الصياغة مسودة أولى.` })} />
+      <Text variant="h3" level={3}>{L({ en: 'Design from a brief', ar: 'صمّم من وصف' })}</Text>
+      <TextField label={L({ en: 'What is it for?', ar: 'ما الغرض؟' })} value={brief} onChangeText={(v) => setBrief(v.slice(0, 200))} multiline placeholder={L({ en: 'Weekend sale, 30% off all desserts', ar: 'تخفيضات نهاية الأسبوع 30% على الحلويات' })} testID="ai-brief" />
+      <Button label={busy === 'gen' ? L({ en: 'Designing…', ar: 'جارٍ التصميم…' }) : L({ en: 'Make 3 designs', ar: 'أنشئ 3 تصاميم' })} disabled={!brief.trim() || !!busy} testID="ai-generate" onPress={() => void run('gen', async () => { setVars(await studioAi.generate(brief, { lang: /[\u0600-\u06FF]/.test(brief) ? 'ar' : 'en', colors: ctx.kit?.colors.map((c) => c.hex) ?? [], fonts: ctx.fonts, brandName: ctx.brandName })); })} />
+      {vars ? <HRow gap={2} wrap>{vars.map((v, i) => <Pressable key={v.starter.key} role="button" aria-label={`${L({ en: 'Use design', ar: 'استخدم التصميم' })} ${i + 1}`} onPress={() => { ctx.applyStarter(v.scene, v.starter.w, v.starter.h); setNote(L({ en: 'Applied to this page. You can undo it.', ar: 'تم التطبيق على هذه الصفحة. يمكنك التراجع.' })); }} style={{ borderWidth: 1, borderColor: '#d4d7e2', borderRadius: 8, overflow: 'hidden' }}><View style={{ width: 120, height: Math.round(120 * v.starter.h / v.starter.w) }}><SvgView xml={pageToSvg(v.scene.pages[0]!, v.starter.w, v.starter.h, qrMatrix)} width={120} height={Math.round(120 * v.starter.h / v.starter.w)} thumb /></View></Pressable>)}</HRow> : null}
+      {note ? <Banner tone="success" body={note} /> : null}
+      <Text variant="h3" level={3}>{L({ en: 'Rewrite the selected text', ar: 'أعد كتابة النص المحدد' })}</Text>
+      {!one ? <Text tone="text-muted">{L({ en: 'Click a piece of text on the page first.', ar: 'انقر نصا على الصفحة أولا.' })}</Text> : <HRow gap={1} wrap>{TONES.map(([k, en, ar]) => <Chip key={k} label={L({ en, ar })} a11y={`${L({ en: 'Rewrite', ar: 'أعد الكتابة' })} ${L({ en, ar })}`} onPress={() => void run(k, async () => setOpts(await studioAi.rewrite(one.text ?? '', k)))} />)}</HRow>}
+      {opts && one ? (opts.length ? opts.map((t, i) => <Button key={i} variant="secondary" label={t} accessibilityLabel={`${L({ en: 'Use wording', ar: 'استخدم الصياغة' })} ${i + 1}`} onPress={() => { ctx.patchSel({ text: t }); setOpts(null); }} />) : <Text tone="text-muted">{L({ en: 'Nothing to suggest for this text.', ar: 'لا اقتراحات لهذا النص.' })}</Text>) : null}
+      <Text variant="h3" level={3}>{L({ en: 'Colour mood', ar: 'أجواء الألوان' })}</Text>
+      {!ctx.free ? <Banner tone="info" body={L({ en: 'This kit is brand-only, so colours stay as they are.', ar: 'هذه الهوية للعلامة فقط فتبقى الألوان كما هي.' })} /> : <>
+        <TextField label={L({ en: 'Describe the feeling', ar: 'صف الإحساس' })} value={mood} onChangeText={setMood} placeholder={L({ en: 'warm and luxurious, fresh ocean, bold party', ar: 'دافئ وفاخر أو بحر منعش' })} testID="ai-mood" />
+        <Button variant="secondary" label={L({ en: 'Suggest palettes', ar: 'اقترح ألوانا' })} disabled={!!busy} onPress={() => void run('pal', async () => setPals(await studioAi.palettes(mood)))} testID="ai-palettes" />
+        {pals ? pals.map((p, i) => <Pressable key={i} role="button" aria-label={`${L({ en: 'Recolour with palette', ar: 'أعد التلوين بالألوان' })} ${i + 1}`} onPress={() => ctx.aiScene((s) => recolour(s, p))} style={{ flexDirection: 'row', height: 36, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: '#d4d7e2' }}>{p.map((c) => <View key={c} style={{ flex: 1, backgroundColor: c }} />)}</Pressable>) : null}</>}
+      <Text variant="h3" level={3}>{L({ en: 'Describe pictures', ar: 'وصف الصور' })}</Text>
+      <Text tone="text-muted">{L({ en: 'Writes a short description for every picture that has none, for screen readers.', ar: 'يكتب وصفا قصيرا لكل صورة بلا وصف لقارئات الشاشة.' })}</Text>
+      <Button variant="secondary" label={L({ en: 'Describe all pictures', ar: 'صِف كل الصور' })} disabled={!!busy} testID="ai-alt" onPress={() => void run('alt', async () => { const m = new Map<string, string>(); for (const p of ctx.scene.pages) for (const e of p.els) if ((e.type === 'image' && e.src || e.type === 'qr') && !e.alt) m.set(e.id, await studioAi.describe(e.name ?? e.type, e.type)); ctx.aiScene((s) => ({ pages: s.pages.map((p) => ({ ...p, els: p.els.map((e) => (m.has(e.id) ? { ...e, alt: m.get(e.id) } : e)) })) })); setNote(`${m.size} ${L({ en: 'described', ar: 'تم وصفها' })}`); })} />
     </Stack>
   );
 }

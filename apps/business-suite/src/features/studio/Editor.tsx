@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, ScrollView, Text as RNText, TextInput, View, type LayoutChangeEvent } from 'react-native';
-import { ArrowLeft, BoxSelect, BringToFront, ChevronLeft, Copy, Download, History, Image as ImageIcon, Layers, LayoutTemplate, Magnet, Maximize, Minus, PaintBucket, Plus, Redo2, Scaling, Send, SendToBack, Shapes, ShieldCheck, Sparkles, SwatchBook, Trash2, Type as TypeIcon, Undo2, WandSparkles } from 'lucide-react-native';
+import { ArrowLeft, Bot, BoxSelect, BringToFront, ChevronLeft, Copy, Download, History, Image as ImageIcon, Layers, LayoutTemplate, Magnet, Maximize, Minus, PaintBucket, Plus, Redo2, Scaling, Send, SendToBack, Shapes, ShieldCheck, Sparkles, SwatchBook, Trash2, Type as TypeIcon, Undo2, WandSparkles } from 'lucide-react-native';
 import { ACCENT, BAR, Ib, Panel, Pill, RAIL, RailTab, Sep, WORK } from './Chrome';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { bbox, brandViolations, FONTS, hashtagsFor, hit, makeEl, newId, pageToSvg, reorder, resizeScene, SIZES, snapBox, suggestCaptions, textHeight, unionBox, type Box, type El, type Page as DPage, type Scene } from '@/core/studio';
@@ -12,7 +12,7 @@ import { Page, useErrorText } from '../common';
 import { Chip } from './controls';
 import { canExport, exportDesign } from './exportDesign';
 import { Inspector } from './Inspector';
-import { BackgroundPanel, BrandPanel, DoctorPanel, ElementsPanel, SmartPanel, LayersPanel, PhotosPanel, TemplatesPanel, TextPanel, type PanelCtx } from './Panels';
+import { AiPanel, BackgroundPanel, BrandPanel, DoctorPanel, ElementsPanel, SmartPanel, LayersPanel, PhotosPanel, TemplatesPanel, TextPanel, type PanelCtx } from './Panels';
 import { qrMatrix } from './qr';
 import { SvgView } from './SvgView';
 import { ArabicDlg, MergeDlg, PackDlg, ReviewDlg } from './Tools';
@@ -21,7 +21,7 @@ import { checkDesign, fixAll, fixIssue, score as scoreOf, type Issue } from '@/c
 type Mode = 'move' | 'marquee' | null;
 interface DragState { mode: Mode; ids: string[]; start: Scene; orig: Map<string, El>; box: Box | null; moved: boolean; x0: number; y0: number }
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-const TABS = ['templates', 'elements', 'text', 'photos', 'background', 'layers', 'brand', 'doctor', 'smart'] as const;
+const TABS = ['templates', 'elements', 'text', 'photos', 'background', 'layers', 'brand', 'doctor', 'smart', 'ai'] as const;
 type Tab = (typeof TABS)[number];
 
 /** A grab point on the selection box. dx/dy are screen pixels since the grab. */
@@ -126,12 +126,12 @@ export function Editor() {
   const swatches = free ? [...new Set([...palette, ...extra])] : palette;
   const runFix = (i: Issue) => { const n = fixIssue(scene, i, cctx); if (n !== scene) commit(n); }; const runFixAll = () => { const n = fixAll(scene, cctx); if (JSON.stringify(n) !== JSON.stringify(scene)) commit(n); };
   const focus = (p: number, id?: string) => { setPi(p); setSel(id ? [id] : []); };
-  const ctx: PanelCtx = { issues, score: scoreOf(issues), fixIssue: runFix, fixEverything: runFixAll, tool: setDlg, extra, setExtra, focus, tokensUsed: false, W, H, page, kit, palette: swatches, fonts, free, tplCopy, sel, bad, add, setPage, applyStarter, setEls: (n) => setEls(n), select: setSel, patchSel: (p) => patchIds(sel, (e) => ({ ...e, ...p })), selEls };
+  const ctx: PanelCtx = { brandName: kit?.name ?? 'Your brand', aiScene: (fn) => commit(fn(scene)), scene, issues, score: scoreOf(issues), fixIssue: runFix, fixEverything: runFixAll, tool: setDlg, extra, setExtra, focus, tokensUsed: false, W, H, page, kit, palette: swatches, fonts, free, tplCopy, sel, bad, add, setPage, applyStarter, setEls: (n) => setEls(n), select: setSel, patchSel: (p) => patchIds(sel, (e) => ({ ...e, ...p })), selEls };
   const single = selEls.length === 1 ? selEls[0]! : null; const ub = selEls.length ? unionBox(selEls.map(bbox)) : null; const ed = editing ? els.find((e) => e.id === editing) : null;
-  const TABNAME: Record<Tab, [string, string]> = { templates: ['Layouts', 'تخطيطات'], elements: ['Elements', 'عناصر'], text: ['Text', 'نص'], photos: ['Photos', 'صور'], background: ['Background', 'الخلفية'], layers: ['Layers', 'الطبقات'], brand: ['Brand', 'العلامة'], doctor: ['Checks', 'الفحص'], smart: ['Smart tools', 'أدوات ذكية'] };
-  const panel = tab === 'templates' ? <TemplatesPanel ctx={ctx} /> : tab === 'elements' ? <ElementsPanel ctx={ctx} /> : tab === 'text' ? <TextPanel ctx={ctx} /> : tab === 'photos' ? <PhotosPanel ctx={ctx} /> : tab === 'background' ? <BackgroundPanel ctx={ctx} /> : tab === 'layers' ? <LayersPanel ctx={ctx} /> : tab === 'doctor' ? <DoctorPanel ctx={ctx} /> : tab === 'smart' ? <SmartPanel ctx={ctx} /> : <BrandPanel ctx={ctx} />;
+  const TABNAME: Record<Tab, [string, string]> = { templates: ['Layouts', 'تخطيطات'], elements: ['Elements', 'عناصر'], text: ['Text', 'نص'], photos: ['Photos', 'صور'], background: ['Background', 'الخلفية'], layers: ['Layers', 'الطبقات'], brand: ['Brand', 'العلامة'], doctor: ['Checks', 'الفحص'], smart: ['Smart tools', 'أدوات ذكية'], ai: ['AI assistant', 'المساعد الذكي'] };
+  const panel = tab === 'templates' ? <TemplatesPanel ctx={ctx} /> : tab === 'elements' ? <ElementsPanel ctx={ctx} /> : tab === 'text' ? <TextPanel ctx={ctx} /> : tab === 'photos' ? <PhotosPanel ctx={ctx} /> : tab === 'background' ? <BackgroundPanel ctx={ctx} /> : tab === 'layers' ? <LayersPanel ctx={ctx} /> : tab === 'doctor' ? <DoctorPanel ctx={ctx} /> : tab === 'smart' ? <SmartPanel ctx={ctx} /> : tab === 'ai' ? <AiPanel ctx={ctx} /> : <BrandPanel ctx={ctx} />;
 
-  const ICON = { templates: LayoutTemplate, elements: Shapes, text: TypeIcon, photos: ImageIcon, background: PaintBucket, layers: Layers, brand: SwatchBook, doctor: ShieldCheck, smart: WandSparkles } as const;
+  const ICON = { templates: LayoutTemplate, elements: Shapes, text: TypeIcon, photos: ImageIcon, background: PaintBucket, layers: Layers, brand: SwatchBook, doctor: ShieldCheck, smart: WandSparkles, ai: Bot } as const;
   const sz = 20; const wc = '#ffffff'; const fullH = Platform.OS === 'web' ? ({ height: 'calc(100vh - 53px)' } as never) : { flex: 1 };
   const statusBadge = d.is_template ? null : <Badge tone={STATUS[d.status]![2]} label={L({ en: STATUS[d.status]![0], ar: STATUS[d.status]![1] })} />;
   const bar = (

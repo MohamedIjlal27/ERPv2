@@ -217,3 +217,12 @@ test('studio: send for review, the designer cannot approve', async ({ page }) =>
   await page.getByTestId('send-review').click(); await expect(page.getByText('In review').first()).toBeVisible(); await page.getByRole('button', { name: 'Back to designs' }).click(); await expect(page.getByText('In review').first()).toBeVisible();
   await expect(page.getByTestId('open-review')).toHaveCount(0); done();
 });
+
+test('studio: AI assistant makes designs from a brief, rewrites text, recolours and describes pictures', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-maya'); await page.goto('/crm/studio'); await page.getByRole('button', { name: 'New design' }).click(); await page.getByLabel('Name', { exact: true }).fill('AI poster'); await page.getByRole('button', { name: 'Create' }).click(); await page.getByTestId('canvas').waitFor();
+  await page.getByRole('button', { name: 'AI assistant', exact: true }).click(); await axe(page, 'studio ai');
+  await page.getByTestId('ai-brief').fill('Weekend sale 30% off all desserts'); await page.getByTestId('ai-generate').click(); await page.getByRole('button', { name: 'Use design 1' }).click(); await expect(page.getByText('Applied to this page')).toBeVisible();
+  const cv = page.getByTestId('canvas'); await cv.scrollIntoViewIfNeeded(); const bx = (await cv.boundingBox())!; await cv.click({ position: { x: bx.width * 0.3, y: bx.height * 0.5 } }); await page.getByRole('button', { name: 'AI assistant', exact: true }).click(); await page.getByRole('button', { name: 'Rewrite Punchier' }).click(); await page.getByRole('button', { name: 'Use wording 1' }).click();
+  await page.getByTestId('ai-mood').fill('ocean fresh'); await page.getByTestId('ai-palettes').click(); await page.getByRole('button', { name: 'Recolour with palette 1' }).click();
+  await page.getByTestId('ai-alt').click(); await axe(page, 'studio ai results'); done();
+});

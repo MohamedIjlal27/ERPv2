@@ -39,3 +39,20 @@ describe('personalise, mirror, translate, colours, packs', () => {
     expect(PACKS.every((p) => p.sizes.length >= 3)).toBe(true);
   });
 });
+
+import { fakeAi, recolour } from './studioAi';
+describe('AI assistant (fake provider)', () => {
+  it('turns a brief into three filled layouts with the brief\'s numbers in the headline', async () => {
+    const v = await fakeAi.generate('Weekend sale 50% off all coffee', { lang: 'en', colors: ['#2f6fb3'], fonts: ['Inter'], brandName: 'Cafe Noor' }); expect(v.length).toBe(3); expect(v[0]!.starter.cat).toBe('sale'); expect(v[0]!.headline).toBe('50% off');
+    for (const x of v) { expect(validateScene(x.scene, x.starter.w, x.starter.h)).toBeNull(); expect(JSON.stringify(x.scene)).toContain('50% off'); }
+    const ar = await fakeAi.generate('افتتاح المقهى', { lang: 'ar', colors: [], fonts: [], brandName: 'مقهى' }); expect(ar[0]!.starter.cat).toBe('event');
+  });
+  it('rewrites in tones and never returns the same text', async () => {
+    for (const t of ['shorter', 'punchier', 'friendlier', 'formal', 'emoji'] as const) { const r = await fakeAi.rewrite('Join us for fresh coffee every morning at the cafe', t); expect(r.length, t).toBeGreaterThan(0); expect(r).not.toContain('Join us for fresh coffee every morning at the cafe'); }
+    expect(await fakeAi.rewrite('Shop now', 'arabic')).toEqual([GLOSSARY['shop now']]); expect(await fakeAi.rewrite('Unknown words here', 'arabic')).toEqual([]);
+  });
+  it('describes pictures, suggests palettes by mood and recolours while keeping neutrals', async () => {
+    expect(await fakeAi.describe('beach-sunset', 'image')).toBe('Picture: beach sunset'); expect((await fakeAi.palettes('ocean spa'))[0]![0]).toBe('#0e7490'); expect((await fakeAi.palettes('zzz')).length).toBe(3);
+    const s = blankScene('#ffffff'); s.pages[0]!.els.push({ ...makeEl('rect', 1000, 1000), id: 'a', fill: '#ff0000' }, { ...makeEl('rect', 1000, 1000), id: 'b', fill: '#f3f4f6' }); const r = recolour(s, ['#0e7490', '#d9f4f7']); expect(r.pages[0]!.els[0]!.fill).toBe('#0e7490'); expect(r.pages[0]!.els[1]!.fill).toBe('#f3f4f6'); expect(r.pages[0]!.bg).toBe('#ffffff');
+  });
+});
