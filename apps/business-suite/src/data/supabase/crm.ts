@@ -12,7 +12,8 @@ import type { ReportResult } from '@/core/reports';
 import type { AssignmentRule } from '@/core/records';
 import { segmentMembers, type SegmentRule } from '@/core/segments';
 import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
-import { ApiError, type BkClosure, type BkOffer, type BkOfferView, type BkPublicBooking, type BkPublicCatalog, type BkResource, type BkService, type BkSetting, type BkStaff, type BkTimeOff, type BkWait, type Booking, type ApprovalRequest, type ApprovalRule, type QuoteApprovalState, type MergeEntry, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
+import type { Scene } from '@/core/studio';
+import { ApiError, type BrandKit, type DesignRow, type DesignVersion, type BkClosure, type BkOffer, type BkOfferView, type BkPublicBooking, type BkPublicCatalog, type BkResource, type BkService, type BkSetting, type BkStaff, type BkTimeOff, type BkWait, type Booking, type ApprovalRequest, type ApprovalRule, type QuoteApprovalState, type MergeEntry, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
 import { SbCtx, sbError } from './ctx';
 
 const VIEW: Record<ObjectName, string> = { lead: 'lead_v', account: 'account_v', contact: 'contact_v', opportunity: 'opportunity_v', quote: 'quote_v', product: 'product_v', activity: 'activity_v' };
@@ -192,6 +193,21 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
     async merges() { ctx.me(); return ctx.q<MergeEntry[]>(sb.from('merge_log_v').select('id,object,master_id,loser_id,loser_title,taken,dropped,merged_at,undone_at,can_undo').order('merged_at', { ascending: false })); },
     async undoMerge(id) { await ctx.write(() => ctx.rpc('merge_undo', { p_id: id })); },
     async mergeRedirect(o, id) { ctx.me(); return ctx.rpc<string | null>('merge_redirect', { p_object: o, p_id: id }); },
+    studio: {
+      async me() { const s = ctx.me(); return { read: ctx.can('studio', 'read'), create: ctx.can('studio', 'create'), admin: !!s.isAdmin, userId: s.user.id }; },
+      async kits() { ctx.me(); return ctx.q<BrandKit[]>(sb.from('brand_kit_v').select('id,name,colors,fonts,tone,disclaimer,brand_only').order('name')); },
+      async saveKit(id, k) { return ctx.write(() => ctx.rpc<string>('brand_kit_save', { p_id: id, p: k })); },
+      async deleteKit(id) { await ctx.write(() => ctx.rpc('brand_kit_delete', { p_id: id })); },
+      async designs() { ctx.me(); return ctx.q<DesignRow[]>(sb.from('design_v').select('id,name,w,h,kit_id,template_id,is_template,owner_id,version,created_at,updated_at').order('updated_at', { ascending: false }).limit(500)); },
+      async design(id) { ctx.me(); const r = await ctx.q<(DesignRow & { pages: Scene['pages'] })[]>(sb.from('design_v').select('*').eq('id', id)); if (!r[0]) throw new ApiError('NOT_FOUND'); const { pages, ...d } = r[0]; return { ...d, scene: { pages } }; },
+      async save(id, i, version) { return ctx.write(() => ctx.rpc<{ id: string; version: number }>('design_save', { p_id: id, p: { name: i.name, w: i.w, h: i.h, kit_id: i.kit_id, pages: i.scene.pages }, p_version: version })); },
+      async snapshot(id, name) { await ctx.write(() => ctx.rpc('design_snapshot', { p_id: id, p_name: name })); },
+      async versions(id) { ctx.me(); return (await ctx.q<(Omit<DesignVersion, 'scene'> & { pages: Scene['pages'] })[]>(sb.from('design_version_v').select('id,n,name,created_at,pages,w,h').eq('design_id', id).order('n', { ascending: false }).limit(60))).map(({ pages, ...v }) => ({ ...v, scene: { pages } })); },
+      async duplicate(id) { return ctx.write(() => ctx.rpc<string>('design_duplicate', { p_id: id })); },
+      async remove(id) { await ctx.write(() => ctx.rpc('design_delete', { p_id: id })); },
+      async setTemplate(id, on) { await ctx.write(() => ctx.rpc('design_set_template', { p_id: id, p_on: on })); },
+      async fromTemplate(tid, name) { return ctx.write(() => ctx.rpc<string>('design_from_template', { p_template: tid, p_name: name })); },
+    },
     booking: {
       async me() { ctx.me(); return { read: ctx.can('booking', 'read'), create: ctx.can('booking', 'create'), edit: ctx.can('booking', 'edit'), admin: !!ctx.me().isAdmin }; },
       async setting() { ctx.me(); const r = await ctx.q<BkSetting[]>(sb.from('booking_setting_v').select('slug,enabled,title_en,title_ar,grid_min,cutoff_hours,grace_min')); return r[0] ?? { slug: null, enabled: false, title_en: '', title_ar: '', grid_min: 15, cutoff_hours: 4, grace_min: 15 }; },

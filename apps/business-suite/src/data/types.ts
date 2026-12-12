@@ -9,6 +9,7 @@ import type { Reason, Suggestion } from '@/core/scoring';
 import type { SegmentRule } from '@/core/segments';
 import type { ApprovalRuleDef } from '@/core/approvals';
 import type { BkShift } from '@/core/booking';
+import type { Scene } from '@/core/studio';
 import type { DupPair } from '@/core/dupes';
 import type { AuditEntry } from '@/core/audit';
 import type { AssignmentRule, Company, Consent, EmailLog, Note, Quote, QuoteLine, StageHistory } from '@/core/records';
@@ -134,6 +135,8 @@ export interface DataApi {
   undoMerge(id: string): Promise<void>;
   /** the surviving record when this id was merged away, else null */
   mergeRedirect(object: MergeObject, id: string): Promise<string | null>;
+  /** design studio: brand kits, designs (posters, social posts...), templates, versions */
+  studio: StudioApi;
   /** appointments: services, staff, slots, bookings, waitlist and the public booking page */
   booking: BookingApi;
   /** approval rules (administrators) and requests: a quote that trips a rule must be approved before it can be sent */
@@ -222,3 +225,16 @@ export interface BookingApi {
   offerView(token: string): Promise<BkOfferView>; offerAccept(token: string): Promise<BkPublicBooking>;
 }
 export type { BkShift };
+
+export interface BrandKit { id: string; name: string; colors: { name: string; hex: string }[]; fonts: string[]; tone: string; disclaimer: string; brand_only: boolean }
+export interface DesignRow { id: string; name: string; w: number; h: number; kit_id: string | null; template_id: string | null; is_template: boolean; owner_id: string | null; version: number; created_at: string; updated_at: string }
+export interface Design extends DesignRow { scene: Scene }
+export interface DesignVersion { id: string; n: number; name: string; created_at: string; scene: Scene; w: number; h: number }
+export interface DesignInput { name: string; w: number; h: number; kit_id: string | null; scene: Scene }
+export interface StudioApi {
+  me(): Promise<{ read: boolean; create: boolean; admin: boolean; userId: string }>;
+  kits(): Promise<BrandKit[]>; saveKit(id: string | null, k: Omit<BrandKit, 'id'>): Promise<string>; deleteKit(id: string): Promise<void>;
+  designs(): Promise<DesignRow[]>; design(id: string): Promise<Design>; save(id: string | null, input: DesignInput, version: number | null): Promise<{ id: string; version: number }>;
+  snapshot(id: string, name: string): Promise<void>; versions(id: string): Promise<DesignVersion[]>; duplicate(id: string): Promise<string>; remove(id: string): Promise<void>;
+  setTemplate(id: string, on: boolean): Promise<void>; fromTemplate(templateId: string, name: string): Promise<string>;
+}

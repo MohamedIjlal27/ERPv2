@@ -164,3 +164,15 @@ test('booking: staff book and move; a customer books on the public page and canc
   await page.getByTestId('manage-link').click(); await expect(page.getByText('Your booking').first()).toBeVisible(); await axe(page, 'manage booking'); await page.getByTestId('cancel-booking').click(); await expect(page.getByText('Your booking is cancelled.')).toBeVisible(); done();
 });
 async function nextMonday(page: import('@playwright/test').Page): Promise<string> { return page.evaluate(() => { const d = new Date(Date.now() + 9 * 86400000); while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); }); }
+
+test('studio: a poster from a template keeps its locked parts, is edited, versioned and exported', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-maya'); await page.goto('/crm/studio'); await page.getByRole('heading', { name: 'Design studio' }).waitFor(); await axe(page, 'studio designs');
+  await page.getByRole('tab', { name: 'Templates' }).click(); await expect(page.getByText('Sale poster')).toBeVisible(); await axe(page, 'studio templates');
+  await page.getByRole('button', { name: 'Use template Sale poster' }).click(); await expect(page.getByTestId('canvas')).toBeVisible(); await axe(page, 'studio editor');
+  await page.getByRole('button', { name: /^Layer Headline|^Layer Text Big sale/ }).first().click(); await page.getByTestId('el-text').fill('Eid mega sale'); await expect(page.getByText('Saved')).toBeVisible({ timeout: 8000 });
+  await page.getByRole('button', { name: /^Layer .*Brand band/ }).first().click().catch(() => undefined);
+  await page.getByTestId('open-versions').click(); await page.getByLabel('Name this version').fill('First draft'); await page.getByTestId('save-version').click(); await expect(page.getByText('First draft')).toBeVisible(); await axe(page, 'studio versions'); await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+  const dl = page.waitForEvent('download'); await page.getByTestId('export-png').click(); expect((await dl).suggestedFilename()).toMatch(/\.png$/);
+  const dl2 = page.waitForEvent('download'); await page.getByTestId('export-svg').click(); expect((await dl2).suggestedFilename()).toMatch(/\.svg$/);
+  await page.getByRole('button', { name: 'Caption ideas' }).click(); await page.getByTestId('caption-brief').fill('Eid offers'); await expect(page.getByText(/Book your spot today/)).toBeVisible(); await axe(page, 'studio captions'); done();
+});

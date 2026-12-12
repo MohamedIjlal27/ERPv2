@@ -15,6 +15,7 @@ import { fakeLlm, leadFeatures, opportunitySummary, type LlmAdapter } from '@/co
 import { ApiError, ATTACH_TYPES, OBJECTS, type AttachParent, type DataApi, type FilesApi, type ObjectName, type Row, type SessionInfo, type UserRow } from '../types';
 import { mayDecide, needsApproval } from '@/core/approvals';
 import { emptyBk, fakeBooking } from './booking';
+import { emptySt, fakeStudio } from './studio';
 import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
 import { RULE_OPS, segmentMembers, type SegmentRule } from '@/core/segments';
 import { seed, type Db } from './seed';
@@ -594,6 +595,7 @@ export const fakeApi: DataApi = {
   },
   async mergeRedirect(o, id) { me(); let cur = id; for (let i = 0; i < 5; i++) { const g = [...(db.mergeLog ?? [])].reverse().find((x) => x.object === o && x.loser_id === cur && !x.undone_at); if (!g) break; cur = g.master_id; } return cur === id ? null : cur; },
   booking: fakeBooking,
+  studio: fakeStudio,
   async approvalRules() { me(); return clone(db.approvalRules ?? []); },
   async saveApprovalRule(id, input) {
     admin(); const nm = input.name.trim(); if (!nm || nm.length > 80) throw new ApiError('INVALID_INPUT', 'name'); if (input.min_discount_bp === null && input.min_total_fils === null) throw new ApiError('INVALID_INPUT', 'threshold');
@@ -765,6 +767,10 @@ export function hrHost() {
 export function bookingHost() {
   const bk = (db.bk ??= emptyBk(new Date())); const hostMe = () => me();
   return { bk, save, can: (a: Action) => { const { p, ctx } = hostMe(); return can(p, ctx, 'booking', a); }, isAdmin: () => hostMe().user.is_admin, userId: () => hostMe().user.id, company: db.company.name, audit: (a: AuditEntry['action'], o: string, id: string) => { audit(a, o, id, null, null); } };
+}
+export function studioHost() {
+  const { user } = me(); const st = (db.st ??= emptySt(user.id));
+  return { st, can: (a: Action) => { const { p, ctx } = me(); return can(p, ctx, 'studio', a); }, isAdmin: () => me().user.is_admin, userId: () => user.id, done: () => { save(); notifyChange(); } };
 }
 export const notifyChange = () => listeners.forEach((f) => f());
 

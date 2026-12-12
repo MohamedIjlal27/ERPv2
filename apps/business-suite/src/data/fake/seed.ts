@@ -13,6 +13,7 @@ export interface Db {
   tags?: { id: string; name: string; color: string }[]; recordTags?: { tag_id: string; object: string; record_id: string }[]; segments?: { id: string; name: string; object: string; kind: 'static' | 'dynamic'; rules: SegmentRule[]; members: string[]; version: number }[];
   mergeLog?: { id: string; object: 'contact' | 'account'; master_id: string; loser_id: string; master_before: Record<string, unknown>; loser: Record<string, unknown>; taken: string[]; moved: { t: string; id: string; f: string }[]; dropped: number; merged_by: string; merged_at: string; undone_at: string | null }[]; dismissed?: string[];
   approvalRules?: { id: string; name: string; min_discount_bp: number | null; min_total_fils: number | null; approver_kind: 'manager' | 'admin' | 'user'; approver_user_id: string | null; active: boolean }[]; approvals?: { id: string; rule_id: string | null; record_id: string; quote_version: number; requested_by: string; reason: string; status: 'pending' | 'approved' | 'rejected' | 'recalled'; decided_by: string | null; decided_at: string | null; decision_note: string; created_at: string }[];
+  st?: import('./studio').StDb;
   bk?: import('./booking').BkDb;
   teams?: { id: string; name: string; sharing: boolean; memberIds: string[] }[];
   v: 4; seq: number; session: string | null; company: Company; users: UserRow[]; roles: Role[]; sets: PermissionSet[]; defs: CustomFieldDef[]; stages: StageDef[];
@@ -53,6 +54,7 @@ export function seed(now = new Date()): Db {
     { id: 'ps-purchmgr', name: 'Purchasing manager', grants: { purchasing: { read: true, create: true, edit: true, receive: true, pay: true }, shop_catalog: { read: true } }, fields: {} },
     { id: 'ps-accountant', name: 'Accountant', grants: { accounting: { read: true, post: true, admin: true }, invoice: { read: true, create: true, edit: true, issue: true, pay: true } }, fields: {} },
     { id: 'ps-frontdesk', name: 'Front desk', grants: { booking: { read: true, create: true, edit: true }, contact: { read: true, create: true } }, fields: {} },
+    { id: 'ps-designer', name: 'Designer', grants: { studio: { read: true, create: true, edit: true } }, fields: {} },
     { id: 'ps-esign', name: 'E-signature', grants: { esign: { read: true, create: true }, quote: { read: true } }, fields: {} },
     { id: 'ps-billing', name: 'Billing', grants: { invoice: { read: true, create: true, edit: true, issue: true, pay: true }, account: { read: true }, quote: { read: true } }, fields: {} },
     { id: 'ps-billview', name: 'Billing viewer', grants: { invoice: { read: true } }, fields: {} },
@@ -68,7 +70,7 @@ export function seed(now = new Date()): Db {
   const u = (id: string, name: string, role: string | null, admin: boolean, setIds: string[]): UserRow => ({ id, name, email: `${name.toLowerCase()}@demo.example`, role_id: role, is_admin: admin, active: true, set_ids: setIds });
   const users: UserRow[] = [
     u('u-noura', 'Noura', 'r-ceo', true, []), u('u-hamad', 'Hamad', 'r-ceo', false, ['ps-mgr', 'ps-pay', 'ps-accountant']), u('u-karim', 'Karim', 'r-mgr', false, ['ps-supportlead', 'ps-mgr', 'ps-buyer', 'ps-projmgr', 'ps-marketmgr', 'ps-esign']), u('u-layla', 'Layla', 'r-mgr2', false, ['ps-mgr']),
-    u('u-maya', 'Maya', 'r-rep', false, ['ps-support', 'ps-rep', 'ps-projmember', 'ps-marketer']), u('u-omar', 'Omar', 'r-rep', false, ['ps-support', 'ps-rep', 'ps-projmember']), u('u-sana', 'Sana', 'r-rep', false, ['ps-ro']), u('u-dana', 'Dana', 'r-hr', false, ['ps-hr']),
+    u('u-maya', 'Maya', 'r-rep', false, ['ps-support', 'ps-rep', 'ps-projmember', 'ps-marketer', 'ps-designer']), u('u-omar', 'Omar', 'r-rep', false, ['ps-support', 'ps-rep', 'ps-projmember']), u('u-sana', 'Sana', 'r-rep', false, ['ps-ro']), u('u-dana', 'Dana', 'r-hr', false, ['ps-hr']),
     u('u-sami', 'Sami', 'r-shop', false, ['ps-shop', 'ps-purchmgr', 'ps-acctview', 'ps-planner', 'ps-billview']), u('u-reem', 'Reem', 'r-shop', false, ['ps-shopstaff', 'ps-stores', 'ps-floor']),
   ];
   const defs: CustomFieldDef[] = [
