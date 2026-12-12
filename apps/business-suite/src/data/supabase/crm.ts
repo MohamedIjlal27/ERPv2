@@ -13,7 +13,7 @@ import type { AssignmentRule } from '@/core/records';
 import { segmentMembers, type SegmentRule } from '@/core/segments';
 import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
 import type { Scene } from '@/core/studio';
-import { ApiError, type LoCustomerPackage, type LoLedger, type LoMembership, type LoPackage, type LoPlan, type LoSetting, type LoSummary, type LoTier, type LoWalletTx, type BrandKit, type DesignRow, type DesignVersion, type BkClosure, type BkOffer, type BkOfferView, type BkPublicBooking, type BkPublicCatalog, type BkResource, type BkService, type BkSetting, type BkStaff, type BkTimeOff, type BkWait, type Booking, type ApprovalRequest, type ApprovalRule, type QuoteApprovalState, type MergeEntry, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
+import { ApiError, MODULES, type ModuleFlags, type ModuleKey, type LoCustomerPackage, type LoLedger, type LoMembership, type LoPackage, type LoPlan, type LoSetting, type LoSummary, type LoTier, type LoWalletTx, type BrandKit, type DesignRow, type DesignVersion, type BkClosure, type BkOffer, type BkOfferView, type BkPublicBooking, type BkPublicCatalog, type BkResource, type BkService, type BkSetting, type BkStaff, type BkTimeOff, type BkWait, type Booking, type ApprovalRequest, type ApprovalRule, type QuoteApprovalState, type MergeEntry, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
 import { SbCtx, sbError } from './ctx';
 
 const VIEW: Record<ObjectName, string> = { lead: 'lead_v', account: 'account_v', contact: 'contact_v', opportunity: 'opportunity_v', quote: 'quote_v', product: 'product_v', activity: 'activity_v' };
@@ -291,13 +291,17 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
     async deleteTeam(id) { await ctx.write(() => ctx.rpc('team_delete', { p_id: id })); },
     async roles() { ctx.me(); const rows = await ctx.q<R[]>(sb.from('app_role').select('*').order('name')); return rows.map((r) => ({ id: r.id as string, name: r.name as string, parentId: (r.parent_id as string | null) ?? null }) satisfies Role); },
     async permissionSets() {
-      if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); const [sets, fields] = await Promise.all([ctx.q<R[]>(sb.from('permission_set').select('*').order('name')), ctx.q<R[]>(sb.from('field_permission').select('*'))]);
+      if (!ctx.canManage) throw new ApiError('FORBIDDEN'); const [sets, fields] = await Promise.all([ctx.q<R[]>(sb.from('permission_set').select('*').order('name')), ctx.q<R[]>(sb.from('field_permission').select('*'))]);
       return sets.map((s) => ({ id: s.id as string, name: s.name as string, grants: s.grants as Record<string, Grants>, fields: Object.fromEntries(fields.filter((f) => f.set_id === s.id).map((f) => [`${f.object}.${f.field}`, { read: f.can_read as boolean, edit: f.can_edit as boolean }])) }) satisfies PermissionSet);
     },
     async adminUsers() {
-      if (!ctx.isAdmin) throw new ApiError('FORBIDDEN'); const [users, asg] = await Promise.all([ctx.q<R[]>(sb.from('user_profile').select('*').order('name')), ctx.q<R[]>(sb.from('permission_set_assignment').select('*'))]);
-      return users.map((u) => ({ id: u.id as string, name: u.name as string, email: u.email as string, role_id: (u.role_id as string | null) ?? null, is_admin: u.is_admin as boolean, active: u.active as boolean, set_ids: asg.filter((a) => a.user_id === u.id).map((a) => a.set_id as string) }) satisfies UserRow);
+      if (!ctx.canManage) throw new ApiError('FORBIDDEN'); const [users, asg, um] = await Promise.all([ctx.q<R[]>(sb.from('user_profile').select('*').order('name')), ctx.q<R[]>(sb.from('permission_set_assignment').select('*')), ctx.q<R[]>(sb.from('user_module').select('*'))]);
+      return users.map((u) => ({ id: u.id as string, name: u.name as string, email: u.email as string, role_id: (u.role_id as string | null) ?? null, is_admin: u.is_admin as boolean, active: u.active as boolean, can_manage_access: u.can_manage_access === true, set_ids: asg.filter((a) => a.user_id === u.id).map((a) => a.set_id as string), modules: Object.fromEntries(um.filter((m) => m.user_id === u.id).map((m) => [m.module as string, { web: m.web_on as boolean, mobile: m.mobile_on as boolean }])) }) satisfies UserRow);
     },
+    async companyModules() { ctx.me(); const rows = await ctx.q<R[]>(sb.from('company_module').select('*')); return Object.fromEntries(MODULES.map((m) => { const r = rows.find((x) => x.module === m); return [m, { web: r ? r.web_on === true : true, mobile: r ? r.mobile_on === true : true }]; })) as Record<ModuleKey, ModuleFlags>; },
+    async setCompanyModule(module, f) { await ctx.write(() => ctx.rpc('admin_set_module', { p_module: module, p_web: f.web, p_mobile: f.mobile })); await ctx.refresh(); },
+    async setUserModule(userId, module, f) { await ctx.write(() => ctx.rpc('admin_set_user_module', { p_user: userId, p_module: module, p_web: f ? f.web : null, p_mobile: f ? f.mobile : null })); await ctx.refresh(); },
+    async setManager(userId, on) { await ctx.write(() => ctx.rpc('admin_set_manager', { p_user: userId, p_on: on })); },
     async saveSetGrants(setId, grants, fields) { await ctx.write(() => ctx.rpc('admin_set_grants', { p_set: setId, p_grants: grants, p_fields: fields })); await ctx.refresh(); },
     async assignSets(userId, setIds) { await ctx.write(() => ctx.rpc('admin_assign_sets', { p_user: userId, p_sets: setIds })); },
     async setUserRole(userId, roleId) { await ctx.write(() => ctx.rpc('admin_set_user', { p_user: userId, p_role: roleId, p_set_role: true, p_active: false, p_set_active: false })); },

@@ -188,3 +188,5 @@ Personalise designs from CRM contacts (one image or one PDF per customer),studio
 Arabic mirror (RTL layout + glossary stand-in),studio,should,no,partial,"glossary is a demo; a person must write the Arabic"
 Campaign pack (every channel size in one go),studio,should,no,yes,
  Design approval workflow (send for review / approve / changes requested),studio,should,no,yes,"self-approval blocked"
+Module switches (company and per person, web and mobile),admin,must,no,yes,"admin_set_module; session.modules gates nav and routes; mobile flag is read by the app on native"
+Delegated access managers,admin,should,no,yes,"cannot touch admins, other managers or self; cannot edit sets they hold"

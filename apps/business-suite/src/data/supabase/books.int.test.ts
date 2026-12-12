@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { makeKit, type Kit } from './testkit';
 import { bookingScenario } from '../booking.scenario';
 import { loyaltyScenario } from '../loyalty.scenario';
+import { accessScenario } from '../access.scenario';
 import { studioScenario } from '../studio.scenario';
 
 const port = Number(process.env.SUITE_PGPORT ?? 0);
@@ -278,5 +279,6 @@ describe.skipIf(!port)('Supabase adapter (studio) against the real database', ()
 });
 
 describe.skipIf(!port)('Supabase adapter (loyalty) against the real database', () => {
+  it('module switches and delegated access managers', async () => { const k = makeKit(port); await accessScenario(k.api, (w) => k.as(w === 'admin' ? 'noura@demo.ae' : w === 'staff' ? 'maya@demo.ae' : 'omar@demo.ae'), k.code); });
   it('points, tiers, packages, wallet, permissions', async () => { const k = makeKit(port); await loyaltyScenario(k.api, (w) => k.as(w === 'admin' ? 'noura@demo.ae' : 'maya@demo.ae'), k.code); });
 });

@@ -7,9 +7,11 @@ import { BRAND } from '@/brand';
 import { useI18n, type Pair } from '@/i18n';
 import { Badge, Button, Dialog, IconButton, Row, Text, useTheme, useWide } from '@/ui';
 import { layout, radius, space } from '@/ui/tokens';
+import type { ModuleKey } from '@/data';
+import { moduleOn } from '../access';
 import { useSession } from '../session';
 
-interface Item { href: string; label: Pair; icon: typeof Home; admin?: boolean; hrRight?: 'recruit' | 'payroll' | 'setup'; shopRight?: 'orders' | 'catalog' | 'inventory' | 'customers' | 'promo' | 'reports' | 'settings'; object?: 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'product' | 'activity' }
+interface Item { href: string; label: Pair; icon: typeof Home; admin?: boolean; access?: boolean; hrRight?: 'recruit' | 'payroll' | 'setup'; shopRight?: 'orders' | 'catalog' | 'inventory' | 'customers' | 'promo' | 'reports' | 'settings'; object?: 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'product' | 'activity' }
 const CRM: Item[] = [
   { href: '/crm', label: { en: 'Home', ar: 'الرئيسية' }, icon: Home }, { href: '/crm/today', label: { en: 'Today', ar: 'اليوم' }, icon: CalendarCheck },
   { href: '/crm/leads', label: { en: 'Leads', ar: 'العملاء المحتملون' }, icon: Target, object: 'lead' }, { href: '/crm/accounts', label: { en: 'Accounts', ar: 'الحسابات' }, icon: Building2, object: 'account' },
@@ -27,7 +29,7 @@ const CRM: Item[] = [
 ];
 const ADMIN: Item[] = [
   { href: '/admin/setup', label: { en: 'Setup guide', ar: 'دليل الإعداد' }, icon: ClipboardList, admin: true }, { href: '/admin/assignment', label: { en: 'Lead assignment', ar: 'إسناد العملاء المحتملين' }, icon: Users, admin: true }, { href: '/admin/automation', label: { en: 'Automation', ar: 'الأتمتة' }, icon: Workflow, admin: true }, { href: '/admin/email', label: { en: 'Email outbox', ar: 'البريد الصادر' }, icon: FileText, admin: true }, { href: '/admin/stages', label: { en: 'Pipeline stages', ar: 'مراحل المسار' }, icon: Workflow, admin: true },
-  { href: '/admin/users', label: { en: 'Users and roles', ar: 'المستخدمون والأدوار' }, icon: Users, admin: true }, { href: '/admin/approval-rules', label: { en: 'Approval rules', ar: 'قواعد الموافقة' }, icon: ShieldCheck, admin: true }, { href: '/admin/teams', label: { en: 'Teams', ar: 'الفرق' }, icon: Users, admin: true }, { href: '/admin/permissions', label: { en: 'Permission sets', ar: 'مجموعات الصلاحيات' }, icon: KeyRound, admin: true },
+  { href: '/admin/users', label: { en: 'Users and roles', ar: 'المستخدمون والأدوار' }, icon: Users, access: true }, { href: '/admin/access', label: { en: 'Modules and access', ar: 'الوحدات والوصول' }, icon: KeyRound, access: true }, { href: '/admin/approval-rules', label: { en: 'Approval rules', ar: 'قواعد الموافقة' }, icon: ShieldCheck, admin: true }, { href: '/admin/teams', label: { en: 'Teams', ar: 'الفرق' }, icon: Users, admin: true }, { href: '/admin/permissions', label: { en: 'Permission sets', ar: 'مجموعات الصلاحيات' }, icon: KeyRound, access: true },
   { href: '/admin/fields', label: { en: 'Custom fields', ar: 'الحقول المخصصة' }, icon: ClipboardList, admin: true }, { href: '/admin/layouts', label: { en: 'Page layouts', ar: 'تخطيط الصفحات' }, icon: ClipboardList, admin: true }, { href: '/admin/audit', label: { en: 'Audit log', ar: 'سجل التدقيق' }, icon: ShieldCheck, admin: true },
   { href: '/admin/privacy', label: { en: 'Privacy centre', ar: 'مركز الخصوصية' }, icon: UserRound, admin: true }, { href: '/admin/settings', label: { en: 'Settings', ar: 'الإعدادات' }, icon: Settings, admin: true },
 ];
@@ -74,15 +76,15 @@ function useItems() {
   const { session } = useSession(); const path = usePathname(); const module = path.startsWith('/overview') ? 'overview' as const : path.startsWith('/hr') ? 'hr' as const : path.startsWith('/shop') ? 'shop' as const : path.startsWith('/desk') ? 'desk' as const : path.startsWith('/buy') ? 'buy' as const : path.startsWith('/books') ? 'books' as const : path.startsWith('/make') ? 'make' as const : path.startsWith('/projects') ? 'projects' as const : path.startsWith('/marketing') ? 'marketing' as const : 'crm' as const;
   const [rights, setRights] = useState({ recruit: false, payroll: false, setup: false }); const [sr, setSr] = useState({ orders: false, catalog: false, inventory: false, customers: false, promo: false, reports: false, settings: false });
   useEffect(() => { let alive = true; void hr.me().then((m) => { if (alive) setRights({ recruit: m.canRecruit, payroll: m.canPayroll, setup: m.canEditEmployees }); }).catch(() => undefined); void shop.me().then((m) => { if (alive) setSr({ orders: m.canOrders, catalog: m.canCatalog, inventory: m.canInventory, customers: m.canCustomers, promo: m.canPromo, reports: m.canReports, settings: m.canSettings }); }).catch(() => undefined); return () => { alive = false; }; }, [session?.user.id]);
-  const can = (i: Item) => (!i.admin || session?.isAdmin) && (!i.object || session?.can[i.object]?.read) && (!i.hrRight || rights[i.hrRight]) && (!i.shopRight || sr[i.shopRight]);
+  const can = (i: Item) => (!i.admin || session?.isAdmin) && (!i.access || session?.canManageAccess) && (!i.object || session?.can[i.object]?.read) && (!i.hrRight || rights[i.hrRight]) && (!i.shopRight || sr[i.shopRight]);
   const nav = module === 'hr' ? HR : module === 'shop' ? SHOP : module === 'desk' ? DESK : module === 'buy' ? BUY : module === 'books' ? BOOKS : module === 'make' ? MAKE : module === 'projects' ? PROJ : module === 'marketing' ? MKT : CRM; const ph = module === 'hr' ? PHONE_HR : module === 'shop' ? PHONE_SHOP : module === 'desk' ? PHONE_DESK : module === 'buy' ? PHONE_BUY : module === 'books' ? PHONE_BOOKS : module === 'make' ? PHONE_MAKE : module === 'projects' ? PHONE_PROJ : module === 'marketing' ? PHONE_MKT : PHONE;
-  return { module, crm: nav.filter(can), admin: session?.isAdmin ? ADMIN : [], phone: ph.filter(can) };
+  return { module, crm: nav.filter(can), admin: session?.canManageAccess ? ADMIN.filter(can) : [], phone: ph.filter(can) };
 }
 function ModuleSwitch({ module }: { module: 'crm' | 'hr' | 'shop' | 'desk' | 'buy' | 'make' | 'projects' | 'marketing' | 'books' | 'overview' }) {
-  const { L } = useI18n(); const { c } = useTheme();
+  const { L } = useI18n(); const { c } = useTheme(); const { session } = useSession();
   return (
     <View role="group" aria-label={L({ en: 'Module', ar: 'الوحدة' })} style={{ flexDirection: 'row', flexWrap: 'wrap', backgroundColor: c['surface-2'], borderRadius: radius.md, padding: 2 }}>
-      {([['overview', '/overview', { en: 'Overview', ar: 'نظرة' }], ['crm', '/crm', { en: 'CRM', ar: 'العملاء' }], ['hr', '/hr', { en: 'HR', ar: 'الموارد' }], ['shop', '/shop', { en: 'Shop', ar: 'المتجر' }], ['desk', '/desk', { en: 'Support', ar: 'الدعم' }], ['buy', '/buy', { en: 'Buy', ar: 'المشتريات' }], ['make', '/make', { en: 'Make', ar: 'التصنيع' }], ['projects', '/projects', { en: 'Projects', ar: 'المشاريع' }], ['marketing', '/marketing', { en: 'Marketing', ar: 'التسويق' }], ['books', '/books', { en: 'Books', ar: 'الحسابات' }]] as const).map(([m, href, label]) => (
+      {([['overview', '/overview', { en: 'Overview', ar: 'نظرة' }], ['crm', '/crm', { en: 'CRM', ar: 'العملاء' }], ['hr', '/hr', { en: 'HR', ar: 'الموارد' }], ['shop', '/shop', { en: 'Shop', ar: 'المتجر' }], ['desk', '/desk', { en: 'Support', ar: 'الدعم' }], ['buy', '/buy', { en: 'Buy', ar: 'المشتريات' }], ['make', '/make', { en: 'Make', ar: 'التصنيع' }], ['projects', '/projects', { en: 'Projects', ar: 'المشاريع' }], ['marketing', '/marketing', { en: 'Marketing', ar: 'التسويق' }], ['books', '/books', { en: 'Books', ar: 'الحسابات' }]] as const).filter(([m]) => m === 'overview' || moduleOn(session, m as ModuleKey)).map(([m, href, label]) => (
         <Link key={m} href={href as never} asChild><Pressable role="link" aria-current={module === m ? 'page' : undefined} style={{ flexGrow: 1, flexBasis: 64, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm + 2, backgroundColor: module === m ? c.surface : 'transparent' }}><Text variant="label" weight={module === m ? '600' : '500'} tone={module === m ? 'text' : 'text-muted'}>{L(label)}</Text></Pressable></Link>
       ))}
     </View>

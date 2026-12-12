@@ -11,7 +11,7 @@ import { Page, useErrorText, useLoad, useLookups } from '../common';
 import { OBJ } from '../crm/config';
 import { useSession } from '../session';
 
-const Guard = ({ children, title }: { children: React.ReactNode; title: string }) => { const { session } = useSession(); return session?.isAdmin ? <>{children}</> : <Page title={title}><DeniedState /></Page>; };
+const Guard = ({ children, title, manager }: { children: React.ReactNode; title: string; manager?: boolean }) => { const { session } = useSession(); return (manager ? session?.canManageAccess : session?.isAdmin) ? <>{children}</> : <Page title={title}><DeniedState /></Page>; };
 
 export function Users() {
   const { L, locale } = useI18n(); const errText = useErrorText(); const [err, setErr] = useState<string | null>(null);
@@ -25,7 +25,7 @@ export function Users() {
     { key: 'active', label: L({ en: 'Status', ar: 'الحالة' }), render: (u) => <HRow gap={2}>{u.is_admin ? <Badge tone="accent" label={L({ en: 'Admin', ar: 'مسؤول' })} /> : null}<Button size="sm" variant="secondary" label={u.active ? L({ en: 'Deactivate', ar: 'تعطيل' }) : L({ en: 'Activate', ar: 'تفعيل' })} accessibilityLabel={`${u.active ? L({ en: 'Deactivate', ar: 'تعطيل' }) : L({ en: 'Activate', ar: 'تفعيل' })} ${u.name}`} onPress={() => void act(() => api.setUserActive(u.id, !u.active))} /></HRow> },
   ];
   return (
-    <Guard title={L({ en: 'Users and roles', ar: 'المستخدمون والأدوار' })}><Page title={L({ en: 'Users and roles', ar: 'المستخدمون والأدوار' })}>
+    <Guard manager title={L({ en: 'Users and roles', ar: 'المستخدمون والأدوار' })}><Page title={L({ en: 'Users and roles', ar: 'المستخدمون والأدوار' })}>
       <Banner tone="info" body={L({ en: 'A role decides whose records a person can see: their own and those of everyone below them. Permission sets decide what they can do. Changes apply immediately.', ar: 'يحدد الدور سجلات من يمكن للشخص رؤيتها: سجلاته وسجلات كل من هم تحته. وتحدد مجموعات الصلاحيات ما يمكنه فعله. تُطبَّق التغييرات فورًا.' })} />
       {err ? <Banner tone="danger" body={err} /> : null}
       <RoleEditor roles={roles.data ?? []} onChanged={() => { roles.reload(); users.reload(); }} />
@@ -45,7 +45,7 @@ export function Permissions() {
   const save = async () => { if (!cur) return; setErr(null); try { await api.saveSetGrants(cur.id, cur.grants, cur.fields); setOk(true); setDraft(null); sets.reload(); } catch (e) { setErr(errText(e)); } };
   const ACT_LABEL: Record<Action, { en: string; ar: string }> = { read: { en: 'Read', ar: 'قراءة' }, issue: { en: 'Issue and void invoices', ar: 'إصدار الفواتير وإلغاؤها' }, receive: { en: 'Receive goods', ar: 'استلام البضاعة' }, pay: { en: 'Pay suppliers', ar: 'دفع الموردين' }, post: { en: 'Post entries', ar: 'ترحيل القيود' }, admin: { en: 'Manage', ar: 'إدارة' }, complete: { en: 'Confirm production', ar: 'تأكيد الإنتاج' }, log: { en: 'Record time', ar: 'تسجيل الوقت' }, send: { en: 'Send', ar: 'إرسال' }, create: { en: 'Create', ar: 'إنشاء' }, edit: { en: 'Edit', ar: 'تعديل' }, delete: { en: 'Delete', ar: 'حذف' }, view_all: { en: 'See all records', ar: 'رؤية كل السجلات' }, refund: { en: 'Refund', ar: 'استرداد' }, modify_all: { en: 'Edit all records', ar: 'تعديل كل السجلات' } };
   return (
-    <Guard title={L({ en: 'Permission sets', ar: 'مجموعات الصلاحيات' })}><Page title={L({ en: 'Permission sets', ar: 'مجموعات الصلاحيات' })}>
+    <Guard manager title={L({ en: 'Permission sets', ar: 'مجموعات الصلاحيات' })}><Page title={L({ en: 'Permission sets', ar: 'مجموعات الصلاحيات' })}>
       <Banner tone="info" body={L({ en: 'A person\'s rights are all their permission sets added together. Fields marked "protected" (amounts, ratings, tax numbers, cost) are hidden unless a set grants them: reports, exports and lists all respect this.', ar: 'صلاحيات الشخص هي مجموع كل مجموعات صلاحياته. الحقول «المحمية» (المبالغ، التقييم، الأرقام الضريبية، التكلفة) تبقى مخفية ما لم تمنحها مجموعة: تحترم ذلك التقارير والتصدير والقوائم.' })} />
       {sets.loading ? <Skeleton height={120} /> : null}
       <Card><HRow gap={3} wrap align="flex-end"><View style={{ flexBasis: 260 }}><Select label={L({ en: 'Permission set', ar: 'مجموعة الصلاحيات' })} value={cur?.id ?? ''} onChange={pick} options={(sets.data ?? []).map((s) => ({ value: s.id, label: s.name }))} /></View></HRow></Card>

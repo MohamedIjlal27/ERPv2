@@ -25,9 +25,15 @@ export class ApiError extends Error {
   constructor(readonly code: string, readonly detail?: string) { super(code); this.name = 'ApiError'; }
 }
 
-export interface UserRow { id: string; name: string; email: string; role_id: string | null; is_admin: boolean; active: boolean; set_ids: string[] }
+export const MODULES = ['crm', 'hr', 'shop', 'desk', 'buy', 'make', 'projects', 'marketing', 'books'] as const;
+export type ModuleKey = (typeof MODULES)[number];
+/** where a module is switched on: the browser app and the mobile app */
+export interface ModuleFlags { web: boolean; mobile: boolean }
+export interface UserRow { id: string; name: string; email: string; role_id: string | null; is_admin: boolean; active: boolean; set_ids: string[]; /** may manage other people's permission sets, roles and module access (but not administrators, other managers or themselves) */ can_manage_access?: boolean; /** explicit per-person module switches; a module not listed follows the company */ modules?: Partial<Record<ModuleKey, ModuleFlags>> }
 export interface SessionInfo {
-  user: UserRow; roleName: string; isAdmin: boolean; company: Company;
+  user: UserRow; roleName: string; isAdmin: boolean; canManageAccess: boolean; company: Company;
+  /** what this person may open, per place: the company switch AND their own switch */
+  modules: Record<ModuleKey, ModuleFlags>;
   can: Record<ObjectName, Partial<Record<Action, boolean>>>;
 }
 export interface QuoteInput { opportunity_id?: string; contact_id?: string | null; expires_on?: string; discount_bp: number; shipping_fils: number; notes?: string; language?: 'en' | 'ar' | 'both'; lines: { product_id?: string | null; description: string; qty: number; unit_price: number; discount_bp: number }[] }
@@ -168,6 +174,13 @@ export interface DataApi {
   moveAssignmentRule(id: string, dir: -1 | 1): Promise<void>;
   permissionSets(): Promise<PermissionSet[]>;
   adminUsers(): Promise<UserRow[]>;
+  /** company-wide module switches (administrator changes them) */
+  companyModules(): Promise<Record<ModuleKey, ModuleFlags>>;
+  setCompanyModule(module: ModuleKey, flags: ModuleFlags): Promise<void>;
+  /** per-person switches; null puts the person back to following the company */
+  setUserModule(userId: string, module: ModuleKey, flags: ModuleFlags | null): Promise<void>;
+  /** administrator only: lets a person manage access for others */
+  setManager(userId: string, on: boolean): Promise<void>;
   saveSetGrants(setId: string, grants: Record<string, Grants>, fields: PermissionSet['fields']): Promise<void>;
   assignSets(userId: string, setIds: string[]): Promise<void>;
   setUserRole(userId: string, roleId: string | null): Promise<void>;

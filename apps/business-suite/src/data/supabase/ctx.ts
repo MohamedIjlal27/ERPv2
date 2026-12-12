@@ -1,5 +1,5 @@
 import type { Action, Grants } from '@/core/permissions';
-import { ApiError, OBJECTS, type SessionInfo } from '../types';
+import { ApiError, MODULES, OBJECTS, type SessionInfo } from '../types';
 import type { Sb, SbError, SbQuery } from './types';
 
 /** Turns what the database or API said into the one error type the screens understand. */
@@ -12,6 +12,9 @@ export function sbError(e: SbError): ApiError {
 }
 
 type Raw = { user: SessionInfo['user']; role_name: string; company: SessionInfo['company']; set_grants: Record<string, Grants>[]; field_grants: { object: string; field: string; can_read: boolean; can_edit: boolean }[]; employee_id: string | null };
+const raw0 = (r: { data: unknown; error: unknown }) => (r.error ? null : (r.data as Access | null));
+const ALL_ON = Object.fromEntries(MODULES.map((m) => [m, { web: true, mobile: true }])) as SessionInfo['modules'];
+type Access = { can_manage: boolean; modules: SessionInfo['modules'] };
 
 /** Everything the three adapters share: the client, who is signed in, what they may do, and who to tell when something changed. */
 export class SbCtx {
@@ -21,6 +24,7 @@ export class SbCtx {
   subscribe(cb: () => void) { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
   changed() { this.listeners.forEach((f) => f()); }
   get isAdmin() { return !!this.session?.isAdmin; }
+  get canManage() { return !!this.session?.canManageAccess; }
   /** same rule as the database: an administrator may do everything, others only what one of their permission sets grants */
   can(object: string, action: Action): boolean { return this.isAdmin || this.grants[object]?.[action] === true; }
   need(object: string, action: Action) { if (!this.session) throw new ApiError('FORBIDDEN', 'signed_out'); if (!this.can(object, action)) throw new ApiError('FORBIDDEN'); }
@@ -29,6 +33,7 @@ export class SbCtx {
   async refresh(): Promise<SessionInfo | null> {
     const { data, error } = await this.sb.rpc('session_info', {});
     if (error) throw sbError(error);
+    const acc = raw0(await this.sb.rpc('access_info', {}));
     const raw = data as Raw | null;
     if (!raw) { this.session = null; this.employeeId = null; this.grants = {}; this.fieldGrants = []; this.changed(); return null; }
     const merged: Record<string, Grants> = {};
@@ -36,7 +41,7 @@ export class SbCtx {
     this.grants = merged; this.employeeId = raw.employee_id; this.fieldGrants = raw.field_grants;
     const can = {} as SessionInfo['can'];
     for (const o of OBJECTS) can[o] = raw.user.is_admin ? { read: true, create: true, edit: true, delete: true, view_all: true, modify_all: true } : { ...merged[o] };
-    this.session = { user: raw.user, roleName: raw.role_name, isAdmin: raw.user.is_admin, company: raw.company, can };
+    this.session = { user: raw.user, roleName: raw.role_name, isAdmin: raw.user.is_admin, company: raw.company, can, canManageAccess: raw.user.is_admin || !!acc?.can_manage, modules: acc?.modules ?? ALL_ON };
     this.changed(); return this.session;
   }
   fieldGrants: Raw['field_grants'] = [];
