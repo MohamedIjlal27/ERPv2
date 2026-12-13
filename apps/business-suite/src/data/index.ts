@@ -9,6 +9,7 @@ export * from './types';
 export * from './booksTypes';
 export * from './deskTypes';
 export * from './hrTypes';
+export * from './growthTypes';
 export * from './shopTypes';
 
 /**

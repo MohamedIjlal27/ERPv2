@@ -6,7 +6,7 @@ select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000a01'
 select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000c01', 'Hamad', 'hamad@demo.ae', 'CEO', false, '{"Sales manager","Payroll"}');
 select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000d01', 'Karim', 'karim@demo.ae', 'Sales manager', false, '{"Sales manager","Shop manager","Support lead","Purchasing manager","Accountant","Production planner","Project manager","Marketing manager"}');
 select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000d02', 'Dana', 'dana@demo.ae', 'Sales manager', false, '{"HR admin","Recruiter"}');
-select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000e01', 'Maya', 'maya@demo.ae', 'Sales rep', false, '{"Sales rep","Shop staff","Support agent","Buyer","Project member","Marketer","Designer","Loyalty desk"}');
+select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000e01', 'Maya', 'maya@demo.ae', 'Sales rep', false, '{"Sales rep","Shop staff","Support agent","Buyer","Project member","Marketer","Designer","Loyalty desk","Inbox agent"}');
 select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000e02', 'Omar', 'omar@demo.ae', 'Sales rep', false, '{"Sales rep","Stores","Accounts viewer","Production floor"}');
 select bootstrap_user((select a from co), '00000000-0000-0000-0000-000000000f01', 'Sana', 'sana@demo.ae', 'Sales rep', false, '{"Read only"}');
 select bootstrap_user((select b from co), '00000000-0000-0000-0000-000000000b01', 'Bea', 'bea@other.ae', null, true, '{}');

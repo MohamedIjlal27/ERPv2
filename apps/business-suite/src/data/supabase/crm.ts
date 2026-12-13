@@ -15,6 +15,7 @@ import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
 import type { Scene } from '@/core/studio';
 import { ApiError, MODULES, type ModuleFlags, type ModuleKey, type LoCustomerPackage, type LoLedger, type LoMembership, type LoPackage, type LoPlan, type LoSetting, type LoSummary, type LoTier, type LoWalletTx, type BrandKit, type DesignRow, type DesignVersion, type BkClosure, type BkOffer, type BkOfferView, type BkPublicBooking, type BkPublicCatalog, type BkResource, type BkService, type BkSetting, type BkStaff, type BkTimeOff, type BkWait, type Booking, type ApprovalRequest, type ApprovalRule, type QuoteApprovalState, type MergeEntry, type Segment, type Tag, type PageLayout, type AttachmentRow, type DataApi, type ObjectName, type ReportSubscription, type Row, type SavedReport, type UserRow } from '../types';
 import { SbCtx, sbError } from './ctx';
+import { growthApis } from './growth';
 
 const VIEW: Record<ObjectName, string> = { lead: 'lead_v', account: 'account_v', contact: 'contact_v', opportunity: 'opportunity_v', quote: 'quote_v', product: 'product_v', activity: 'activity_v' };
 type R = Record<string, unknown>;
@@ -193,6 +194,7 @@ export function makeSupabaseApi(ctx: SbCtx, getLlm: () => LlmAdapter = () => fak
     async merges() { ctx.me(); return ctx.q<MergeEntry[]>(sb.from('merge_log_v').select('id,object,master_id,loser_id,loser_title,taken,dropped,merged_at,undone_at,can_undo').order('merged_at', { ascending: false })); },
     async undoMerge(id) { await ctx.write(() => ctx.rpc('merge_undo', { p_id: id })); },
     async mergeRedirect(o, id) { ctx.me(); return ctx.rpc<string | null>('merge_redirect', { p_object: o, p_id: id }); },
+    ...growthApis(ctx),
     loyalty: {
       async me() { const s = ctx.me(); return { read: ctx.can('loyalty', 'read'), create: ctx.can('loyalty', 'create'), admin: !!s.isAdmin }; },
       async setting() { ctx.me(); const r = await ctx.q<LoSetting[]>(sb.from('loyalty_setting_v').select('enabled,points_per_aed,points_per_visit,fils_per_100_points,expiry_months')); const x = r[0] ?? { enabled: false, points_per_aed: 1, points_per_visit: 0, fils_per_100_points: 500, expiry_months: 12 }; return { ...x, points_per_aed: Number(x.points_per_aed) }; },

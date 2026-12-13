@@ -245,3 +245,12 @@ test('the installed desktop app shows only the modules the admin allows for it',
   await page.getByLabel('Books in the desktop app').uncheck(); await expect(mod.getByRole('link', { name: 'Books' })).toHaveCount(0);
   await page.getByLabel('Books on the web').uncheck(); await expect(mod.getByRole('link', { name: 'Books' })).toHaveCount(0); await page.getByLabel('Books in the desktop app').check(); await expect(mod.getByRole('link', { name: 'Books' })).toBeVisible(); done();
 });
+
+test('inbox: a customer message opens a conversation, the chatbot answers and captures a lead, an agent replies with a template', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-maya'); await page.goto('/crm/inbox'); await page.getByRole('heading', { name: 'Inbox' }).waitFor(); await axe(page, 'inbox');
+  await page.getByRole('button', { name: 'Simulate a customer message' }).click(); await page.getByLabel('Customer name').fill('Noor Test'); await page.getByLabel('Customer message').fill('What are your opening hours?'); await page.getByTestId('ib-receive').click();
+  await expect(page.getByLabel('Messages').getByText('We are open Sunday to Thursday')).toBeVisible(); await expect(page.getByText('Lead captured')).toBeVisible(); await axe(page, 'inbox thread');
+  await page.getByLabel('Use a template').selectOption({ label: 'Thanks for getting in touch' }); await expect(page.getByLabel('Reply', { exact: true })).toHaveValue(/Hi Noor, thanks/); await page.getByTestId('ib-reply').click(); await expect(page.getByText('Hi Noor, thanks for your message').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Close conversation' }).click(); if (await page.getByRole('button', { name: 'Back to list' }).count()) await page.getByRole('button', { name: 'Back to list' }).click(); await page.getByRole('tab', { name: 'Closed' }).click(); await expect(page.getByRole('button', { name: /Noor Test/ })).toBeVisible();
+  await page.getByRole('tab', { name: 'Chatbot' }).click(); await expect(page.getByText('Opening hours').first()).toBeVisible(); await expect(page.getByRole('button', { name: 'Add flow' })).toHaveCount(0); await axe(page, 'inbox bot'); done();
+});

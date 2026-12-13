@@ -3,6 +3,7 @@ import { fakeAccounting as acct, fakePurchasing as buy, resetBooks } from './boo
 import { fakeApi, resetDb } from './index';
 import { bookingScenario } from '../booking.scenario';
 import { loyaltyScenario } from '../loyalty.scenario';
+import { inboxScenario } from '../inbox.scenario';
 import { accessScenario } from '../access.scenario';
 import { studioScenario } from '../studio.scenario';
 import { resetHr } from './hr';
@@ -297,4 +298,8 @@ describe('studio (demo)', () => {
 describe('loyalty (demo)', () => {
   it('module switches and delegated access managers', async () => { await accessScenario(fakeApi, (w) => as(w === 'admin' ? 'u-noura' : w === 'staff' ? 'u-maya' : 'u-omar'), code); });
   it('points, tiers, packages, wallet, permissions', async () => { await loyaltyScenario(fakeApi, (w) => as(w === 'admin' ? 'u-noura' : 'u-maya'), code); });
+});
+
+describe('inbox (demo)', () => {
+  it('templates, chatbot, threads, replies, permissions', async () => { await inboxScenario(fakeApi, (w) => as(w === 'admin' ? 'u-noura' : 'u-maya'), code); });
 });

@@ -17,6 +17,8 @@ import { mayDecide, needsApproval } from '@/core/approvals';
 import { emptyBk, fakeBooking } from './booking';
 import { emptySt, fakeStudio } from './studio';
 import { emptyLo, fakeLoyalty } from './loyalty';
+import { emptyGr } from './growth';
+import { fakeInbox } from './inbox';
 import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
 import { RULE_OPS, segmentMembers, type SegmentRule } from '@/core/segments';
 import { seed, type Db } from './seed';
@@ -601,6 +603,7 @@ export const fakeApi: DataApi = {
   booking: fakeBooking,
   studio: fakeStudio,
   loyalty: fakeLoyalty,
+  inbox: fakeInbox,
   async approvalRules() { me(); return clone(db.approvalRules ?? []); },
   async saveApprovalRule(id, input) {
     admin(); const nm = input.name.trim(); if (!nm || nm.length > 80) throw new ApiError('INVALID_INPUT', 'name'); if (input.min_discount_bp === null && input.min_total_fils === null) throw new ApiError('INVALID_INPUT', 'threshold');
@@ -780,6 +783,24 @@ export function bookingHost() {
 export function loyaltyHost() {
   const { user, p, ctx } = me(); const lo = (db.lo ??= emptyLo());
   return { lo, can: (a: Action) => can(p, ctx, 'loyalty', a), isAdmin: () => user.is_admin, canSee: (cid: string) => { const c = db.contacts.find((x) => x.id === cid); return !!c && canSeeRecord(p, ctx, 'contact', c.owner_id); }, done: () => { save(); notifyChange(); } };
+}
+/** what inbox, outreach, collaboration and platform need from the demo database: one store, the caller's rights, and the CRM records they link to */
+export function growthHost() {
+  const { user, p, ctx } = me(); const gr = (db.gr ??= emptyGr()); const digits = (s: string) => s.replace(/\D/g, '');
+  return {
+    gr, now: nowIso, id, userId: () => user.id, isAdmin: () => user.is_admin, done: () => { save(); notifyChange(); },
+    can: (o: string, a: Action) => user.is_admin || can(p, ctx, o as never, a),
+    userExists: (uid: string) => db.users.some((u) => u.id === uid && u.active), users: () => db.users.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name })),
+    canSee: (o: 'contact' | 'lead', rid: string) => { const r = (o === 'contact' ? db.contacts : db.leads).find((x) => x.id === rid); return !!r && canSeeRecord(p, ctx, o, r.owner_id); },
+    /** who a phone number or email already belongs to (system lookup, like the database function) */
+    findPerson: (channel: string, handle: string) => {
+      const h = handle.trim().toLowerCase(); const d = digits(handle); const hit = (r: { email: string; phone: string; mobile: string }) => (channel === 'email' ? r.email.toLowerCase() === h : d.length >= 7 && (digits(r.mobile) === d || digits(r.phone) === d));
+      return { contact: db.contacts.find((c) => !c.anonymised_at && hit(c))?.id ?? null, lead: db.leads.find((l) => l.status !== 'converted' && hit(l))?.id ?? null };
+    },
+    /** a lead made by the system (chatbot, public form) is owned by the person acting, or by the owner a territory names */
+    addLead: (values: Record<string, unknown>, ownerId?: string | null) => { const row = blank('lead', ownerId ?? user.id, values); db.leads.push(row as unknown as Lead); audit('create', 'lead', row.id, null, row); fireAutomation('lead_created', 'lead', row); return row.id; },
+    contacts: () => db.contacts, leads: () => db.leads, db: () => db,
+  };
 }
 export function studioHost() {
   const { user } = me(); const st = (db.st ??= emptySt(user.id));

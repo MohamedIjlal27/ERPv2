@@ -10,6 +10,7 @@ import type { SegmentRule } from '@/core/segments';
 import type { ApprovalRuleDef } from '@/core/approvals';
 import type { BkShift } from '@/core/booking';
 import type { Scene } from '@/core/studio';
+import type { InboxApi } from './growthTypes';
 import type { DupPair } from '@/core/dupes';
 import type { AuditEntry } from '@/core/audit';
 import type { AssignmentRule, Company, Consent, EmailLog, Note, Quote, QuoteLine, StageHistory } from '@/core/records';
@@ -143,6 +144,8 @@ export interface DataApi {
   mergeRedirect(object: MergeObject, id: string): Promise<string | null>;
   /** loyalty: points, tiers, packages, memberships, wallet */
   loyalty: LoyaltyApi;
+  /** shared inbox, message templates and chatbot on a stand-in channel */
+  inbox: InboxApi;
   /** design studio: brand kits, designs (posters, social posts...), templates, versions */
   studio: StudioApi;
   /** appointments: services, staff, slots, bookings, waitlist and the public booking page */

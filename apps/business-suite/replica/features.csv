@@ -190,3 +190,4 @@ Campaign pack (every channel size in one go),studio,should,no,yes,
  Design approval workflow (send for review / approve / changes requested),studio,should,no,yes,"self-approval blocked"
 Module switches (company and per person, web and mobile),admin,must,no,yes,"admin_set_module; session.modules gates nav and routes; mobile flag is read by the app on native"
 Delegated access managers,admin,should,no,yes,"cannot touch admins, other managers or self; cannot edit sets they hold"
+Shared inbox with message templates and keyword chatbot (stand-in channel),crm,should,yes,yes,"threads per phone/email handle linked to known contacts or leads; chatbot flow answers by keyword and can capture one lead per thread; templates with first name/last name/company placeholders; assign, close, reopen; permission object inbox (read/create/edit). The channel is a stand-in: nothing is sent to WhatsApp/SMS/email; a real provider webhook calls inbox_receive"
