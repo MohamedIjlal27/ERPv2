@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { isOffline } from '@/core/outbox';
+import { outbox } from '../offline';
 import { View } from 'react-native';
 import { CalendarClock, Mail, MessageSquare, Phone, StickyNote, Workflow } from 'lucide-react-native';
 import { addDays, dubaiDate } from '@kit/dates';
@@ -19,7 +21,8 @@ export function ActivityDialog({ type, id, initialKind = 'call', onClose, onDone
   const save = async () => {
     if (!subject.trim()) { setErr(L({ en: 'Add a subject.', ar: 'أضف موضوعًا.' })); return; }
     setBusy(true); setErr(null);
-    try { await api.logActivity({ kind, subject, related_type: type, related_id: id, due_date: due.trim() || null, done, idempotency_key: k }); onDone(); } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+    const payload = { kind, subject, related_type: type, related_id: id, due_date: due.trim() || null, done, idempotency_key: k };
+    try { await api.logActivity(payload); onDone(); } catch (e) { if (isOffline(e)) { outbox.add({ kind: 'activity', payload }); onDone(); } else setErr(errText(e)); } finally { setBusy(false); }
   };
   return (
     <Dialog title={L({ en: 'Log an activity', ar: 'تسجيل نشاط' })} onClose={onClose} size="sm" footer={<><Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={onClose} /><Button label={L({ en: 'Save', ar: 'حفظ' })} onPress={save} loading={busy} /></>}>
@@ -44,7 +47,7 @@ export function Timeline({ type, id }: { type: Rel; id: string }) {
     ...(t.data?.history ?? []).map((h) => ({ k: 'stage' as const, at: h.at, h })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   const complete = async (a: Row) => { try { await api.update('activity', a.id, { done_at: new Date().toISOString() }, a.version); } catch (e) { setErr(errText(e)); } };
-  const addNote = async () => { if (!note.trim()) return; try { await api.addNote(type, id, note, key()); setNote(''); } catch (e) { setErr(errText(e)); } };
+  const addNote = async () => { if (!note.trim()) return; const k = key(); try { await api.addNote(type, id, note, k); setNote(''); } catch (e) { if (isOffline(e)) { outbox.add({ kind: 'note', payload: { type, id, body: note, key: k } }); setNote(''); } else setErr(errText(e)); } };
   return (
     <Stack gap={3}>
       {can ? <HRow gap={2} wrap>

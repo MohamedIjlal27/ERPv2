@@ -92,7 +92,7 @@ export function TextField({ label, value, onChangeText, error, hint, multiline, 
 }
 export interface Option { value: string; label: string }
 /** A native <select> on the web (best keyboard and screen reader behaviour); a simple cycling picker elsewhere. */
-export function Select({ label, value, onChange, options, error, placeholder, testID, hideLabel, disabled }: { label: string; value: string; onChange: (v: string) => void; options: Option[]; error?: string | null; placeholder?: string; testID?: string; hideLabel?: boolean; disabled?: boolean }) {
+export function Select({ label, value, onChange, options, error, placeholder, testID, hideLabel, disabled, hint }: { hint?: string; label: string; value: string; onChange: (v: string) => void; options: Option[]; error?: string | null; placeholder?: string; testID?: string; hideLabel?: boolean; disabled?: boolean }) {
   const { c } = useTheme();
   const style = { minHeight: 40, padding: '0 12px', borderRadius: radius.md, border: `1px solid ${error ? c.danger : c['border-input']}`, background: c.surface, color: c.text, fontSize: 14, fontFamily: font.family.latin, width: '100%' };
   return (
@@ -102,6 +102,7 @@ export function Select({ label, value, onChange, options, error, placeholder, te
         ? createElement('select', { 'aria-label': label, 'data-testid': testID, value, disabled, onChange: (e: { target: { value: string } }) => onChange(e.target.value), style },
           placeholder !== undefined ? createElement('option', { value: '' }, placeholder) : null, ...options.map((o) => createElement('option', { key: o.value, value: o.value }, o.label)))
         : <Pressable role="button" aria-label={label} onPress={() => { const i = options.findIndex((o) => o.value === value); onChange(options[(i + 1) % options.length]?.value ?? value); }} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: space[3], borderRadius: radius.md, borderWidth: 1, borderColor: c['border-input'], backgroundColor: c.surface }}><Text>{options.find((o) => o.value === value)?.label ?? placeholder ?? ''}</Text></Pressable>}
+      {hint && !error ? <Text variant="caption" tone="text-muted">{hint}</Text> : null}
       {error ? <Text variant="caption" tone="danger">{error}</Text> : null}
     </View>
   );

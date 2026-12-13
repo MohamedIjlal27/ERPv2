@@ -9,6 +9,7 @@ import { applyLayout, pickLayout } from '@/core/layout';
 import { useSession } from './session';
 import { useI18n, type Pair } from '@/i18n';
 import { Banner, Button, Checkbox, PAGE_MAX, Row as HRow, Select, Stack, Text, TextField, useWide } from '@/ui';
+import { helpFor } from '@/core/help';
 import { OBJ, label as optLabel, type FieldDef } from './crm/config';
 
 /** Loads data and reloads when the data layer changes. */
@@ -208,11 +209,11 @@ export function RecordForm({ fields, customDefs, initial, lookups, onSubmit, onC
           const heading = f.heading ? <View key={`h-${f.key}`} style={{ flexBasis: '100%' }}><Text variant="h3" level={3}>{L(f.heading)}</Text></View> : null;
           const el = (() => {
           const readOnly = !!lockKeys?.includes(f.key) || (!!initial && !!f.readOnlyOnEdit);
-          const lab = L(f.label); const err = errs[f.key];
-          if (f.type === 'checkbox') return cell(<Checkbox label={lab} checked={v[f.key] === true} onChange={(x) => set(f.key, x)} disabled={readOnly} />, f.key);
-          if (f.type === 'select') return cell(<Select label={lab} value={String(v[f.key] ?? '')} onChange={(x) => set(f.key, x)} options={f.options!.map((o) => ({ value: o.value, label: L(o.label) }))} placeholder="" error={err} disabled={readOnly} />, f.key);
+          const lab = L(f.label); const err = errs[f.key]; const hp = helpFor(f.key); const hint = hp ? L(hp) : undefined;
+          if (f.type === 'checkbox') return cell(<Checkbox label={lab} checked={v[f.key] === true} onChange={(x) => set(f.key, x)} disabled={readOnly} hint={hint} />, f.key);
+          if (f.type === 'select') return cell(<Select label={lab} value={String(v[f.key] ?? '')} onChange={(x) => set(f.key, x)} options={f.options!.map((o) => ({ value: o.value, label: L(o.label) }))} placeholder="" error={err} disabled={readOnly} hint={hint} />, f.key);
           if (f.type === 'lookup') return cell(<Select label={lab} value={String(v[f.key] ?? '')} onChange={(x) => set(f.key, x)} options={lookupOptions(f)} error={err} disabled={readOnly} />, f.key);
-          return cell(<TextField label={lab} value={String(v[f.key] ?? '')} onChangeText={(x) => set(f.key, x)} error={err} multiline={f.type === 'textarea'} inputMode={f.type === 'email' ? 'email' : f.type === 'phone' ? 'tel' : f.type === 'money' ? 'decimal' : f.type === 'number' ? 'numeric' : 'text'} ltr={f.ltr || f.type === 'date' || f.type === 'money' || f.type === 'number'} required={f.required} readOnly={readOnly} placeholder={f.type === 'date' ? '2027-01-31' : undefined} />, f.key);
+          return cell(<TextField label={lab} value={String(v[f.key] ?? '')} onChangeText={(x) => set(f.key, x)} error={err} hint={hint} multiline={f.type === 'textarea'} inputMode={f.type === 'email' ? 'email' : f.type === 'phone' ? 'tel' : f.type === 'money' ? 'decimal' : f.type === 'number' ? 'numeric' : 'text'} ltr={f.ltr || f.type === 'date' || f.type === 'money' || f.type === 'number'} required={f.required} readOnly={readOnly} placeholder={f.type === 'date' ? '2027-01-31' : undefined} />, f.key);
         })(); return heading ? [heading, el] : el;
         })}
         {customDefs.map((d) => {

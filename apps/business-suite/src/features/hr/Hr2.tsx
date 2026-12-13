@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { LeaveGrid } from './LeaveGrid';
 import { View } from 'react-native';
 import { leaveDays, UAE_WEEKEND, type LeaveRequest } from '@/core/hr';
 import { filsToInput, parseAmount } from '@/core/money';
@@ -52,6 +53,7 @@ export function Leave() {
       </> : null}
       {queue.length ? <Stack gap={2}><Text variant="h3" level={2}>{L({ en: 'Waiting for your decision', ar: 'بانتظار قرارك' })}</Text><DataTable caption={L({ en: 'Waiting for your decision', ar: 'بانتظار قرارك' })} rows={queue} rowKey={(r) => r.id} columns={cols(true, true)} /></Stack> : null}
       <Stack gap={2}><Text variant="h3" level={2}>{L({ en: 'Requests', ar: 'الطلبات' })}</Text><DataTable caption={L({ en: 'Leave requests', ar: 'طلبات الإجازة' })} rows={list.filter((r) => r.status !== 'pending' || r.employee_id === mine)} rowKey={(r) => r.id} loading={reqs.loading} columns={cols(true, true)} empty={<Text tone="text-muted">{L({ en: 'No requests yet.', ar: 'لا طلبات بعد.' })}</Text>} /></Stack>
+      <LeaveGrid requests={list} name={(id) => staff.name(id, locale === 'ar')} typeName={tname} />
       <Stack gap={2}><Text variant="h3" level={2}>{L({ en: 'Who is away', ar: 'من في إجازة' })}</Text>{upcoming.length ? <Card style={{ gap: 4 }}>{upcoming.slice(0, 10).map((r) => <HRow key={r.id} gap={3} wrap><Text weight="600">{staff.name(r.employee_id, locale === 'ar')}</Text><Ltr>{r.start_date} → {r.end_date}</Ltr><Text tone="text-muted">{tname(r.leave_type_id)}</Text></HRow>)}</Card> : <Text tone="text-muted">{L({ en: 'Nobody in your view has approved leave coming up.', ar: 'لا إجازات معتمدة قادمة ضمن ما تراه.' })}</Text>}</Stack>
       {reject ? <Dialog title={L({ en: 'Decline this request', ar: 'رفض هذا الطلب' })} size="sm" onClose={() => setReject(null)} footer={<><Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={() => setReject(null)} /><Button label={L({ en: 'Decline', ar: 'رفض' })} disabled={!why.trim()} onPress={() => { const r = reject; setReject(null); void act(() => hr.decideLeave(r.id, 'reject', why, r.version)); }} testID="reject-confirm" /></>}><TextField label={L({ en: 'Reason', ar: 'السبب' })} value={why} onChangeText={setWhy} required /></Dialog> : null}
       {adjust ? <AdjustDialog onClose={() => setAdjust(false)} onDone={() => { setAdjust(false); bal.reload(); setOk(L({ en: 'Balance adjusted.', ar: 'تم تعديل الرصيد.' })); }} /> : null}

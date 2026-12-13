@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { OutboxBar } from '../offline';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Link, usePathname, useRouter } from 'expo-router';
 import { BarChart3, BookUser, Building2, CalendarCheck, Gift, Palette, ClipboardList, FileText, Gauge, Home, KeyRound, LayoutDashboard, Menu, Moon, Package, Settings, ShieldCheck, Sun, Target, TrendingUp, Upload, UserRound, Users, Workflow, Briefcase, CalendarDays, Clock, Network, Receipt, ShieldAlert, Wallet, ShoppingBag, Boxes, Tag, Truck, LifeBuoy, Search as SearchIcon, ShoppingCart, BookOpen, ListTree, Landmark, Factory, FolderKanban, Megaphone, ChevronDown, MessageSquare, Send, Phone, Bell, Plug } from 'lucide-react-native';
@@ -178,7 +179,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </View>
         <View style={{ flex: 1 }}>
           <View style={{ minHeight: layout.header, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space[4], paddingHorizontal: space[5], borderBottomWidth: 1, borderColor: c.border, backgroundColor: c.surface }}><Prefs />{user}</View>
-          <View role="main" nativeID="main" tabIndex={-1} style={{ flex: 1 }}>{children}</View>
+          <View role="main" nativeID="main" tabIndex={-1} style={{ flex: 1 }}><OutboxBar />{children}</View>
         </View>
       </View>
     );
@@ -189,7 +190,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Row gap={2}><View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" tone="on-accent" weight="600">S</Text></View><Text variant="h3">{L(BRAND.name)}</Text></Row>
         <Prefs />
       </View>
-      <View role="main" nativeID="main" tabIndex={-1} style={{ flex: 1 }}>{children}</View>
+      <View role="main" nativeID="main" tabIndex={-1} style={{ flex: 1 }}><OutboxBar />{children}</View>
       <View role="navigation" aria-label={L({ en: 'Main', ar: 'الرئيسية' })} style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
         {phone.map((i) => {
           const on = ['/crm', '/hr', '/shop', '/desk', '/buy', '/books'].includes(i.href) ? path === i.href : path.startsWith(i.href); const Icon = i.icon;
