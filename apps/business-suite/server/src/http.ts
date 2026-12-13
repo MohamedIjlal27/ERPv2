@@ -8,6 +8,7 @@ import { Db, DbError } from './db.ts';
 import { FUNCTIONS, depsFor } from './functions.ts';
 import { Catalog, runRpc, runSpec, type Spec } from './query.ts';
 import { renderProduct, renderShop, renderSitemap, type Catalog as ShopCatalog } from './storefront.ts';
+import { handleMcp } from './mcp.ts';
 import { MAX_FILE, open as openFile, openProductImage, remove as removeFile, upload, type FileStore } from './files.ts';
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.map': 'application/json', '.txt': 'text/plain' };
@@ -107,6 +108,7 @@ export function createApp(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: (l
         }
         if (path === '/healthz') { await db.owner((q) => q('select 1')); return send(res, 200, { ok: true }); }
         if (!limiter.allow(`all:${ip}`, 1200, 60_000)) return send(res, 429, { message: 'RATE_LIMITED' });
+        if (req.method === 'POST' && path === '/mcp') { const reply = await handleMcp(db, cat, json(await readBody(req)), bearer(req)); if (reply === null) { res.writeHead(202); return res.end(); } return send(res, 200, reply); }
         if (req.method === 'POST' && (path === '/rest' || path.startsWith('/rpc/') || path.startsWith('/functions/') || path.startsWith('/auth/') || path.startsWith('/files/'))) return await api(req, res, path, ip, url);
         if (req.method === 'GET' && (path === '/auth/session' || path.startsWith('/files/'))) return await api(req, res, path, ip, url);
         if (req.method === 'PUT' && path === '/files') return await api(req, res, path, ip, url);

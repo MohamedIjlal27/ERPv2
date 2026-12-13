@@ -10,7 +10,7 @@ import type { SegmentRule } from '@/core/segments';
 import type { ApprovalRuleDef } from '@/core/approvals';
 import type { BkShift } from '@/core/booking';
 import type { Scene } from '@/core/studio';
-import type { AutomationApi, CollabApi, InboxApi, OutreachApi } from './growthTypes';
+import type { AutomationApi, CollabApi, InboxApi, OutreachApi, PlatformApi } from './growthTypes';
 import type { DupPair } from '@/core/dupes';
 import type { AuditEntry } from '@/core/audit';
 import type { AssignmentRule, Company, Consent, EmailLog, Note, Quote, QuoteLine, StageHistory } from '@/core/records';
@@ -152,6 +152,7 @@ export interface DataApi {
   collab: CollabApi;
   /** API keys, webhooks, smart alerts, territories */
   automation: AutomationApi;
+  platform: PlatformApi;
   /** design studio: brand kits, designs (posters, social posts...), templates, versions */
   studio: StudioApi;
   /** appointments: services, staff, slots, bookings, waitlist and the public booking page */

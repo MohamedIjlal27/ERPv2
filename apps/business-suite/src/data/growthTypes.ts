@@ -75,3 +75,16 @@ export interface AutomationApi {
   rules(): Promise<SignalRule[]>; setRule(kind: SignalKind, days: number, active: boolean): Promise<void>; signals(): Promise<SignalRow[]>; scan(): Promise<number>; setSignal(id: string, status: SignalRow['status'], days?: number): Promise<void>;
   territories(): Promise<Territory[]>; saveTerritory(id: string | null, t: TerritoryInput): Promise<string>; deleteTerritory(id: string): Promise<void>; applyTerritories(): Promise<number>;
 }
+
+// ---------------------------------------------------------------- platform: integrations hub, SMS, backups, sandbox, contact API
+export type Provider = 'sms' | 'whatsapp' | 'email' | 'calendar' | 'payments' | 'slack' | 'accounting' | 'ads';
+export interface IntegrationRow { provider: Provider; account: string; connected_at: string; last_sync_at: string | null; synced: number }
+export interface SmsRow { id: string; to_phone: string; body: string; status: 'sent' | 'failed'; error: string | null; ref_type: 'lead' | 'contact' | null; ref_id: string | null; created_by: string | null; created_at: string }
+export interface BackupRow { id: string; label: string; kind: 'manual' | 'auto'; counts: { lead: number; contact: number; account: number }; created_at: string }
+export interface PlatformApi {
+  integrations(): Promise<IntegrationRow[]>; connect(provider: Provider, account: string): Promise<void>; disconnect(provider: Provider): Promise<void>; sync(provider: Provider): Promise<number>;
+  sms(): Promise<SmsRow[]>; sendSms(to: string, body: string, ref?: { type: 'lead' | 'contact'; id: string }): Promise<'sent' | 'failed'>;
+  backups(): Promise<BackupRow[]>; createBackup(label: string): Promise<string>; restoreBackup(id: string): Promise<{ lead: number; contact: number; account: number }>; exportBackup(id: string): Promise<Record<string, unknown>>; deleteBackup(id: string): Promise<void>;
+  sandboxCount(): Promise<number>; loadSandbox(): Promise<number>; clearSandbox(): Promise<number>;
+  apiContacts(key: string): Promise<Record<string, unknown>[]>;
+}

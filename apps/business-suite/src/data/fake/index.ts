@@ -22,6 +22,7 @@ import { fakeInbox } from './inbox';
 import { fakeOutreach } from './outreach';
 import { fakeCollab } from './collab';
 import { fakeAutomation, queueHook } from './automation';
+import { fakePlatform } from './platform';
 import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
 import { RULE_OPS, segmentMembers, type SegmentRule } from '@/core/segments';
 import { seed, type Db } from './seed';
@@ -612,6 +613,7 @@ export const fakeApi: DataApi = {
   outreach: fakeOutreach,
   collab: fakeCollab,
   automation: fakeAutomation,
+  platform: fakePlatform,
   async approvalRules() { me(); return clone(db.approvalRules ?? []); },
   async saveApprovalRule(id, input) {
     admin(); const nm = input.name.trim(); if (!nm || nm.length > 80) throw new ApiError('INVALID_INPUT', 'name'); if (input.min_discount_bp === null && input.min_total_fils === null) throw new ApiError('INVALID_INPUT', 'threshold');

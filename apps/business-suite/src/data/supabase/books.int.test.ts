@@ -6,6 +6,7 @@ import { inboxScenario } from '../inbox.scenario';
 import { outreachScenario } from '../outreach.scenario';
 import { collabScenario } from '../collab.scenario';
 import { automationScenario } from '../automation.scenario';
+import { platformScenario } from '../platform.scenario';
 import { accessScenario } from '../access.scenario';
 import { studioScenario } from '../studio.scenario';
 
@@ -301,4 +302,8 @@ describe.skipIf(!port)('Supabase adapter (collaboration) against the real databa
 
 describe.skipIf(!port)('Supabase adapter (automation) against the real database', () => {
   it('keys, webhooks, alerts, territories', async () => { const k = makeKit(port); await automationScenario(k.api, (w) => k.as(w === 'admin' ? 'noura@demo.ae' : 'maya@demo.ae'), k.code); });
+});
+
+describe.skipIf(!port)('Supabase adapter (platform) against the real database', () => {
+  it('integrations, sms, backups, sandbox, contact api', async () => { const k = makeKit(port); await platformScenario(k.api, (w) => k.as(w === 'admin' ? 'noura@demo.ae' : 'maya@demo.ae'), k.code); });
 });

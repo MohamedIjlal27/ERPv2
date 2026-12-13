@@ -16,7 +16,7 @@ Legend: done = already in this app; build = built in this round; later = not bui
 | 4 Products and orders | 14, 76, 15, 77, 16, 78, 79 | done (shop, price books, quotes, invoices, purchasing) |
 | 5 Activities | 18 tasks, 19 notes, 20 email, 22 notifications | done |
 | | 74 calls, 75 meetings, 98 team messages | build 7 |
-| | 21 SMS and calling | later: needs a provider; fake SMS adapter in 7 |
+| | 21 SMS and calling | build 9 (stand-in carrier; calls are logged in 7) |
 | 6 Booking | 23 to 29 | build 4 |
 | 7 Social and chatbot | 30 channels, 32 inbox, 33 templates, 31/36 chatbot flows, 34 lead capture | build 5 (fake channel) |
 | | 35 AI assistant | done (LLM adapter); 96/97 later |
@@ -31,7 +31,8 @@ Legend: done = already in this app; build = built in this round; later = not bui
 | | 93 signals and smart alerts | build 7 |
 | 13 Platform | 64 custom fields/layouts, 65 search, 66 import/export, 67 audit, 71 privacy | done |
 | | 68 API and webhooks | build 7 |
-| | 69 integrations hub, 100 MCP, 94 sandbox, 72 native app, 73 backup | later (accounts, devices, hosting) |
+| | 69 integrations hub, 100 MCP, 94 sandbox, 73 backup | build 9 (stand-in connections, read-only MCP endpoint, sample data, snapshot backups) |
+| | 72 native app | build 9: EAS build profiles ready; building and store release need your Apple and Google accounts |
 
 
 ## Status (2026-12-12)
@@ -48,8 +49,9 @@ Built, tested (DB, demo store, stand-in database, HTTP server, e2e with axe) and
 | 5 | 30-36 inbox, templates, keyword chatbot with lead capture (stand-in channel) | 7f9b5f8 |
 | 6 | 50/82 follow-up cadences, 51 public forms that make leads, 53 customer review requests | 7689047 |
 | 7 | 74/75/98 call log, meetings with action items, team chat | 8663798 |
-| 8 | 68 API keys + webhooks (simulated delivery), 93 smart alerts, 86 territories (city/industry rules, applied on demand) | this commit |
+| 9 | 21 SMS, 69 integrations hub, 100 MCP endpoint, 94 sandbox sample data, 73 backups with restore, server scheduler for cadences/alerts/webhooks/backups, EAS profiles, Arabic review of the new pages | this commit |
+| 8 | 68 API keys + webhooks (simulated delivery), 93 smart alerts, 86 territories (city/industry rules, applied on demand) | 9c7ce15 |
 
 Also built earlier in this round: 10 loyalty, 37-48 brand studio (design studio), per-module access with desktop install (PWA).
 
-Still not built, and why (need the user's own providers, devices or hosting): 21 SMS (provider), 69 integrations hub, 100 MCP, 94 sandbox environment, 72 native mobile app run on devices, 73 backup. Limits of what IS built: channels in the inbox are stand-ins (nothing is sent to WhatsApp, SMS or email); cadences, alert checks and webhook sending run by button or by a scheduler calling the same database functions (no scheduler is wired); webhook delivery is simulated; calls are logged, not placed; chat refreshes every 5 seconds (no push); module switches gate screens, not data; desktop is a web-app install (PWA), not a packaged Electron/Tauri app; Arabic/RTL of the new pages was not visually reviewed.
+All 100 modules are now built against stand-in providers and demo data, except where noted. What still needs YOU (accounts, devices, hosting), because it cannot be faked honestly: a real SMS carrier and real WhatsApp, email, payment and calendar accounts behind the hub; Apple and Google developer accounts to build and publish the mobile app (profiles are in eas.json); a hosted server for the scheduler, MCP endpoint and database backups. Limits of what IS built: nothing is sent to WhatsApp, SMS or email; webhook delivery and calls are simulated or logged; chat refreshes every 5 seconds (no push); module switches gate screens, not data; the desktop version is a web-app install (PWA), not a packaged Electron/Tauri app; backups cover leads, contacts and accounts only; the MCP tools are read-only; the scheduler runs only in the Node server (in demo mode use the buttons). Arabic right-to-left was reviewed by screenshot on the inbox, follow-ups, calls, alerts and platform pages.

@@ -289,3 +289,14 @@ test('automation: territory rule, smart alert check, API key shown once, webhook
   await page.getByRole('tab', { name: 'Webhooks' }).click(); await page.getByLabel('Address (https)').fill('https://example.test/e2e'); await page.getByTestId('wh-add').click(); await expect(page.getByText('Webhook added.')).toBeVisible();
   await page.getByRole('button', { name: 'Send test https://example.test/e2e' }).click(); await page.getByTestId('wh-send').click(); await expect(page.getByText('Sent', { exact: true }).first()).toBeVisible(); await axe(page, 'automation webhooks'); done();
 });
+
+test('platform: connect SMS, send a text, back up and restore, sample leads, assistant settings', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/crm/platform'); await page.getByRole('heading', { name: 'Integrations, SMS and backups' }).waitFor(); await axe(page, 'platform hub');
+  await page.getByLabel('Account name · SMS').fill('Demo carrier'); await page.getByTestId('pl-connect-sms').click(); await expect(page.getByText('Connected.')).toBeVisible();
+  await page.getByRole('button', { name: 'Sync now SMS' }).click(); await expect(page.getByText(/records exchanged/)).toBeVisible();
+  await page.getByRole('tab', { name: 'SMS' }).click(); await page.getByLabel('Phone number').fill('+971 50 123 4567'); await page.getByLabel('Message').fill('Your quote is ready'); await page.getByTestId('sms-send').click(); await expect(page.getByText('Message sent.')).toBeVisible();
+  await page.waitForTimeout(700); await page.getByLabel('Phone number').fill('+971501230000'); await page.getByLabel('Message').fill('Refused one'); await page.getByTestId('sms-send').click(); await expect(page.getByText('The carrier refused this number.')).toBeVisible(); await axe(page, 'platform sms');
+  await page.getByRole('tab', { name: 'Backups' }).click(); await page.getByLabel('Backup name').fill('E2E backup'); await page.getByTestId('bk-create').click(); await expect(page.getByText('Backup saved.')).toBeVisible(); await page.getByRole('button', { name: 'Restore E2E backup' }).click(); await expect(page.getByText(/Restored \d+ leads/)).toBeVisible(); await axe(page, 'platform backups');
+  await page.getByRole('tab', { name: 'Sandbox' }).click(); await page.getByTestId('sb-load').click(); await expect(page.getByText('5 sample leads added.')).toBeVisible(); await page.getByTestId('sb-clear').click(); await expect(page.getByText('5 sample leads removed.')).toBeVisible(); await axe(page, 'platform sandbox');
+  await page.getByRole('tab', { name: 'AI assistants (MCP)' }).click(); await expect(page.getByText('list_leads', { exact: false }).first()).toBeVisible(); await axe(page, 'platform mcp'); done();
+});

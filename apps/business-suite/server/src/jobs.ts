@@ -39,6 +39,10 @@ export function standardJobs(db: Db, cat: Catalog, mailer?: Pick<Mailer, 'send'>
     { name: 'invoice-reminders', everyMs: 6 * 3600_000, run: () => perCompany('invoice_remind', {}) },
     { name: 'low-stock', everyMs: 3 * 3600_000, run: () => perCompany('shop_low_stock_notify', {}) },
     { name: 'attendance-autoclose', everyMs: 3600_000, run: () => perCompany('attendance_autoclose', {}) },
+    { name: 'follow-up-cadences', everyMs: 15 * 60_000, run: () => perCompany('cadence_run', {}) },
+    { name: 'smart-alerts', everyMs: 3600_000, run: () => perCompany('signal_scan', {}) },
+    { name: 'webhook-delivery', everyMs: 60_000, run: () => perCompany('webhook_send_pending', {}) },
+    { name: 'daily-backup', everyMs: 24 * 3600_000, run: () => perCompany('backup_create', { p_label: `Automatic ${new Date().toISOString().slice(0, 10)}`, p_kind: 'auto' }) },
     { name: 'purge-expired-auth', everyMs: 3600_000, run: async () => db.owner(async (q) => { const a = await q("delete from server.login_code where expires_at < now() - interval '1 day'"); const b = await q("delete from server.session where expires_at < now() - interval '30 days'"); return `${a.rowCount} codes, ${b.rowCount} sessions`; }) },
   ];
 }

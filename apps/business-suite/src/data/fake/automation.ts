@@ -5,7 +5,7 @@ import { growthHost, publicHost } from './index';
 // Same rules as the database functions (api_key_*, webhook_*, signal_*, territory_*). Demo only: delivery is simulated, hashes are not cryptographic.
 export interface AutoDb { keys: (ApiKeyRow & { hash: string })[]; hooks: WebhookRow[]; deliveries: DeliveryRow[]; rules: SignalRule[]; signals: SignalRow[]; territories: Territory[] }
 export const emptyAuto = (): AutoDb => ({ keys: [], hooks: [], deliveries: [], rules: [{ kind: 'stale_deal', days: 14, active: true }, { kind: 'hot_lead_untouched', days: 3, active: true }, { kind: 'overdue_task', days: 1, active: true }, { kind: 'quote_unanswered', days: 7, active: true }], signals: [], territories: [] });
-const hash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(16).padStart(8, '0'); };
+export const hash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(16).padStart(8, '0'); };
 const bad = (c: string) => new ApiError('INVALID_INPUT', c);
 const rand = () => Array.from({ length: 4 }, () => Math.random().toString(16).slice(2, 10)).join('');
 const need = (a: 'read' | 'create') => { const h = growthHost(); if (!h.can('automation', a)) throw new ApiError('FORBIDDEN'); return h; };

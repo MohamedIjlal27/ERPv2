@@ -7,6 +7,7 @@ import { inboxScenario } from '../inbox.scenario';
 import { outreachScenario } from '../outreach.scenario';
 import { collabScenario } from '../collab.scenario';
 import { automationScenario } from '../automation.scenario';
+import { platformScenario } from '../platform.scenario';
 import { accessScenario } from '../access.scenario';
 import { studioScenario } from '../studio.scenario';
 import { resetHr } from './hr';
@@ -317,4 +318,8 @@ describe('collaboration (demo)', () => {
 
 describe('automation (demo)', () => {
   it('keys, webhooks, alerts, territories', async () => { await automationScenario(fakeApi, (w) => as(w === 'admin' ? 'u-noura' : 'u-maya'), code); });
+});
+
+describe('platform (demo)', () => {
+  it('integrations, sms, backups, sandbox, contact api', async () => { await platformScenario(fakeApi, (w) => as(w === 'admin' ? 'u-noura' : 'u-maya'), code); });
 });

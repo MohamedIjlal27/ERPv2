@@ -1,4 +1,4 @@
-import type { ApiKeyRow, AutomationApi, DeliveryRow, SignalRow, SignalRule, Territory, WebhookRow, BotFlow, CallRow, Cadence, ChatChannel, ChatMessage, CollabApi, Meeting, CadenceEnrollment, FormPublic, FormSubmission, InboxApi, MsgMessage, MsgTemplate, MsgThread, OutForm, OutreachApi, ReviewPublic, ReviewRow, ReviewSetting } from '../growthTypes';
+import type { BackupRow, IntegrationRow, PlatformApi, SmsRow, ApiKeyRow, AutomationApi, DeliveryRow, SignalRow, SignalRule, Territory, WebhookRow, BotFlow, CallRow, Cadence, ChatChannel, ChatMessage, CollabApi, Meeting, CadenceEnrollment, FormPublic, FormSubmission, InboxApi, MsgMessage, MsgTemplate, MsgThread, OutForm, OutreachApi, ReviewPublic, ReviewRow, ReviewSetting } from '../growthTypes';
 import type { SbCtx } from './ctx';
 
 /** Inbox, outreach, collaboration and platform for the real database: only calls and reshaping; every rule lives in the database functions. */
@@ -84,5 +84,22 @@ export function growthApis(ctx: SbCtx) {
     async deleteTerritory(id) { await ctx.write(() => ctx.rpc('territory_delete', { p_id: id })); },
     async applyTerritories() { return ctx.write(() => ctx.rpc<number>('territory_apply', {})); },
   };
-  return { inbox, outreach, collab, automation };
+  const platform: PlatformApi = {
+    async integrations() { ctx.me(); return ctx.q<IntegrationRow[]>(sb.from('integration_v').select('provider,account,connected_at,last_sync_at,synced').order('provider')); },
+    async connect(provider, account) { await ctx.write(() => ctx.rpc('integration_connect', { p_provider: provider, p_account: account })); },
+    async disconnect(provider) { await ctx.write(() => ctx.rpc('integration_disconnect', { p_provider: provider })); },
+    async sync(provider) { return ctx.write(() => ctx.rpc<number>('integration_sync', { p_provider: provider })); },
+    async sms() { ctx.me(); return ctx.q<SmsRow[]>(sb.from('sms_message_v').select('id,to_phone,body,status,error,ref_type,ref_id,created_by,created_at').order('created_at', { ascending: false }).limit(100)); },
+    async sendSms(to, body, ref) { return ctx.write(() => ctx.rpc<'sent' | 'failed'>('sms_send', { p_to: to, p_body: body, p_ref_type: ref?.type ?? null, p_ref_id: ref?.id ?? null })); },
+    async backups() { ctx.me(); return ctx.q<BackupRow[]>(sb.from('backup_v').select('id,label,kind,counts,created_at').order('created_at', { ascending: false }).limit(50)); },
+    async createBackup(label) { return ctx.write(() => ctx.rpc<string>('backup_create', { p_label: label, p_kind: 'manual' })); },
+    async restoreBackup(id) { return ctx.write(() => ctx.rpc<{ lead: number; contact: number; account: number }>('backup_restore', { p_id: id })); },
+    async exportBackup(id) { return ctx.rpc<Record<string, unknown>>('backup_export', { p_id: id }); },
+    async deleteBackup(id) { await ctx.write(() => ctx.rpc('backup_delete', { p_id: id })); },
+    async sandboxCount() { ctx.me(); return ctx.rpc<number>('sandbox_count', {}); },
+    async loadSandbox() { return ctx.write(() => ctx.rpc<number>('sandbox_load', {})); },
+    async clearSandbox() { return ctx.write(() => ctx.rpc<number>('sandbox_clear', {})); },
+    async apiContacts(key) { return ctx.rpc<Record<string, unknown>[]>('api_contacts', { p_key: key }); },
+  };
+  return { inbox, outreach, collab, automation, platform };
 }

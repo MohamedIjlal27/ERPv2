@@ -74,4 +74,18 @@ describe.skipIf(!port || process.env.SUITE_KIT !== 'http')('the Node server agai
     const jobs = standardJobs(k.db, k.cat); const sch = new Scheduler(k.db, jobs, () => undefined); for (const j of jobs) await sch.runOnce(j);
     const runs = (await k.db.owner((q) => q('select job, ok, detail from server.job_run order by id'))).rows as { job: string; ok: boolean; detail: string }[]; expect(runs.map((r) => r.job)).toEqual(jobs.map((j) => j.name)); expect(runs.every((r) => r.ok)).toBe(true);
   });
+
+  it('MCP: an assistant lists tools and reads leads with a key, and a key without the scope is refused', async () => {
+    const t = await login('noura@demo.ae'); const auth = { authorization: `Bearer ${t}` };
+    const key = (await call('/rpc/api_key_create', { args: { p_name: 'Assistant', p_scopes: ['read_leads'] } }, auth)).j.data as string; expect(key.startsWith('sk_')).toBe(true);
+    const rpc = (body: unknown, k?: string) => call('/mcp', body, k ? { authorization: `Bearer ${k}` } : {});
+    expect((await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })).j.result.serverInfo.name).toBe('business-suite');
+    expect((await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).j.result.tools.map((x: { name: string }) => x.name)).toEqual(['list_leads', 'list_contacts']);
+    expect((await rpc({ jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202);
+    const ok = (await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_leads', arguments: {} } }, key)).j.result; expect(ok.isError).toBeUndefined(); expect(Array.isArray(JSON.parse(ok.content[0].text))).toBe(true);
+    expect((await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'list_contacts', arguments: {} } }, key)).j.result.isError).toBe(true);
+    expect((await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'list_leads', arguments: {} } })).j.result.isError).toBe(true);
+    expect((await rpc({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'list_leads', arguments: {} } }, 'sk_wrong')).j.result.isError).toBe(true);
+    expect((await rpc({ jsonrpc: '2.0', id: 7, method: 'nope' })).j.error.code).toBe(-32601);
+  });
 });
