@@ -36,3 +36,27 @@ export async function dispatchProvider(db: Db, cat: Catalog, p: Providers, chann
   }
   return `${ok} sent, ${bad} failed`;
 }
+
+/** Posts queued business events to the relay of each live connection: Slack's incoming webhook ({text}), or a gateway you run for accounting and ad platforms ({event, data}). With no URL set the stand-in only logs. */
+export async function dispatchIntegrations(db: Db, cat: Catalog, env: Env = process.env, log: (m: string) => void = () => undefined): Promise<string> {
+  const rows = (await runRpc(db, cat, { role: 'service_role' }, 'integration_claim', { p_limit: 25 })) as unknown as { id: number; provider: string; event: string; payload: Record<string, unknown> }[];
+  let ok = 0, bad = 0;
+  for (const m of Array.isArray(rows) ? rows : []) {
+    try {
+      const url = m.provider === 'slack' ? env.SLACK_WEBHOOK_URL : m.provider === 'accounting' ? env.ACCOUNTING_WEBHOOK_URL : m.provider === 'ads' ? env.ADS_WEBHOOK_URL : undefined;
+      if (!url) log(`[integration stand-in] ${m.provider} ${m.event}`);
+      else if (m.provider === 'slack') await post(url, { text: slackText(m.event, m.payload) });
+      else await post(url, { event: m.event, data: m.payload }, m.provider === 'accounting' ? env.ACCOUNTING_API_KEY : env.ADS_APP_SECRET);
+      await runRpc(db, cat, { role: 'service_role' }, 'integration_done', { p_id: m.id, p_ok: true }); ok++;
+    } catch (e) { await runRpc(db, cat, { role: 'service_role' }, 'integration_done', { p_id: m.id, p_ok: false, p_error: String((e as Error).message).slice(0, 200) }); bad++; }
+  }
+  return `${ok} sent, ${bad} failed`;
+}
+export function slackText(event: string, p: Record<string, unknown>): string {
+  const aed = (f: unknown) => `AED ${(Number(f) / 100).toFixed(2)}`;
+  if (event === 'lead.created') return `New lead: ${[p.first_name, p.last_name].filter(Boolean).join(' ')}${p.company_name ? ` (${String(p.company_name)})` : ''}`;
+  if (event === 'opportunity.won') return `Deal won: ${String(p.name ?? '')} ${aed(p.amount)}`;
+  if (event === 'order.paid') return `Paid order ${String(p.number ?? '')}: ${aed(p.total_fils)}`;
+  if (event === 'invoice.paid') return `Invoice paid ${String(p.number ?? '')}: ${aed(p.total_fils)}`;
+  return event;
+}

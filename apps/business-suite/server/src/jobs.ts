@@ -3,7 +3,7 @@ import { sendDueDigests } from './digest.ts';
 import { dispatchEmails } from './emails.ts';
 import type { Mailer } from './mailer.ts';
 import { dispatchWebhooks } from './webhooks.ts';
-import { dispatchProvider, makeProviders, type Providers } from './providers.ts';
+import { dispatchIntegrations, dispatchProvider, makeProviders, type Providers } from './providers.ts';
 import { runRpc, type Catalog } from './query.ts';
 
 export interface Job { name: string; everyMs: number; run: () => Promise<string> }
@@ -43,6 +43,7 @@ export function standardJobs(db: Db, cat: Catalog, mailer?: Pick<Mailer, 'send'>
     { name: 'report-digests', everyMs: 3600_000, run: async () => { const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Dubai' }).format(new Date())); return h >= 6 && h < 10 ? sendDueDigests(db, cat, site) : 'outside the sending hours (06:00 to 10:00 Dubai)'; } },
     { name: 'sms-dispatch', everyMs: 60_000, run: () => dispatchProvider(db, cat, providers, 'sms') },
     { name: 'push-dispatch', everyMs: 30_000, run: () => dispatchProvider(db, cat, providers, 'push') },
+    { name: 'integration-dispatch', everyMs: 60_000, run: () => dispatchIntegrations(db, cat) },
     { name: 'abandoned-carts', everyMs: 30 * 60_000, run: () => perCompany('shop_abandoned_cart_run', {}) },
     { name: 'stock-sweep', everyMs: 5 * 60_000, run: async () => `${await runRpc(db, cat, { role: 'service_role' }, 'release_stale_reservations', {})} orders released` },
     { name: 'expiry-reminders', everyMs: 6 * 3600_000, run: () => perCompany('expiry_sweep', {}) },

@@ -67,11 +67,23 @@ async function sha256(text: string) { const h = await crypto.subtle.digest('SHA-
 // ---------------------------------------------------------------- payments
 export interface PaymentSession { url: string }
 /** Opens the payment page. Only the demo provider is built; a real provider is added here (and must return the provider's own hosted page). */
-export function paymentSession(body: { ref: string; order_number: string; amount_fils: number }, d: Deps): PaymentSession {
+export function paymentSession(body: { ref: string; order_number: string; amount_fils: number }, d: Deps): PaymentSession | Promise<PaymentSession> {
   if (!/^pay_[a-z0-9]+$/.test(body.ref ?? '')) throw new HttpError(400, 'INVALID_INPUT', 'ref');
   const provider = d.env.PSP_PROVIDER ?? 'fake';
   if (provider === 'fake') return { url: `${d.env.SITE_URL ?? ''}/pay/${body.ref}` };
+  if (provider === 'relay') return relaySession(body, d);
   throw new HttpError(501, 'PSP_NOT_CONFIGURED', provider);
+}
+/** PSP_PROVIDER=relay: your payment provider's hosted page, reached through a small gateway you control (PSP_API_URL). We send {ref, order_number, amount_fils, currency, return_url}; it answers {url} (the provider's own page).
+ *  The provider's result comes back to /functions/payment-webhook signed with PSP_WEBHOOK_SECRET exactly like the demo provider's. No card data ever passes through here. */
+async function relaySession(body: { ref: string; order_number: string; amount_fils: number }, d: Deps): Promise<PaymentSession> {
+  const api = d.env.PSP_API_URL; if (!api || !/^https:\/\//.test(api)) throw new HttpError(500, 'PSP_API_URL_MISSING');
+  if (!Number.isInteger(body.amount_fils) || body.amount_fils <= 0) throw new HttpError(400, 'INVALID_INPUT', 'amount');
+  const r = await fetch(api, { method: 'POST', headers: { 'content-type': 'application/json', ...(d.env.PSP_API_KEY ? { authorization: `Bearer ${d.env.PSP_API_KEY}` } : {}) }, signal: AbortSignal.timeout(10_000),
+    body: JSON.stringify({ ref: body.ref, order_number: body.order_number, amount_fils: body.amount_fils, currency: 'AED', return_url: `${d.env.SITE_URL ?? ''}/pay/done?ref=${body.ref}` }) }).catch(() => null);
+  if (!r || !r.ok) throw new HttpError(502, 'PSP_UNAVAILABLE');
+  const j = (await r.json().catch(() => ({}))) as { url?: unknown }; if (typeof j.url !== 'string' || !/^https:\/\/[^\s]+$/.test(j.url)) throw new HttpError(502, 'PSP_BAD_ANSWER');
+  return { url: j.url };
 }
 
 async function hmacHex(secret: string, text: string) {

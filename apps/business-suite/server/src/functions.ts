@@ -57,6 +57,6 @@ export const FUNCTIONS: Record<string, { needsUser: boolean; run: Fn }> = {
 export function depsFor(db: Db, cat: Catalog, cfg: Config, sub: string | undefined): Deps {
   return {
     user: makeClient(db, cat, sub ? { role: 'authenticated', sub } : { role: 'anon' }), svc: makeClient(db, cat, { role: 'service_role' }),
-    env: { FIELD_MASTER_KEY: cfg.fieldMasterKey, PSP_PROVIDER: cfg.pspProvider, PSP_WEBHOOK_SECRET: cfg.pspWebhookSecret, SITE_URL: cfg.siteUrl, CRON_SECRET: cfg.cronSecret, INBOUND_EMAIL_SECRET: process.env.INBOUND_EMAIL_SECRET, OCR_PROVIDER: process.env.OCR_PROVIDER, OCR_WEBHOOK_URL: process.env.OCR_WEBHOOK_URL, OCR_API_KEY: process.env.OCR_API_KEY }, now: () => new Date(),
+    env: { FIELD_MASTER_KEY: cfg.fieldMasterKey, PSP_PROVIDER: cfg.pspProvider, PSP_WEBHOOK_SECRET: cfg.pspWebhookSecret, SITE_URL: cfg.siteUrl, CRON_SECRET: cfg.cronSecret, INBOUND_EMAIL_SECRET: process.env.INBOUND_EMAIL_SECRET, PSP_API_URL: process.env.PSP_API_URL, PSP_API_KEY: process.env.PSP_API_KEY, OCR_PROVIDER: process.env.OCR_PROVIDER, OCR_WEBHOOK_URL: process.env.OCR_WEBHOOK_URL, OCR_API_KEY: process.env.OCR_API_KEY }, now: () => new Date(),
   };
 }

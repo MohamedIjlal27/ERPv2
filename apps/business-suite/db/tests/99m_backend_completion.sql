@@ -93,3 +93,14 @@ select t_eq((select count(*) from provider_claim('sms', 10)), 1::bigint, 'the se
 select provider_done('sms', (select id::text from sms_message where status = 'queued' limit 1), true);
 reset role; select t_eq((select count(*) from sms_message where status = 'queued'), 0::bigint, 'and marks it sent');
 reset role;
+-- integration relays (migration 055): only live connections queue events
+reset role; delete from integration_event;
+insert into integration_conn (company_id, provider, account, live) select v::uuid, 'slack', 'alerts', false from ids where k = 'co' on conflict (company_id, provider) do update set live = false;
+insert into lead (company_id, last_name, email) select v::uuid, 'Relay55', 'relay55@x.ae' from ids where k = 'co';
+select t_eq((select count(*) from integration_event), 0::bigint, 'a connection that is not live queues nothing');
+update integration_conn set live = true where provider = 'slack' and company_id = (select v::uuid from ids where k = 'co');
+insert into lead (company_id, last_name, email) select v::uuid, 'Relay56', 'relay56@x.ae' from ids where k = 'co';
+select t_eq((select count(*) from integration_event where provider = 'slack' and event = 'lead.created'), 1::bigint, 'a live Slack connection gets the new lead');
+select t_eq((select count(*) from integration_event where provider = 'accounting'), 0::bigint, 'and accounting does not');
+set role service_role; select t_eq((select count(*) from integration_claim(10)), 1::bigint, 'the server claims it'); select integration_done((select id from integration_event limit 1), true);
+reset role; select t_eq((select status from integration_event limit 1), 'sent', 'and marks it sent'); delete from integration_event;

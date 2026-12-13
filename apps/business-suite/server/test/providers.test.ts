@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makePdf } from '../src/pdf.ts';
-import { makeProviders, parseCard } from '../src/providers.ts';
+import { makeProviders, parseCard, slackText } from '../src/providers.ts';
 import { hmacHex, isPrivateAddress } from '../src/webhooks.ts';
 import { renderAbandonedCart, renderCrmEmail } from '../src/emails.ts';
 
@@ -33,3 +33,5 @@ describe('webhook safety', () => {
   });
   it('signs the exact body', () => { expect(hmacHex('k', 'abc')).not.toBe(hmacHex('k', 'abd')); expect(hmacHex('k', 'abc')).toHaveLength(64); });
 });
+
+describe('slack text', () => { it('says what happened in one line', () => { expect(slackText('order.paid', { number: 'SO-1', total_fils: 12345 })).toBe('Paid order SO-1: AED 123.45'); expect(slackText('lead.created', { first_name: 'A', last_name: 'B', company_name: 'C' })).toBe('New lead: A B (C)'); }); });

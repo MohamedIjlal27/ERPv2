@@ -45,8 +45,10 @@ describe('payment functions', () => {
     expect(await status(paymentWebhook({ body: event(), signature: 'x', ts: 1_800_000_000 }, deps({}, {}, at)))).toBe(500);
     const body = 'not json'; expect(await status(paymentWebhook({ body, signature: await signEvent(body, 1_800_000_000, secret), ts: 1_800_000_000 }, deps(env, {}, at)))).toBe(400);
   });
-  it('opens the demo payment page only with the demo provider, and a real provider is "not configured" until someone adds it', () => {
-    expect(paymentSession({ ref: 'pay_abc', order_number: 'SO-1', amount_fils: 100 }, deps({ SITE_URL: 'https://shop.example' })).url).toBe('https://shop.example/pay/pay_abc');
+  it('opens the demo payment page only with the demo provider, and a real provider is "not configured" until someone adds it', async () => {
+    const relay = async (answer: Response | null) => { const f = globalThis.fetch; globalThis.fetch = (async () => { if (!answer) throw new Error('down'); return answer; }) as typeof fetch; try { return await (paymentSession({ ref: 'pay_abc', order_number: 'SO-1', amount_fils: 100 }, deps({ PSP_PROVIDER: 'relay', PSP_API_URL: 'https://gw.example/s' })) as Promise<{ url: string }>); } finally { globalThis.fetch = f; } };
+    expect((await relay(new Response(JSON.stringify({ url: 'https://pay.example/x' })))).url).toBe('https://pay.example/x'); await expect(relay(new Response(JSON.stringify({ url: 'javascript:1' })))).rejects.toMatchObject({ message: 'PSP_BAD_ANSWER' }); await expect(relay(null)).rejects.toMatchObject({ message: 'PSP_UNAVAILABLE' });
+    expect((paymentSession({ ref: 'pay_abc', order_number: 'SO-1', amount_fils: 100 }, deps({ SITE_URL: 'https://shop.example' })) as { url: string }).url).toBe('https://shop.example/pay/pay_abc');
     expect(() => paymentSession({ ref: 'bad ref', order_number: 'SO-1', amount_fils: 100 }, deps())).toThrow(HttpError); expect(() => paymentSession({ ref: 'pay_abc', order_number: 'SO-1', amount_fils: 100 }, deps({ PSP_PROVIDER: 'acme' }))).toThrow('PSP_NOT_CONFIGURED');
   });
   it('the demo provider page does not exist when a real provider is configured', async () => { expect(await status(paymentFake({ op: 'info', ref: 'pay_abc' }, deps({ PSP_PROVIDER: 'acme', PSP_WEBHOOK_SECRET: secret })))).toBe(404); });
