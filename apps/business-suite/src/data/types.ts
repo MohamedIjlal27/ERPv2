@@ -10,7 +10,7 @@ import type { SegmentRule } from '@/core/segments';
 import type { ApprovalRuleDef } from '@/core/approvals';
 import type { BkShift } from '@/core/booking';
 import type { Scene } from '@/core/studio';
-import type { InboxApi, OutreachApi } from './growthTypes';
+import type { CollabApi, InboxApi, OutreachApi } from './growthTypes';
 import type { DupPair } from '@/core/dupes';
 import type { AuditEntry } from '@/core/audit';
 import type { AssignmentRule, Company, Consent, EmailLog, Note, Quote, QuoteLine, StageHistory } from '@/core/records';
@@ -148,6 +148,8 @@ export interface DataApi {
   inbox: InboxApi;
   /** follow-up cadences, public forms that make leads, customer review requests */
   outreach: OutreachApi;
+  /** call log, meetings with action items, team chat */
+  collab: CollabApi;
   /** design studio: brand kits, designs (posters, social posts...), templates, versions */
   studio: StudioApi;
   /** appointments: services, staff, slots, bookings, waitlist and the public booking page */

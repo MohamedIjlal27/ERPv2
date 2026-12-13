@@ -39,3 +39,19 @@ export interface OutreachApi {
   reviewSetting(): Promise<ReviewSetting>; saveReviewSetting(s: ReviewSetting): Promise<void>; requestReview(contactId: string): Promise<{ id: string; token: string }>; reviews(): Promise<ReviewRow[]>;
   reviewView(token: string): Promise<ReviewPublic>; reviewSubmit(token: string, rating: number, comment: string): Promise<{ share_url: string | null }>;
 }
+
+// ---------------------------------------------------------------- collaboration: calls, meetings, team chat
+export type CallOutcome = 'answered' | 'no_answer' | 'voicemail' | 'busy' | 'wrong_number';
+export interface CallRow { id: string; contact_id: string | null; lead_id: string | null; direction: 'in' | 'out'; duration_s: number; outcome: CallOutcome; note: string; called_at: string; created_by: string | null }
+export interface MeetingAction { id: string; text: string; assignee_id: string | null; done: boolean }
+export interface Meeting { id: string; title: string; starts_at: string; ends_at: string; location: string; contact_id: string | null; lead_id: string | null; agenda: string; notes: string; status: 'scheduled' | 'done' | 'cancelled'; created_by: string | null; attendees: string[]; actions: MeetingAction[] }
+export interface MeetingInput { title: string; starts_at: string; ends_at: string; location: string; contact_id: string | null; lead_id: string | null; agenda: string; attendees: string[] }
+export interface ChatChannel { id: string; name: string; kind: 'channel' | 'dm'; last_at: string; member_ids: string[]; unread: number }
+export interface ChatMessage { id: string; channel_id: string; sender_id: string | null; body: string; created_at: string }
+export interface CollabApi {
+  me(): Promise<{ read: boolean; create: boolean }>;
+  calls(): Promise<CallRow[]>; logCall(c: { contact_id: string | null; lead_id: string | null; direction: 'in' | 'out'; duration_s: number; outcome: CallOutcome; note: string }): Promise<string>; setCallNote(id: string, note: string): Promise<void>;
+  meetings(): Promise<Meeting[]>; saveMeeting(id: string | null, m: MeetingInput): Promise<string>; setMeetingStatus(id: string, status: Meeting['status']): Promise<void>; saveNotes(id: string, notes: string): Promise<void>;
+  addAction(meetingId: string, text: string, assigneeId: string | null): Promise<string>; setActionDone(actionId: string, done: boolean): Promise<void>;
+  channels(): Promise<ChatChannel[]>; createChannel(name: string): Promise<string>; openDm(userId: string): Promise<string>; chatMessages(channelId: string): Promise<ChatMessage[]>; send(channelId: string, body: string): Promise<string>; markChatRead(channelId: string): Promise<void>;
+}

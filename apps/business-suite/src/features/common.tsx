@@ -69,6 +69,7 @@ const ERR: Record<string, Pair> = {
   ALREADY_ENROLLED: { en: 'This person is already in that cadence.', ar: 'هذا الشخص موجود بالفعل في هذا التسلسل.' },
   ALREADY_REQUESTED: { en: 'A review was already requested from this customer in the last 30 days.', ar: 'سبق طلب تقييم من هذا العميل خلال 30 يوما.' },
   ALREADY_RATED: { en: 'This has already been rated.', ar: 'تم التقييم بالفعل.' },
+  CONFLICT: { en: 'Someone invited is already in a meeting at that time.', ar: 'أحد المدعوين لديه اجتماع في ذلك الوقت.' },
   LOYALTY_OFF: { en: 'Loyalty is switched off. An administrator can turn it on.', ar: 'الولاء متوقف. يمكن للمسؤول تفعيله.' },
   ALREADY_EARNED: { en: 'Points were already given for that reference.', ar: 'سبق منح النقاط لهذا المرجع.' },
   INSUFFICIENT_POINTS: { en: 'Not enough points for that.', ar: 'النقاط لا تكفي لذلك.' },

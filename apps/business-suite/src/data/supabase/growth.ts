@@ -1,4 +1,4 @@
-import type { BotFlow, Cadence, CadenceEnrollment, FormPublic, FormSubmission, InboxApi, MsgMessage, MsgTemplate, MsgThread, OutForm, OutreachApi, ReviewPublic, ReviewRow, ReviewSetting } from '../growthTypes';
+import type { BotFlow, CallRow, Cadence, ChatChannel, ChatMessage, CollabApi, Meeting, CadenceEnrollment, FormPublic, FormSubmission, InboxApi, MsgMessage, MsgTemplate, MsgThread, OutForm, OutreachApi, ReviewPublic, ReviewRow, ReviewSetting } from '../growthTypes';
 import type { SbCtx } from './ctx';
 
 /** Inbox, outreach, collaboration and platform for the real database: only calls and reshaping; every rule lives in the database functions. */
@@ -43,5 +43,23 @@ export function growthApis(ctx: SbCtx) {
     async reviewView(token) { return ctx.rpc<ReviewPublic>('review_public_view', { p_token: token }); },
     async reviewSubmit(token, rating, comment) { return ctx.rpc<{ share_url: string | null }>('review_public_submit', { p_token: token, p_rating: rating, p_comment: comment }); },
   };
-  return { inbox, outreach };
+  const collab: CollabApi = {
+    async me() { ctx.me(); return { read: ctx.can('collab', 'read'), create: ctx.can('collab', 'create') }; },
+    async calls() { ctx.me(); return ctx.q<CallRow[]>(sb.from('call_log_v').select('id,contact_id,lead_id,direction,duration_s,outcome,note,called_at,created_by').order('called_at', { ascending: false }).limit(300)); },
+    async logCall(c) { return ctx.write(() => ctx.rpc<string>('call_log_add', { p: c })); },
+    async setCallNote(id, note) { await ctx.write(() => ctx.rpc('call_log_note', { p_id: id, p_note: note })); },
+    async meetings() { ctx.me(); return ctx.q<Meeting[]>(sb.from('meeting_v').select('id,title,starts_at,ends_at,location,contact_id,lead_id,agenda,notes,status,created_by,attendees,actions').order('starts_at').limit(300)); },
+    async saveMeeting(id, m) { return ctx.write(() => ctx.rpc<string>('meeting_save', { p_id: id, p: m })); },
+    async setMeetingStatus(id, status) { await ctx.write(() => ctx.rpc('meeting_status', { p_id: id, p_status: status })); },
+    async saveNotes(id, notes) { await ctx.write(() => ctx.rpc('meeting_notes', { p_id: id, p_notes: notes })); },
+    async addAction(mid, text, assignee) { return ctx.write(() => ctx.rpc<string>('meeting_action_add', { p_id: mid, p_text: text, p_assignee: assignee })); },
+    async setActionDone(aid, done) { await ctx.write(() => ctx.rpc('meeting_action_done', { p_action: aid, p_done: done })); },
+    async channels() { ctx.me(); return ctx.q<ChatChannel[]>(sb.from('chat_channel_v').select('id,name,kind,last_at,member_ids,unread').order('last_at', { ascending: false })); },
+    async createChannel(name) { return ctx.write(() => ctx.rpc<string>('chat_channel_create', { p_name: name })); },
+    async openDm(uid) { return ctx.write(() => ctx.rpc<string>('chat_dm', { p_user: uid })); },
+    async chatMessages(cid) { ctx.me(); return ctx.q<ChatMessage[]>(sb.from('chat_message_v').select('id,channel_id,sender_id,body,created_at').eq('channel_id', cid).order('created_at').limit(500)); },
+    async send(cid, body) { return ctx.write(() => ctx.rpc<string>('chat_send', { p_channel: cid, p_body: body })); },
+    async markChatRead(cid) { await ctx.write(() => ctx.rpc('chat_read', { p_channel: cid })); },
+  };
+  return { inbox, outreach, collab };
 }

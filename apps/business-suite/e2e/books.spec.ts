@@ -271,3 +271,12 @@ test('outreach: a cadence runs, a public form makes a lead, a review request is 
   await page.getByLabel('Your name').fill('Rana Public'); await page.getByLabel('Email').fill('rana.public@example.ae'); await page.getByTestId('pf-send').click(); await expect(page.getByText('Thank you. We will be in touch.')).toBeVisible();
   await page.evaluate(() => { window.history.pushState({}, '', '/crm/leads'); window.dispatchEvent(new PopStateEvent('popstate')); }); await expect(page.getByText('Rana Public').first()).toBeVisible(); done();
 });
+
+test('collaboration: log a call, schedule a meeting with an action item, chat in a channel', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-maya'); await page.goto('/crm/collab'); await page.getByRole('heading', { name: 'Calls, meetings and chat' }).waitFor(); await axe(page, 'collab calls');
+  await page.getByLabel('Who was called').selectOption({ index: 1 }); await page.getByLabel('Minutes').fill('3'); await page.getByLabel('Call notes').fill('Asked for a brochure'); await page.getByTestId('cl-log').click(); await expect(page.getByText('Call logged.')).toBeVisible(); await expect(page.getByText('Asked for a brochure')).toBeVisible();
+  await page.getByRole('tab', { name: 'Meetings' }).click(); await page.getByLabel('Meeting title').fill('E2E review'); await page.getByTestId('mt-save').click(); await expect(page.getByText('Meeting scheduled.')).toBeVisible(); await expect(page.getByRole('heading', { name: 'E2E review' })).toBeVisible(); await axe(page, 'collab meetings');
+  await page.getByLabel('New action item · E2E review').fill('Send the brochure'); await page.getByRole('button', { name: 'Add action E2E review' }).click(); await expect(page.getByText('Send the brochure')).toBeVisible();
+  await page.getByRole('button', { name: 'Mark done E2E review' }).click(); await expect(page.getByText('Done', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Team chat' }).click(); await page.getByLabel('New channel name').fill('E2E sales'); await page.getByRole('button', { name: 'Create channel' }).click(); await page.getByLabel('Message', { exact: true }).fill('Morning everyone'); await page.getByTestId('ch-send').click(); await expect(page.getByLabel('Chat messages').getByText('Morning everyone')).toBeVisible(); await axe(page, 'collab chat'); done();
+});
