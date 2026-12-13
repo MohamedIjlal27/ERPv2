@@ -13,7 +13,7 @@ export function sbError(e: SbError): ApiError {
 
 type Raw = { user: SessionInfo['user']; role_name: string; company: SessionInfo['company']; set_grants: Record<string, Grants>[]; field_grants: { object: string; field: string; can_read: boolean; can_edit: boolean }[]; employee_id: string | null };
 const raw0 = (r: { data: unknown; error: unknown }) => (r.error ? null : (r.data as Access | null));
-const ALL_ON = Object.fromEntries(MODULES.map((m) => [m, { web: true, mobile: true }])) as SessionInfo['modules'];
+const ALL_ON = Object.fromEntries(MODULES.map((m) => [m, { web: true, mobile: true, desktop: true }])) as SessionInfo['modules'];
 type Access = { can_manage: boolean; modules: SessionInfo['modules'] };
 
 /** Everything the three adapters share: the client, who is signed in, what they may do, and who to tell when something changed. */

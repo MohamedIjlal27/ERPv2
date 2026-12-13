@@ -50,7 +50,7 @@ const ctxNow = (): AccessContext => ({ teams: (db.teams ?? []).map((t) => ({ id:
 const admin = () => { const m = me(); if (!m.user.is_admin) throw new ApiError('FORBIDDEN'); return m; };
 /** an administrator, or a delegated access manager who may not touch administrators, other managers or themselves */
 const manager = (target?: string) => { const m = me(); if (m.user.is_admin) return m; if (!m.user.can_manage_access) throw new ApiError('FORBIDDEN'); if (target) { const t = db.users.find((x) => x.id === target); if (t && (t.is_admin || t.can_manage_access || t.id === m.user.id)) throw new ApiError('FORBIDDEN'); } return m; };
-const modulesFor = (u: UserRow): Record<ModuleKey, ModuleFlags> => Object.fromEntries(MODULES.map((k) => { const c = db.companyModules?.[k]; const p = u.modules?.[k]; return [k, { web: (c?.web ?? true) && (p?.web ?? true), mobile: (c?.mobile ?? true) && (p?.mobile ?? true) }]; })) as Record<ModuleKey, ModuleFlags>;
+const modulesFor = (u: UserRow): Record<ModuleKey, ModuleFlags> => Object.fromEntries(MODULES.map((k) => { const c = db.companyModules?.[k]; const p = u.modules?.[k]; return [k, { web: (c?.web ?? true) && (p?.web ?? true), mobile: (c?.mobile ?? true) && (p?.mobile ?? true), desktop: (c?.desktop ?? true) && (p?.desktop ?? true) }]; })) as Record<ModuleKey, ModuleFlags>;
 
 type AnyRow = Record<string, unknown> & { id: string; owner_id: string | null; version: number; custom: Record<string, unknown>; created_at: string; updated_at: string };
 const coll = (o: ObjectName): AnyRow[] => ({ lead: db.leads, account: db.accounts, contact: db.contacts, opportunity: db.opportunities, quote: db.quotes, product: db.products, activity: db.activities })[o] as unknown as AnyRow[];
@@ -677,8 +677,8 @@ export const fakeApi: DataApi = {
   },
   async permissionSets() { manager(); return clone(db.sets); },
   async adminUsers() { manager(); return clone(db.users); },
-  async companyModules() { me(); return Object.fromEntries(MODULES.map((k) => [k, { web: db.companyModules?.[k]?.web ?? true, mobile: db.companyModules?.[k]?.mobile ?? true }])) as Record<ModuleKey, ModuleFlags>; },
-  async setCompanyModule(module, f) { admin(); if (!MODULES.includes(module)) throw new ApiError('INVALID_INPUT', 'module'); const before = db.companyModules?.[module] ?? { web: true, mobile: true }; db.companyModules = { ...db.companyModules, [module]: { ...f } }; audit('permission_change', 'company_module', module, before, f); save(); },
+  async companyModules() { me(); return Object.fromEntries(MODULES.map((k) => [k, { web: db.companyModules?.[k]?.web ?? true, mobile: db.companyModules?.[k]?.mobile ?? true, desktop: db.companyModules?.[k]?.desktop ?? true }])) as Record<ModuleKey, ModuleFlags>; },
+  async setCompanyModule(module, f) { admin(); if (!MODULES.includes(module)) throw new ApiError('INVALID_INPUT', 'module'); const before = db.companyModules?.[module] ?? { web: true, mobile: true, desktop: true }; db.companyModules = { ...db.companyModules, [module]: { ...f } }; audit('permission_change', 'company_module', module, before, f); save(); },
   async setUserModule(userId, module, f) { manager(userId); const u = db.users.find((x) => x.id === userId); if (!u) throw new ApiError('NOT_FOUND'); if (!MODULES.includes(module)) throw new ApiError('INVALID_INPUT', 'module'); const before = u.modules?.[module] ?? null; const next = { ...u.modules }; if (f) next[module] = { ...f }; else delete next[module]; u.modules = next; audit('permission_change', 'user_profile', userId, { module, flags: before }, { module, flags: f }); save(); },
   async setManager(userId, on) { admin(); const u = db.users.find((x) => x.id === userId); if (!u) throw new ApiError('NOT_FOUND'); u.can_manage_access = on; audit('permission_change', 'user_profile', userId, { can_manage_access: !on }, { can_manage_access: on }); save(); },
   async saveSetGrants(setId, grants, fields) {

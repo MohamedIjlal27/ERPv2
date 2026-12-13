@@ -23,6 +23,7 @@ select t_eq((access_info() -> 'modules' -> 'hr' ->> 'mobile')::boolean, false, '
 select t_eq((access_info() -> 'modules' -> 'hr' ->> 'web')::boolean, true, 'personal switch: web stays on');
 set request.jwt.claim.sub = :'admin';
 select admin_set_user_module((select v::uuid from ids where k = 'o'), 'hr', null, null);
+select t_eq((access_info() -> 'modules' -> 'books' ->> 'desktop')::boolean, true, 'desktop is on by default');
 select admin_set_manager((select v::uuid from ids where k = 'm'), true);
 set request.jwt.claim.sub = :'rep1';
 select t_eq((access_info() ->> 'can_manage')::boolean, true, 'delegated manager');

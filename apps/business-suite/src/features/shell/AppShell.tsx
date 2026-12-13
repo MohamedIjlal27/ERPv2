@@ -8,7 +8,7 @@ import { useI18n, type Pair } from '@/i18n';
 import { Button, Dialog, IconButton, Row, Text, useTheme, useWide } from '@/ui';
 import { layout, radius, space } from '@/ui/tokens';
 import type { ModuleKey } from '@/data';
-import { moduleOn } from '../access';
+import { isDesktopApp, moduleOn } from '../access';
 import { useSession } from '../session';
 
 interface Item { href: string; label: Pair; icon: typeof Home; admin?: boolean; access?: boolean; hrRight?: 'recruit' | 'payroll' | 'setup'; shopRight?: 'orders' | 'catalog' | 'inventory' | 'customers' | 'promo' | 'reports' | 'settings'; object?: 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'product' | 'activity' }
@@ -101,10 +101,22 @@ function ModuleSwitch({ module }: { module: 'crm' | 'hr' | 'shop' | 'desk' | 'bu
   );
 }
 
+// Chrome and Edge offer installing the web app as a desktop app; the browser tells us when it can.
+function useInstall() {
+  const [ev, setEv] = useState<{ prompt: () => Promise<void> } | null>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || isDesktopApp()) return;
+    const on = (e: Event) => { e.preventDefault(); setEv(e as unknown as { prompt: () => Promise<void> }); }; const done = () => setEv(null);
+    window.addEventListener('beforeinstallprompt', on); window.addEventListener('appinstalled', done);
+    return () => { window.removeEventListener('beforeinstallprompt', on); window.removeEventListener('appinstalled', done); };
+  }, []);
+  return ev ? () => { void ev.prompt(); } : null;
+}
 export function Prefs() {
-  const { locale, setLocale, L } = useI18n(); const { mode, setMode, c } = useTheme();
+  const { locale, setLocale, L } = useI18n(); const { mode, setMode, c } = useTheme(); const install = useInstall();
   return (
     <Row gap={1}>
+      {install ? <Button size="sm" variant="secondary" label={L({ en: 'Install desktop app', ar: 'تثبيت تطبيق سطح المكتب' })} onPress={install} /> : null}
       <Link href={'/search' as never} asChild><Pressable role="link" aria-label={L({ en: 'Search', ar: 'بحث' })} style={{ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' }}><SearchIcon size={18} color={c.text} /></Pressable></Link>
       <View role="radiogroup" aria-label={L({ en: 'Language', ar: 'اللغة' })} style={{ flexDirection: 'row', backgroundColor: c['surface-2'], borderRadius: radius.md, padding: 2 }}>
         {(['en', 'ar'] as const).map((l) => (

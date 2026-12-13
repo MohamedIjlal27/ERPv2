@@ -236,3 +236,12 @@ test('admin: switch modules for the company and a person, delegate access manage
   await page.getByLabel('Person', { exact: true }).selectOption({ label: 'Maya' }); await page.getByLabel('Shop mobile for Maya').uncheck(); await expect(page.getByLabel('Shop mobile for Maya')).not.toBeChecked(); await expect(page.getByLabel('Shop web for Maya')).toBeChecked();
   await page.getByLabel('Maya can manage access for other people').check(); await expect(page.getByText('Access manager').first()).toBeVisible(); await axe(page, 'access person'); done();
 });
+
+test('the installed desktop app shows only the modules the admin allows for it', async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith('desktop'), 'sidebar picker');
+  await page.addInitScript(() => { (window as unknown as { __SUITE_DESKTOP__: boolean }).__SUITE_DESKTOP__ = true; });
+  const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/admin/access'); const mod = page.getByRole('group', { name: 'Module' });
+  await mod.getByRole('button').click(); await expect(mod.getByRole('link', { name: 'Books' })).toBeVisible();
+  await page.getByLabel('Books in the desktop app').uncheck(); await expect(mod.getByRole('link', { name: 'Books' })).toHaveCount(0);
+  await page.getByLabel('Books on the web').uncheck(); await expect(mod.getByRole('link', { name: 'Books' })).toHaveCount(0); await page.getByLabel('Books in the desktop app').check(); await expect(mod.getByRole('link', { name: 'Books' })).toBeVisible(); done();
+});

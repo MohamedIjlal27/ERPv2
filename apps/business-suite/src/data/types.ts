@@ -28,7 +28,7 @@ export class ApiError extends Error {
 export const MODULES = ['crm', 'hr', 'shop', 'desk', 'buy', 'make', 'projects', 'marketing', 'books'] as const;
 export type ModuleKey = (typeof MODULES)[number];
 /** where a module is switched on: the browser app and the mobile app */
-export interface ModuleFlags { web: boolean; mobile: boolean }
+export interface ModuleFlags { web: boolean; mobile: boolean; /** the installed desktop app */ desktop: boolean }
 export interface UserRow { id: string; name: string; email: string; role_id: string | null; is_admin: boolean; active: boolean; set_ids: string[]; /** may manage other people's permission sets, roles and module access (but not administrators, other managers or themselves) */ can_manage_access?: boolean; /** explicit per-person module switches; a module not listed follows the company */ modules?: Partial<Record<ModuleKey, ModuleFlags>> }
 export interface SessionInfo {
   user: UserRow; roleName: string; isAdmin: boolean; canManageAccess: boolean; company: Company;
