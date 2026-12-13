@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Link, usePathname, useRouter } from 'expo-router';
-import { BarChart3, BookUser, Building2, CalendarCheck, Gift, Palette, ClipboardList, FileText, Gauge, Home, KeyRound, LayoutDashboard, Menu, Moon, Package, Settings, ShieldCheck, Sun, Target, TrendingUp, Upload, UserRound, Users, Workflow, Briefcase, CalendarDays, Clock, Network, Receipt, ShieldAlert, Wallet, ShoppingBag, Boxes, Tag, Truck, LifeBuoy, Search as SearchIcon, ShoppingCart, BookOpen, ListTree, Landmark, Factory, FolderKanban, Megaphone } from 'lucide-react-native';
+import { BarChart3, BookUser, Building2, CalendarCheck, Gift, Palette, ClipboardList, FileText, Gauge, Home, KeyRound, LayoutDashboard, Menu, Moon, Package, Settings, ShieldCheck, Sun, Target, TrendingUp, Upload, UserRound, Users, Workflow, Briefcase, CalendarDays, Clock, Network, Receipt, ShieldAlert, Wallet, ShoppingBag, Boxes, Tag, Truck, LifeBuoy, Search as SearchIcon, ShoppingCart, BookOpen, ListTree, Landmark, Factory, FolderKanban, Megaphone, ChevronDown } from 'lucide-react-native';
 import { api, hr, shop } from '@/data';
 import { BRAND } from '@/brand';
 import { useI18n, type Pair } from '@/i18n';
-import { Badge, Button, Dialog, IconButton, Row, Text, useTheme, useWide } from '@/ui';
+import { Button, Dialog, IconButton, Row, Text, useTheme, useWide } from '@/ui';
 import { layout, radius, space } from '@/ui/tokens';
 import type { ModuleKey } from '@/data';
 import { moduleOn } from '../access';
@@ -80,13 +80,23 @@ function useItems() {
   const nav = module === 'hr' ? HR : module === 'shop' ? SHOP : module === 'desk' ? DESK : module === 'buy' ? BUY : module === 'books' ? BOOKS : module === 'make' ? MAKE : module === 'projects' ? PROJ : module === 'marketing' ? MKT : CRM; const ph = module === 'hr' ? PHONE_HR : module === 'shop' ? PHONE_SHOP : module === 'desk' ? PHONE_DESK : module === 'buy' ? PHONE_BUY : module === 'books' ? PHONE_BOOKS : module === 'make' ? PHONE_MAKE : module === 'projects' ? PHONE_PROJ : module === 'marketing' ? PHONE_MKT : PHONE;
   return { module, crm: nav.filter(can), admin: session?.canManageAccess ? ADMIN.filter(can) : [], phone: ph.filter(can) };
 }
+const MODS = [['overview', '/overview', { en: 'Overview', ar: 'نظرة' }, LayoutDashboard], ['crm', '/crm', { en: 'CRM', ar: 'العملاء' }, Target], ['hr', '/hr', { en: 'HR', ar: 'الموارد' }, Briefcase], ['shop', '/shop', { en: 'Shop', ar: 'المتجر' }, ShoppingBag], ['desk', '/desk', { en: 'Support', ar: 'الدعم' }, LifeBuoy], ['buy', '/buy', { en: 'Buy', ar: 'المشتريات' }, ShoppingCart], ['make', '/make', { en: 'Make', ar: 'التصنيع' }, Factory], ['projects', '/projects', { en: 'Projects', ar: 'المشاريع' }, FolderKanban], ['marketing', '/marketing', { en: 'Marketing', ar: 'التسويق' }, Megaphone], ['books', '/books', { en: 'Books', ar: 'الحسابات' }, BookOpen]] as const;
+// One button showing the current module; the list opens under it and scrolls, so more modules never grow the header.
 function ModuleSwitch({ module }: { module: 'crm' | 'hr' | 'shop' | 'desk' | 'buy' | 'make' | 'projects' | 'marketing' | 'books' | 'overview' }) {
-  const { L } = useI18n(); const { c } = useTheme(); const { session } = useSession();
+  const { L } = useI18n(); const { c } = useTheme(); const { session } = useSession(); const [open, setOpen] = useState(false);
+  const mods = MODS.filter(([m]) => m === 'overview' || moduleOn(session, m as ModuleKey)); const cur = MODS.find(([m]) => m === module) ?? MODS[1]; const Cur = cur[3];
   return (
-    <View role="group" aria-label={L({ en: 'Module', ar: 'الوحدة' })} style={{ flexDirection: 'row', flexWrap: 'wrap', backgroundColor: c['surface-2'], borderRadius: radius.md, padding: 2 }}>
-      {([['overview', '/overview', { en: 'Overview', ar: 'نظرة' }], ['crm', '/crm', { en: 'CRM', ar: 'العملاء' }], ['hr', '/hr', { en: 'HR', ar: 'الموارد' }], ['shop', '/shop', { en: 'Shop', ar: 'المتجر' }], ['desk', '/desk', { en: 'Support', ar: 'الدعم' }], ['buy', '/buy', { en: 'Buy', ar: 'المشتريات' }], ['make', '/make', { en: 'Make', ar: 'التصنيع' }], ['projects', '/projects', { en: 'Projects', ar: 'المشاريع' }], ['marketing', '/marketing', { en: 'Marketing', ar: 'التسويق' }], ['books', '/books', { en: 'Books', ar: 'الحسابات' }]] as const).filter(([m]) => m === 'overview' || moduleOn(session, m as ModuleKey)).map(([m, href, label]) => (
-        <Link key={m} href={href as never} asChild><Pressable role="link" aria-current={module === m ? 'page' : undefined} style={{ flexGrow: 1, flexBasis: 64, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm + 2, backgroundColor: module === m ? c.surface : 'transparent' }}><Text variant="label" weight={module === m ? '600' : '500'} tone={module === m ? 'text' : 'text-muted'}>{L(label)}</Text></Pressable></Link>
-      ))}
+    <View role="group" aria-label={L({ en: 'Module', ar: 'الوحدة' })} style={{ gap: 4 }}>
+      <Pressable role="button" aria-expanded={open} aria-haspopup="true" onPress={() => setOpen(!open)} style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44, paddingHorizontal: space[3], borderRadius: radius.md, backgroundColor: c['surface-2'] }}>
+        <Cur size={18} color={c.text} /><Text variant="label" weight="600" style={{ flex: 1 }}>{L(cur[2])}</Text><ChevronDown size={16} color={c['text-muted']} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
+      </Pressable>
+      {open ? (
+        <ScrollView style={{ maxHeight: 280, borderWidth: 1, borderColor: c.border, borderRadius: radius.md, backgroundColor: c.surface }} contentContainerStyle={{ padding: 4, gap: 2 }}>
+          {mods.map(([m, href, label, Icon]) => (
+            <Link key={m} href={href as never} asChild><Pressable role="link" aria-current={module === m ? 'page' : undefined} onPress={() => setOpen(false)} style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 40, paddingHorizontal: space[3], borderRadius: radius.sm + 2, backgroundColor: module === m ? c['accent-soft'] : 'transparent' }}><Icon size={16} color={module === m ? c['on-accent-soft'] : c['text-muted']} /><Text variant="label" weight={module === m ? '600' : '500'} tone={module === m ? 'on-accent-soft' : 'text'}>{L(label)}</Text></Pressable></Link>
+          ))}
+        </ScrollView>
+      ) : null}
     </View>
   );
 }
@@ -142,7 +152,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}>
         {skip}
         <View role="navigation" aria-label={L({ en: 'Main', ar: 'الرئيسية' })} style={{ width: layout.sidebar, borderEndWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: space[3], gap: space[3] }}>
-          <Row gap={2}><View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" tone="on-accent" weight="600">S</Text></View><Text variant="h3">{L(BRAND.name)}</Text><Badge label={module === 'hr' ? 'HR' : module === 'desk' ? L({ en: 'Support', ar: 'الدعم' }) : module === 'buy' ? L({ en: 'Buy', ar: 'المشتريات' }) : module === 'books' ? L({ en: 'Books', ar: 'الحسابات' }) : module === 'make' ? L({ en: 'Make', ar: 'التصنيع' }) : module === 'projects' ? L({ en: 'Projects', ar: 'المشاريع' }) : module === 'marketing' ? L({ en: 'Marketing', ar: 'التسويق' }) : module === 'shop' ? 'Shop' : 'CRM'} tone="accent" /></Row>
+          <Row gap={2}><View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" tone="on-accent" weight="600">S</Text></View><Text variant="h3">{L(BRAND.name)}</Text></Row>
           <ModuleSwitch module={module} />
           <ScrollView contentContainerStyle={{ gap: space[4] }}>
             <NavList items={crm} />

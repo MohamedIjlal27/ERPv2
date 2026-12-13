@@ -117,7 +117,7 @@ test('H09 Arabic: RTL direction and accessible time-off page', async ({ page }) 
 test('H10 module switch between CRM and HR', async ({ page }, info) => {
   test.skip(info.project.name.startsWith('phone'), 'the switch lives in the menu on a phone');
   const done = guard(page); await signIn(page, 'u-dana');
-  await page.getByRole('link', { name: 'HR', exact: true }).click(); await page.waitForURL(/\/hr$/);
-  await page.getByRole('link', { name: 'CRM', exact: true }).click(); await page.waitForURL(/\/crm$/);
+  await page.getByRole('group', { name: 'Module' }).getByRole('button').click(); await page.getByRole('link', { name: 'HR', exact: true }).click(); await page.waitForURL(/\/hr$/);
+  await page.getByRole('group', { name: 'Module' }).getByRole('button').click(); await page.getByRole('link', { name: 'CRM', exact: true }).click(); await page.waitForURL(/\/crm$/);
   done();
 });

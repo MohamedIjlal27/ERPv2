@@ -230,7 +230,8 @@ test('studio: AI assistant makes designs from a brief, rewrites text, recolours 
 test('admin: switch modules for the company and a person, delegate access management', async ({ page }) => {
   const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/admin/access'); await expect(page.getByRole('heading', { name: 'Modules and access' })).toBeVisible(); await axe(page, 'access');
   const mod = page.getByRole('group', { name: 'Module' }); const wide = test.info().project.name.startsWith('desktop');
-  if (wide) await expect(mod.getByRole('link', { name: 'Books' })).toBeVisible();
+  const picker = async () => { const b = mod.getByRole('button'); if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click(); };
+  if (wide) { await picker(); await expect(mod.getByRole('link', { name: 'Books' })).toBeVisible(); }
   await page.getByLabel('Books on the web').uncheck(); if (wide) await expect(mod.getByRole('link', { name: 'Books' })).toHaveCount(0); await page.getByLabel('Books on the web').check(); if (wide) await expect(mod.getByRole('link', { name: 'Books' })).toBeVisible();
   await page.getByLabel('Person', { exact: true }).selectOption({ label: 'Maya' }); await page.getByLabel('Shop mobile for Maya').uncheck(); await expect(page.getByLabel('Shop mobile for Maya')).not.toBeChecked(); await expect(page.getByLabel('Shop web for Maya')).toBeChecked();
   await page.getByLabel('Maya can manage access for other people').check(); await expect(page.getByText('Access manager').first()).toBeVisible(); await axe(page, 'access person'); done();

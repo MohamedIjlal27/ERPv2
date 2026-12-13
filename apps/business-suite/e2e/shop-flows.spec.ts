@@ -108,5 +108,5 @@ test('S11 the storefront works in Arabic with right-to-left layout', async ({ pa
 });
 
 test('S12 module switch shows the shop for shop staff', async ({ page }, info) => {
-  test.skip(info.project.name.startsWith('phone'), 'the switch lives in the menu on a phone'); const done = guard(page); await signIn(page, 'u-sami'); await page.getByRole('link', { name: 'Shop', exact: true }).click(); await page.waitForURL(/\/shop$/); await expect(page.getByRole('link', { name: 'Products' })).toBeVisible(); done();
+  test.skip(info.project.name.startsWith('phone'), 'the switch lives in the menu on a phone'); const done = guard(page); await signIn(page, 'u-sami'); await page.getByRole('group', { name: 'Module' }).getByRole('button').click(); await page.getByRole('link', { name: 'Shop', exact: true }).click(); await page.waitForURL(/\/shop$/); await expect(page.getByRole('link', { name: 'Products' })).toBeVisible(); done();
 });
