@@ -59,7 +59,7 @@ const manager = (target?: string) => { const m = me(); if (m.user.is_admin) retu
 const modulesFor = (u: UserRow): Record<ModuleKey, ModuleFlags> => Object.fromEntries(MODULES.map((k) => { const c = db.companyModules?.[k]; const p = u.modules?.[k]; return [k, { web: (c?.web ?? true) && (p?.web ?? true), mobile: (c?.mobile ?? true) && (p?.mobile ?? true), desktop: (c?.desktop ?? true) && (p?.desktop ?? true) }]; })) as Record<ModuleKey, ModuleFlags>;
 
 /** a module is closed for data when it is off on web, mobile and desktop for this person (the database rule, module_closed) */
-export const moduleClosed = (m: ModuleKey): boolean => { const u = db.users.find((x) => x.id === db.session && x.active); if (!u) return false; const f = modulesFor(u)[m]; return !f.web && !f.mobile && !f.desktop; };
+export const moduleClosed = (m: ModuleKey): boolean => { const u = db.users.find((x) => x.id === db.session && x.active); const f = u ? modulesFor(u)[m] : (() => { const c = db.companyModules?.[m]; return { web: c?.web ?? true, mobile: c?.mobile ?? true, desktop: c?.desktop ?? true }; })(); return !f.web && !f.mobile && !f.desktop; };
 type AnyRow = Record<string, unknown> & { id: string; owner_id: string | null; version: number; custom: Record<string, unknown>; created_at: string; updated_at: string };
 const coll = (o: ObjectName): AnyRow[] => ({ lead: db.leads, account: db.accounts, contact: db.contacts, opportunity: db.opportunities, quote: db.quotes, product: db.products, activity: db.activities })[o] as unknown as AnyRow[];
 

@@ -33,3 +33,25 @@ select t_eq((select count(*) from employee_v)::int, 0, 'hr closed: no employee r
 select t_eq(hr_me() is null, true, 'hr closed: self-service finds no employee');
 select admin_set_module('hr', true, true, true);
 select t_eq((select count(*) from employee_v)::int > 0, true, 'hr reopened: records are back');
+-- administrator-only views, public pages and key reads follow the switch too
+select set_config('request.jwt.claim.sub', :'admin', false);
+insert into ids select 'key', api_key_create('Gate key', array['read_leads', 'read_contacts']);
+reset role; update shop_setting set slug = 'gate-shop', enabled = true where company_id = (select company_id from user_profile where auth_user_id = :'admin'::uuid);
+set role authenticated; set request.jwt.claim.sub = :'admin';
+select t_eq((select count(*) from api_key_v where name = 'Gate key')::int, 1, 'open: the key list shows');
+select t_eq(jsonb_typeof(shop_catalog('gate-shop') -> 'categories'), 'array', 'open: the storefront is served');
+select admin_set_module('crm', false, false, false); select admin_set_module('shop', false, false, false);
+select t_eq((select count(*) from api_key_v)::int, 0, 'closed: administrator-only views are empty too');
+select t_raises($$select territory_apply()$$, 'FORBIDDEN', 'closed: the administrator shortcut in functions is off');
+select t_raises($$select sandbox_load()$$, 'FORBIDDEN', 'closed: sandbox loading is refused');
+reset role; set role anon;
+select t_raises($$select shop_catalog('gate-shop')$$, 'SHOP_CLOSED', 'closed: the public storefront is not served');
+select t_raises(format($$select api_leads('%s')$$, (select v from ids where k = 'key')), 'FORBIDDEN', 'closed: key reads are refused');
+select t_raises(format($$select api_contacts('%s')$$, (select v from ids where k = 'key')), 'FORBIDDEN', 'closed: contact reads are refused');
+select t_raises($$select form_public_view('nothing')$$, 'NOT_FOUND', 'unknown form is still just not found');
+reset role; set role authenticated; set request.jwt.claim.sub = :'admin';
+select admin_set_module('crm', true, true, true); select admin_set_module('shop', true, true, true);
+select t_eq((select count(*) from api_key_v where name = 'Gate key')::int, 1, 'reopened: the key list is back');
+reset role; set role anon;
+select t_eq(jsonb_typeof(shop_catalog('gate-shop') -> 'categories'), 'array', 'reopened: the storefront is served again');
+select t_eq(jsonb_typeof(api_leads((select v from ids where k = 'key'))), 'array', 'reopened: key reads work again');

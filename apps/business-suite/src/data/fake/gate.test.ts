@@ -24,3 +24,13 @@ describe('module gate (demo): a module off on every channel is closed for data',
     await api.signIn('u-noura'); expect(await code(hr.me())).not.toBe('FORBIDDEN'); expect(await code(shop.products())).toBe('OK');
   });
 });
+
+describe('module gate (demo): public pages follow the company switch', () => {
+  it('closes the storefront, booking page and key reads, but never the unsubscribe link', async () => {
+    const api = gateCore(fakeApi); const shop = gate(fakeShop, 'shop'); await api.signIn('u-noura');
+    await api.setCompanyModule('shop', OFF); await api.setCompanyModule('crm', OFF); await api.signOut();
+    expect(await code(shop.products())).toBe('FORBIDDEN'); expect(await code(api.booking.catalog('x'))).toBe('FORBIDDEN'); expect(await code(api.automation.apiLeads('sk_x'))).toBe('FORBIDDEN');
+    const mk = gate({ unsubscribe: async (_t: string) => undefined, campaigns: async () => [] }, (m) => (m === 'unsubscribe' ? null : 'marketing')); await api.signIn('u-noura'); await api.setCompanyModule('marketing', OFF); await api.signOut();
+    expect(await code(mk.campaigns())).toBe('FORBIDDEN'); expect(await code(mk.unsubscribe('t'))).toBe('OK');
+  });
+});
