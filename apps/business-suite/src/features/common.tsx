@@ -92,6 +92,7 @@ const ERR: Record<string, Pair> = {
   CONSENT_REQUIRED: { en: 'Tick that the candidate agreed to us keeping their details.', ar: 'حدد أن المرشح وافق على حفظ بياناته.' },
   DUPLICATE_APPLICATION: { en: 'That candidate already applied for this job.', ar: 'هذا المرشح تقدّم لهذه الوظيفة بالفعل.' },
   USE_HIRE: { en: 'Use the Hire button to move someone to hired.', ar: 'استخدم زر «تعيين» لنقل شخص إلى معيّن.' },
+  ALREADY_APPLIED: { en: 'You already applied for this job.', ar: 'لقد تقدمت لهذه الوظيفة من قبل.' },
   LOCKED: { en: 'This is locked and cannot be changed now.', ar: 'هذا مقفل ولا يمكن تغييره الآن.' },
   NOT_A_LEAVER: { en: 'Only people who have left can be anonymised.', ar: 'يمكن إخفاء هوية من غادروا فقط.' },
   RETENTION_NOT_REACHED: { en: 'The retention period has not passed yet.', ar: 'لم تنقضِ فترة الاحتفاظ بعد.' },

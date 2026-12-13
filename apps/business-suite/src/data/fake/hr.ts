@@ -6,6 +6,7 @@ import { ApiError } from '../types';
 import type { Application, AttendanceRow, Candidate, Department, ExpenseCategory, ExpenseClaim, ExpenseLine, Holiday, HrApi, HrDocument, HrMe, HrNotification, Opening, PayLine, PaySheet, Payslip, Position, PrivateDates, PrivateValues, Stage } from '../hrTypes';
 import { currentPosition } from '@/core/geo';
 import { fileGuards, hrHost, notifyChange } from './index';
+import { makeTalent } from './talent';
 
 const KEY = 'bs:fake:hr:v1';
 /** DEMO KEY ONLY. In production the data key is random per company and stored wrapped by a master key held in a vault: it never sits in the browser. */
@@ -110,7 +111,7 @@ function save() { try { if (typeof localStorage !== 'undefined') localStorage.se
 export function payrollFeed() {
   return db.sheets.filter((s) => s.status === 'final').map((s) => { const ls = db.sheetLines.filter((l) => l.sheet_id === s.id); return { id: s.id, month: s.month, gross_fils: ls.reduce((n, l) => n + l.basic_fils + l.allowances_fils, 0), deductions_fils: ls.reduce((n, l) => n + l.deductions_fils, 0), paid_at: db.wps.filter((w) => w.sheet_id === s.id).map((w) => w.at).sort()[0] ?? null }; });
 }
-export function resetHr(now = new Date()) { db = seedDb(now); ready = null; save(); }
+export function resetHr(now = new Date()) { db = seedDb(now); ready = null; talent.reset(); save(); }
 let ready: Promise<void> | null = null;
 /** Encrypts the demo values on first use so the stored record only ever holds ciphertext. */
 function init(): Promise<void> {
@@ -160,7 +161,9 @@ async function readForPayroll(employeeId: string): Promise<{ iban?: string; labo
   if (p?.iban_enc) out.iban = await decryptField(p.iban_enc.slice(4), DEMO_KEY, aad(employeeId, 'iban')); if (p?.labour_card_enc) out.labour_card = await decryptField(p.labour_card_enc.slice(4), DEMO_KEY, aad(employeeId, 'labour_card')); return out;
 }
 
+const talent = makeTalent({ db: () => db as never, ready: () => init(), can: (o, a) => hrHost().can(o as never, a as never), isHr: () => who().isHr, signedIn: () => hrHost().userId !== null && hrHost().userId !== undefined, changed: () => save() });
 export const fakeHr: HrApi = {
+  talent,
   async me() { await init(); const w = who(); return { employeeId: w.mineId, isHr: w.isHr, canEditEmployees: w.h.can('employee', 'edit'), canPrivate: w.h.can('hr_private', 'read'), canRecruit: w.h.can('recruitment', 'read'), canPayroll: w.h.can('payroll', 'read') } satisfies HrMe; },
   async directory() { await init(); const w = who(); if (!w.mineId && !w.isHr) return []; return clone(db.employees.filter((e) => e.status !== 'left')); },
   async employees() { await init(); return clone(db.employees.filter((e) => seeEmp(e.id))); },

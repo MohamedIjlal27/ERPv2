@@ -27,7 +27,45 @@ export interface ExpiryRow { employee_id: string; name: string; doc: ExpiryDoc; 
 export type EmployeeInput = Partial<Pick<Employee, 'user_id' | 'manager_id' | 'department_id' | 'position_id' | 'number' | 'name_en' | 'name_ar' | 'work_email' | 'work_phone' | 'mobile' | 'nationality' | 'status' | 'hire_date' | 'end_date' | 'contract_type' | 'probation_end' | 'emergency_name' | 'emergency_phone'>>;
 
 /** What the HR screens use. Same shape for the in-browser demo and (later) Supabase. Every method re-checks rights on the server side. */
+export interface Interview { id: string; application_id: string; scheduled_at: string; interviewer_id: string | null; mode: 'in_person' | 'video' | 'phone'; status: 'scheduled' | 'done' | 'cancelled'; skills: number | null; communication: number | null; culture: number | null; recommendation: 'hire' | 'hold' | 'reject' | null; notes: string }
+export interface Offer { id: string; application_id: string; salary_fils: number; start_date: string; probation_months: number; status: 'draft' | 'sent' | 'accepted' | 'declined' }
+export interface ChecklistTemplate { id: string; name: string; kind: 'onboarding' | 'offboarding'; items: string[] }
+export interface Checklist { id: string; employee_id: string; name: string; kind: string; items: { t: string; done: boolean }[]; completed_at: string | null }
+export interface AttendanceRule { work_start: string; grace_minutes: number; std_minutes: number }
+export interface AttendanceLine { employee_id: string; days: number; late_days: number; late_minutes: number; overtime_minutes: number }
+export interface CareersSetting { slug: string | null; enabled: boolean; intro: string }
+export interface CareersView { company: string; intro: string; openings: { id: string; title_en: string; title_ar: string; description: string }[] }
+export interface Payout { claim_id: string; employee_id: string; title: string; total_fils: number }
+/** Hiring and people-ops extras: interviews, offers, talent pool, careers page, checklists, attendance rules, expense payouts. */
+export interface TalentApi {
+  interviews(): Promise<Interview[]>;
+  saveInterview(id: string | null, v: { application_id: string; scheduled_at: string; mode: Interview['mode'] }): Promise<string>;
+  cancelInterview(id: string): Promise<void>;
+  scoreInterview(id: string, v: { skills: number; communication: number; culture: number; recommendation: 'hire' | 'hold' | 'reject'; notes: string }): Promise<void>;
+  offers(): Promise<Offer[]>;
+  saveOffer(applicationId: string, v: { salary_fils: number; start_date: string; probation_months: number }): Promise<string>;
+  setOfferStatus(id: string, status: 'sent' | 'accepted' | 'declined'): Promise<void>;
+  pool(): Promise<{ candidate_id: string; note: string }[]>;
+  setPool(candidateId: string, on: boolean, note?: string): Promise<void>;
+  careers(): Promise<CareersSetting>;
+  saveCareers(v: CareersSetting): Promise<void>;
+  careersView(slug: string): Promise<CareersView>;
+  careersApply(slug: string, v: { opening_id: string; name: string; email: string; phone?: string; consent: boolean }): Promise<void>;
+  templates(): Promise<ChecklistTemplate[]>;
+  saveTemplate(id: string | null, v: { name: string; kind: ChecklistTemplate['kind']; items: string[] }): Promise<string>;
+  deleteTemplate(id: string): Promise<void>;
+  checklists(): Promise<Checklist[]>;
+  startChecklist(employeeId: string, templateId: string): Promise<string>;
+  tick(id: string, index: number, done: boolean): Promise<void>;
+  attendanceRule(): Promise<AttendanceRule>;
+  saveAttendanceRule(v: AttendanceRule): Promise<void>;
+  attendanceReport(month: string): Promise<AttendanceLine[]>;
+  payouts(): Promise<Payout[]>;
+  markPayouts(claimIds: string[]): Promise<number>;
+}
+
 export interface HrApi {
+  talent: TalentApi;
   me(): Promise<HrMe>;
   directory(): Promise<Employee[]>;
   employees(): Promise<Employee[]>;

@@ -1,5 +1,5 @@
 import { daysBetween, EXPIRY_DOCS, expiryThreshold, gratuityStub, type Employee, type LeaveRequest, type LeaveType, type LedgerEntry } from '@/core/hr';
-import type { Application, AttendanceRow, Candidate, Department, ExpenseCategory, ExpenseClaim, ExpenseLine, Holiday, HrApi, HrDocument, HrNotification, Opening, PayLine, PaySheet, Payslip, Position, PrivateDates, Stage } from '../hrTypes';
+import type { Application, AttendanceLine, AttendanceRule, CareersSetting, CareersView, Checklist, ChecklistTemplate, Interview, Offer, Payout, TalentApi, AttendanceRow, Candidate, Department, ExpenseCategory, ExpenseClaim, ExpenseLine, Holiday, HrApi, HrDocument, HrNotification, Opening, PayLine, PaySheet, Payslip, Position, PrivateDates, Stage } from '../hrTypes';
 import { currentPosition } from '@/core/geo';
 import { ApiError } from '../types';
 import type { SbCtx } from './ctx';
@@ -13,7 +13,34 @@ const asEmployee = (r: R): Employee => ({ user_id: null, manager_id: null, depar
 export function makeSupabaseHr(ctx: SbCtx): HrApi {
   const sb = ctx.sb; const rows = <T = R>(table: string, f: (q: ReturnType<typeof sb.from>) => ReturnType<typeof sb.from> = (q) => q) => ctx.q<T[]>(f(sb.from(table).select('*')));
   const expiryRows = async () => { const [exp, dir] = await Promise.all([rows('employee_expiry_v'), rows('directory_v')]); return { exp, name: (id: string) => String(dir.find((d) => d.id === id)?.name_en ?? '') }; };
+  const talent: TalentApi = {
+    async interviews() { ctx.me(); return rows<Interview>('hr_interview_v'); },
+    async saveInterview(id, v) { return ctx.write(() => ctx.rpc<string>('hr_interview_save', { p_id: id, p: v })); },
+    async cancelInterview(id) { await ctx.write(() => ctx.rpc('hr_interview_cancel', { p_id: id })); },
+    async scoreInterview(id, v) { await ctx.write(() => ctx.rpc('hr_interview_score', { p_id: id, p: v })); },
+    async offers() { ctx.me(); return (await rows<R>('hr_offer_v')).map((o) => ({ ...o, salary_fils: Number(o.salary_fils) }) as unknown as Offer); },
+    async saveOffer(appId, v) { return ctx.write(() => ctx.rpc<string>('hr_offer_save', { p_application: appId, p: v })); },
+    async setOfferStatus(id, status) { await ctx.write(() => ctx.rpc('hr_offer_status', { p_id: id, p_status: status })); },
+    async pool() { ctx.me(); return rows<{ candidate_id: string; note: string }>('hr_talent_pool_v'); },
+    async setPool(candidateId, on, note = '') { await ctx.write(() => ctx.rpc('hr_pool_set', { p_candidate: candidateId, p_on: on, p_note: note })); },
+    async careers() { ctx.me(); const r = await ctx.q<R | null>(sb.from('hr_careers_setting_v').select('*').maybeSingle()); return { slug: (r?.slug as string) ?? null, enabled: r?.enabled === true, intro: (r?.intro as string) ?? '' }; },
+    async saveCareers(v) { await ctx.write(() => ctx.rpc('hr_careers_save', { p: v })); },
+    async careersView(slug) { return ctx.rpc<CareersView>('careers_view', { p_slug: slug }); },
+    async careersApply(slug, v) { await ctx.write(() => ctx.rpc('careers_apply', { p_slug: slug, p: v })); },
+    async templates() { ctx.me(); return rows<ChecklistTemplate>('hr_checklist_template_v'); },
+    async saveTemplate(id, v) { return ctx.write(() => ctx.rpc<string>('hr_checklist_template_save', { p_id: id, p: v })); },
+    async deleteTemplate(id) { await ctx.write(() => ctx.rpc('hr_checklist_template_delete', { p_id: id })); },
+    async checklists() { ctx.me(); return rows<Checklist>('hr_checklist_v'); },
+    async startChecklist(employeeId, templateId) { return ctx.write(() => ctx.rpc<string>('hr_checklist_start', { p_employee: employeeId, p_template: templateId })); },
+    async tick(id, index, done) { await ctx.write(() => ctx.rpc('hr_checklist_tick', { p_id: id, p_index: index, p_done: done })); },
+    async attendanceRule() { ctx.me(); const r = await ctx.q<R | null>(sb.from('hr_attendance_rule_v').select('*').maybeSingle()); return { work_start: String(r?.work_start ?? '09:00').slice(0, 5), grace_minutes: Number(r?.grace_minutes ?? 10), std_minutes: Number(r?.std_minutes ?? 480) }; },
+    async saveAttendanceRule(v) { await ctx.write(() => ctx.rpc('hr_attendance_rule_save', { p: v })); },
+    async attendanceReport(month) { ctx.me(); return ctx.rpc<AttendanceLine[]>('hr_attendance_report', { p_month: `${month}-01` }); },
+    async payouts() { return (await ctx.rpc<Payout[]>('hr_expense_payout_list', {})).map((p) => ({ ...p, total_fils: Number(p.total_fils) })); },
+    async markPayouts(ids) { return ctx.write(() => ctx.rpc<number>('hr_expense_payout_mark', { p_ids: ids })); },
+  };
   const api: HrApi = {
+    talent,
     async me() { ctx.me(); return { employeeId: ctx.employeeId, isHr: ctx.isAdmin || ctx.can('employee', 'view_all'), canEditEmployees: ctx.can('employee', 'edit'), canPrivate: ctx.can('hr_private', 'read'), canRecruit: ctx.can('recruitment', 'read'), canPayroll: ctx.can('payroll', 'read') }; },
     async directory() { ctx.me(); return (await rows('directory_v')).map(asEmployee); },
     async employees() { ctx.me(); return (await rows('employee_v')).map(asEmployee); },
