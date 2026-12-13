@@ -62,6 +62,13 @@ export function renderTicketMail(kind: string, p: Record<string, unknown>, site 
 }
 interface Due { id: number; kind: string; to_email: string; payload: Record<string, unknown>; attempts: number }
 /** Sends what is due (up to 20 at a time, safe with several servers), retries a failure with a growing wait, and gives up after 5 tries. */
+/** a person's own email from a record (the text is theirs; we add only an opt-out line when the shop or CRM sends marketing, so none here) */
+export function renderCrmEmail(p: Record<string, unknown>): { subject: string; body: string } { return { subject: String(p.subject ?? '').slice(0, 250), body: String(p.body ?? '').slice(0, 10000) }; }
+/** one reminder to a shopper who left items in the cart: names the items by SKU only and links back to the shop */
+export function renderAbandonedCart(p: Record<string, unknown>, site = ''): { subject: string; body: string } {
+  const name = String(p.name ?? '').slice(0, 80); const items = (Array.isArray(p.items) ? p.items : []).slice(0, 10).map((x) => `- ${String(x).slice(0, 60)}`).join('\n');
+  return { subject: 'You left something in your cart / تركت شيئًا في سلتك', body: `Hello ${name},\n\nYou left these items in your cart:\n${items}\n${site ? `\nContinue here: ${site}/store\n` : ''}\nYou get this because you agreed to hear from us; reply STOP to opt out.\n\nمرحبًا ${name}، تركت منتجات في سلتك. تصلك هذه الرسالة لأنك وافقت على استلام رسائلنا.\n` };
+}
 export async function dispatchEmails(db: Db, mailer: Pick<Mailer, 'send'>, site = ''): Promise<string> {
   const due = (await db.owner(async (q) => (await q(`update email_event set attempts = attempts + 1, next_try_at = now() + make_interval(mins => attempts * 3 + 1)
     where id in (select id from email_event where status = 'queued' and next_try_at <= now() order by id limit 20 for update skip locked) returning id, kind, to_email, payload, attempts`)).rows as Due[])).sort((a, b) => a.id - b.id);
@@ -75,6 +82,8 @@ export async function dispatchEmails(db: Db, mailer: Pick<Mailer, 'send'>, site 
       else if (e.kind === 'invoice_reminder') mail = renderInvoiceReminder(e.payload, site);
       else if (e.kind === 'low_stock') mail = renderLowStock(e.payload, site);
       else if (e.kind === 'expiry_reminder') mail = renderExpiryReminder(e.payload, site);
+      else if (e.kind === 'crm_email') mail = renderCrmEmail(e.payload);
+      else if (e.kind === 'abandoned_cart') mail = renderAbandonedCart(e.payload, site);
       else if (e.kind === 'automation' || e.kind === 'report_digest') mail = { subject: String(e.payload.subject ?? ''), body: String(e.payload.body ?? '') };
       else {
         const d = await db.owner(async (q) => {

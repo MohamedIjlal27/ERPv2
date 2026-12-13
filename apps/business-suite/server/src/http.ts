@@ -63,7 +63,7 @@ export function createHandler(cfg: Config, db: Db, cat: Catalog, auth: Auth, log
     if (path.startsWith('/functions/')) {
       const name = decodeURIComponent(path.slice(11)); const f = FUNCTIONS[name]; if (!f) throw new HttpError(404, 'NOT_FOUND');
       if (f.needsUser && !claims) throw new HttpError(401, 'NOT_SIGNED_IN');
-      const headers: Record<string, string | undefined> = {}; for (const k of ['x-signature', 'x-timestamp', 'x-cron-secret']) { const v = req.headers[k]; headers[k] = Array.isArray(v) ? v[0] : v; }
+      const headers: Record<string, string | undefined> = {}; for (const k of ['x-signature', 'x-timestamp', 'x-cron-secret', 'x-inbound-secret']) { const v = req.headers[k]; headers[k] = Array.isArray(v) ? v[0] : v; }
       return send(res, 200, { data: await f.run(json(raw), depsFor(db, cat, cfg, claims?.sub), { sub: claims?.sub, headers, rawBody: raw }) });
     }
     throw new HttpError(404, 'NOT_FOUND');

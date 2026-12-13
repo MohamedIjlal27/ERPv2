@@ -4,6 +4,7 @@ import { SbCtx } from '../api/ctx';
 import { makeSqlAccounting, makeSqlManufacturing, makeSqlMarketing, makeSqlProjects, makeSqlPurchasing, makeSqlWarehouses, makeSqlAssets, makeSqlBank, makeSqlInvoicing, makeSqlEsign } from '../api/books';
 import { makeSqlDesk, makeSqlPortal } from '../api/desk';
 import { makeSqlHr } from '../api/hr';
+import { makeSqlExtras } from '../api/extras';
 import { makeSqlShop } from '../api/shop';
 import type { Sb, SbError, SbFiles, SbQuery, SbResult } from '../api/types';
 
@@ -90,5 +91,5 @@ export function makeServerSb(baseUrl: string, fetchImpl: typeof fetch = (...a) =
 
 export function createServerKit(baseUrl = process.env.EXPO_PUBLIC_API_URL ?? '') {
   const client = makeServerSb(baseUrl); let llm: LlmAdapter = fakeLlm; const ctx = new SbCtx(client);
-  return { api: makeSqlApi(ctx, () => llm), hr: makeSqlHr(ctx), shop: makeSqlShop(ctx), desk: makeSqlDesk(ctx), purchasing: makeSqlPurchasing(ctx), accounting: makeSqlAccounting(ctx), manufacturing: makeSqlManufacturing(ctx), warehouses: makeSqlWarehouses(ctx), assets: makeSqlAssets(ctx), bank: makeSqlBank(ctx), invoicing: makeSqlInvoicing(ctx), esign: makeSqlEsign(ctx), projects: makeSqlProjects(ctx), marketing: makeSqlMarketing(ctx), portal: makeSqlPortal(ctx), setLlm: (a: LlmAdapter) => { llm = a; } };
+  return { api: makeSqlApi(ctx, () => llm), hr: makeSqlHr(ctx), extras: makeSqlExtras(ctx), shop: makeSqlShop(ctx), desk: makeSqlDesk(ctx), purchasing: makeSqlPurchasing(ctx), accounting: makeSqlAccounting(ctx), manufacturing: makeSqlManufacturing(ctx), warehouses: makeSqlWarehouses(ctx), assets: makeSqlAssets(ctx), bank: makeSqlBank(ctx), invoicing: makeSqlInvoicing(ctx), esign: makeSqlEsign(ctx), projects: makeSqlProjects(ctx), marketing: makeSqlMarketing(ctx), portal: makeSqlPortal(ctx), setLlm: (a: LlmAdapter) => { llm = a; } };
 }

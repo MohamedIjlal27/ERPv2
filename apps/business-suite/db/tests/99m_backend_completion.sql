@@ -1,0 +1,95 @@
+-- Back-end completion: saved views, forecast overrides, CRM email, wishlist and recent, reviews, abandoned carts, warehouse reorder and pick list, push, live SMS.
+\set admin '00000000-0000-0000-0000-000000000a01'
+\set rep1 '00000000-0000-0000-0000-000000000e01'
+\set ro '00000000-0000-0000-0000-000000000f01'
+create temp table ids (k text primary key, v text); grant all on ids to anon, authenticated, service_role;
+reset role; insert into ids select 'co', company_id::text from user_profile where auth_user_id = :'admin'::uuid;
+-- saved views
+set role authenticated; set request.jwt.claim.sub = :'rep1';
+insert into ids select 'sv', saved_view_save('{"object":"lead","name":"Hot","config":{"q":"dubai"}}')::text;
+select saved_view_save('{"object":"lead","name":"Hot","config":{"q":"abu"}}');
+select t_eq((select count(*) from saved_view_v where name = 'Hot'), 1::bigint, 'same name replaces');
+select t_raises($$select saved_view_save('{"object":"lead","name":"Team","config":{},"shared":true}')$$, 'FORBIDDEN', 'only an administrator shares a view');
+set request.jwt.claim.sub = :'admin';
+select saved_view_save('{"object":"lead","name":"Team","config":{"filter":"new"},"shared":true}');
+set request.jwt.claim.sub = :'ro';
+select t_eq((select count(*) from saved_view_v where object = 'lead'), (select count(*) from saved_view_v where shared)::bigint, 'others see only shared views, not the rep''s own');
+select t_raises(format($$select saved_view_delete('%s')$$, (select v from ids where k = 'sv')), 'NOT_FOUND', 'cannot delete someone else''s view');
+set request.jwt.claim.sub = :'rep1'; select saved_view_delete((select v::uuid from ids where k = 'sv'));
+select t_raises($$select saved_view_save('{"object":"Bad Object","name":"x","config":{}}')$$, 'INVALID_INPUT', 'object name is checked');
+-- forecast overrides
+set request.jwt.claim.sub = :'admin';
+insert into ids select 'fa', forecast_adjust((select id from user_profile where auth_user_id = :'rep1'::uuid), '2026-Q4', 500000, 'Big deal slipping in')::text;
+select t_raises($$select forecast_adjust((select id from user_profile where auth_user_id = '00000000-0000-0000-0000-000000000e01'), '2026-Q4', 0, 'no change')$$, 'INVALID_INPUT', 'zero is not an override');
+select t_raises($$select forecast_adjust((select id from user_profile where auth_user_id = '00000000-0000-0000-0000-000000000e01'), 'soon', 100, 'bad period')$$, 'INVALID_INPUT', 'period is checked');
+select t_eq((select delta_fils from forecast_adjusted('2026-Q4') where user_id = (select id from user_profile where auth_user_id = :'rep1'::uuid)), 500000::bigint, 'override totals');
+set request.jwt.claim.sub = :'rep1';
+select t_raises($$select forecast_adjust((select id from user_profile where auth_user_id = '00000000-0000-0000-0000-000000000e01'), '2026-Q4', 100, 'self raise')$$, 'FORBIDDEN', 'nobody raises their own number');
+-- CRM email
+reset role; insert into lead (company_id, last_name, email, owner_id) select v::uuid, 'Mailer54', 'mailer@x.ae', (select id from user_profile where auth_user_id = :'admin'::uuid) from ids where k = 'co';
+insert into lead (company_id, last_name, email, email_opt_out) select v::uuid, 'Quiet54', 'quiet@x.ae', true from ids where k = 'co';
+insert into ids select 'l1', id::text from lead where last_name = 'Mailer54'; insert into ids select 'l2', id::text from lead where last_name = 'Quiet54';
+set role authenticated; set request.jwt.claim.sub = :'admin';
+select crm_email_send('lead', (select v::uuid from ids where k = 'l1'), 'mailer@x.ae', 'Hello', 'Body text');
+reset role; select t_eq((select count(*) from email_event where kind = 'crm_email' and to_email = 'mailer@x.ae'), 1::bigint, 'queued for the mailer'); set role authenticated; set request.jwt.claim.sub = :'admin';
+select t_eq((select count(*) from email_log_v where related_id = (select v::uuid from ids where k = 'l1') and direction = 'out'), 1::bigint, 'logged on the record');
+select t_raises(format($$select crm_email_send('lead', '%s', 'quiet@x.ae', 'Hi', 'x')$$, (select v from ids where k = 'l2')), 'EMAIL_OPT_OUT', 'opted-out people get nothing');
+select t_raises($$select crm_email_send('lead', gen_random_uuid(), 'a@b.ae', 'Hi', 'x')$$, 'NOT_FOUND', 'unknown record');
+select t_raises(format($$select crm_email_send('lead', '%s', 'not an address', 'Hi', 'x')$$, (select v from ids where k = 'l1')), 'INVALID_INPUT', 'bad address');
+reset role; set role service_role;
+select t_eq(email_inbound((select v::uuid from ids where k = 'co'), 'Mailer <MAILER@x.ae>', 'log@x', 'Re: Hello', 'thanks', 'msg-1'), 'matched', 'inbound mail finds the person');
+select t_eq(email_inbound((select v::uuid from ids where k = 'co'), 'who@else.ae', 'log@x', 'Hi', 'x', 'msg-2'), 'unmatched', 'unknown sender is kept unmatched');
+select email_inbound((select v::uuid from ids where k = 'co'), 'Mailer <mailer@x.ae>', 'log@x', 'Re: Hello', 'thanks', 'msg-1');
+reset role; select t_eq((select count(*) from email_log where message_id = 'msg-1'), 1::bigint, 'the same message id is logged once');
+set role authenticated; set request.jwt.claim.sub = :'rep1'; select t_raises($$select email_inbound(gen_random_uuid(), 'a@b.ae', '', '', '', 'm')$$, 'permission denied for function email_inbound', 'only the server calls the inbound hook');
+reset role;
+-- shopper features
+insert into ids select 'pr', id::text from shop_product where company_id = (select v::uuid from ids where k = 'co') and status = 'active' limit 1;
+insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000d9') on conflict do nothing;
+insert into shop_customer (company_id, name, email, auth_user_id, marketing_consent) select v::uuid, 'Sara Buyer', 'sara@buyer.example', '00000000-0000-0000-0000-0000000000d9', true from ids where k = 'co';
+set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d9';
+select t_eq(customer_wishlist_toggle((select v::uuid from ids where k = 'pr')), true, 'added to the wishlist');
+select t_eq((select count(*) from customer_wishlist_get()), 1::bigint, 'listed');
+select t_eq(customer_wishlist_toggle((select v::uuid from ids where k = 'pr')), false, 'toggled off');
+select customer_recent_add((select v::uuid from ids where k = 'pr')); select customer_recent_add((select v::uuid from ids where k = 'pr'));
+select t_eq((select count(*) from customer_recent_get()), 1::bigint, 'recently viewed keeps one row per product');
+select t_raises($$select customer_wishlist_toggle(gen_random_uuid())$$, 'NOT_FOUND', 'unknown product');
+insert into ids select 'rv', customer_review_add((select v::uuid from ids where k = 'pr'), 5, 'Great', 'Loved it')::text;
+select t_raises(format($$select customer_review_add('%s', 4, '', '')$$, (select v from ids where k = 'pr')), 'ALREADY_REVIEWED', 'one review per product');
+select t_raises(format($$select customer_review_add('%s', 9, '', '')$$, (select v from ids where k = 'pr')), 'INVALID_INPUT', 'rating is 1 to 5');
+reset role; select t_eq((select status from shop_review where id = (select v::uuid from ids where k = 'rv')), 'pending', 'a new review waits for approval');
+select t_eq((select shop_public_reviews((select slug from shop_setting where company_id = (select v::uuid from ids where k = 'co')), (select v::uuid from ids where k = 'pr')) ->> 'count'), '0', 'pending reviews are not public');
+set role authenticated; set request.jwt.claim.sub = :'rep1'; select t_raises(format($$select shop_review_moderate('%s', 'approved')$$, (select v from ids where k = 'rv')), 'NOT_FOUND', 'a person without the right cannot moderate');
+set request.jwt.claim.sub = :'admin'; select shop_review_moderate((select v::uuid from ids where k = 'rv'), 'approved', 'ok');
+reset role; insert into ids select 'slug', slug from shop_setting where company_id = (select v::uuid from ids where k = 'co'); update shop_setting set enabled = true where company_id = (select v::uuid from ids where k = 'co'); set role anon;
+select t_eq((select shop_public_reviews((select v from ids where k = 'slug'), (select v::uuid from ids where k = 'pr')) ->> 'average'), '5.0', 'approved review shows with its average');
+-- abandoned cart
+reset role; insert into shop_cart (customer_id, company_id, lines, updated_at) select c.id, c.company_id, format('[{"variant_id":"%s","qty":1}]', (select id from shop_variant where product_id = (select v::uuid from ids where k = 'pr') limit 1))::jsonb, now() - interval '3 hours' from shop_customer c where c.email = 'sara@buyer.example' on conflict (customer_id) do update set lines = excluded.lines, updated_at = excluded.updated_at;
+set role authenticated; set request.jwt.claim.sub = :'admin';
+select t_eq(shop_abandoned_cart_run(), 1, 'one reminder queued');
+select t_eq(shop_abandoned_cart_run(), 0, 'never twice for the same cart');
+reset role; select t_eq((select count(*) from email_event where kind = 'abandoned_cart'), 1::bigint, 'in the mail queue');
+-- warehouse reorder and pick list
+reset role; insert into warehouse (company_id, code, name_en) select v::uuid, 'DXB2', 'Dubai 2' from ids where k = 'co'; insert into ids select 'wh', id::text from warehouse where code = 'DXB2';
+insert into ids select 'vr', id::text from shop_variant where product_id = (select v::uuid from ids where k = 'pr') limit 1;
+update inventory set on_hand = greatest(on_hand, 10) where variant_id = (select v::uuid from ids where k = 'vr');
+set role authenticated; set request.jwt.claim.sub = :'admin';
+select warehouse_reorder_set((select v::uuid from ids where k = 'wh'), (select v::uuid from ids where k = 'vr'), 5);
+select t_eq((select count(*) from warehouse_reorder_v where warehouse_id = (select v::uuid from ids where k = 'wh')), 1::bigint, 'empty extra warehouse is below its reorder level');
+select t_raises($$select warehouse_reorder_set(gen_random_uuid(), gen_random_uuid(), 1)$$, 'NOT_FOUND', 'unknown warehouse');
+select t_raises(format($$select warehouse_reorder_set('%s', '%s', -1)$$, (select v from ids where k = 'wh'), (select v from ids where k = 'vr')), 'INVALID_INPUT', 'negative level');
+-- push
+set request.jwt.claim.sub = :'admin'; select push_register('ExponentPushToken[abcdefghij]', 'ios');
+select t_raises($$select push_register('short', 'ios')$$, 'INVALID_INPUT', 'token shape is checked');
+reset role; select t_eq((select count(*) from push_token), 1::bigint, 'token stored');
+-- live sms
+set role authenticated; set request.jwt.claim.sub = :'admin';
+select t_raises($$select integration_set_live('nothing', true)$$, 'NOT_CONNECTED', 'cannot go live for an unconnected provider');
+reset role; insert into integration_conn (company_id, provider, account) select v::uuid, 'sms', 'demo' from ids where k = 'co' on conflict do nothing;
+set role authenticated; set request.jwt.claim.sub = :'admin'; select integration_set_live('sms', true);
+select t_eq(sms_send('+971501234567', 'Hello', null, null), 'queued', 'live mode queues the text for the server');
+reset role; set role service_role;
+select t_eq((select count(*) from provider_claim('sms', 10)), 1::bigint, 'the server claims it');
+select provider_done('sms', (select id::text from sms_message where status = 'queued' limit 1), true);
+reset role; select t_eq((select count(*) from sms_message where status = 'queued'), 0::bigint, 'and marks it sent');
+reset role;

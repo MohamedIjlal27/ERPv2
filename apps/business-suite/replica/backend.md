@@ -238,3 +238,9 @@ Files on records: `attachment` table closed to direct access, with `attachment_a
 # Supabase removed (13 Dec 2026)
 
 The project now has one back end: the Node server in `server/` over PostgreSQL 16+. The Supabase client, its `supabase` data mode, the Deno edge functions and the live-mode browser test that mocked Supabase were deleted. The migrations and database tests moved from `supabase/` to `db/`, the adapter from `src/data/supabase` to `src/data/api`, and the shared server logic (field encryption, salary file, payments) from `supabase/functions/_shared` to `server/src/shared`. `EXPO_PUBLIC_DATA` is now `fake` (demo, default) or `server`. Older sections below describe how the project was built at the time and mention Supabase as history.
+
+## Back-end completion (13 Dec 2026, migration 054 and server adapters)
+- Database: saved views (personal or shared), forecast overrides with history, CRM email send (queued) and inbound logging, shopper wishlist and recently viewed, product reviews with moderation and a public average, abandoned-cart reminders, per-warehouse reorder levels and pick lists, push tokens and paid-order alerts, SMS live mode. Tests: `db/tests/99m_backend_completion.sql`.
+- Server: adapters in `server/src/providers.ts` (SMS, push through Expo, OCR; each a stand-in or a JSON relay), real signed webhook delivery (`webhooks.ts`, private addresses refused), a small PDF writer (`pdf.ts`), functions `email-inbound`, `card-scan`, `quote-pdf`; jobs `sms-dispatch`, `push-dispatch`, `abandoned-carts`.
+- App data layer: `extras` (types in `extrasTypes.ts`, SQL adapter, in-browser stand-in). Screens for most of these are not built yet.
+- Not done and needing your accounts: a real payment provider adapter (the hosted-page interface and the signed webhook exist; the provider-specific call does not), calendar and accounting connections, WhatsApp sending, Slack posting.

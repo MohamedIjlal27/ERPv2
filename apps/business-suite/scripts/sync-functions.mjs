@@ -2,5 +2,5 @@
 // byte for byte. A unit test fails if the copies drift from the originals.
 import { copyFileSync } from 'node:fs';
 const here = new URL('.', import.meta.url).pathname;
-for (const [from, to] of [['../../../packages/crypto/src/index.ts', '../server/src/shared/crypto.ts']]) copyFileSync(new URL(from, `file://${here}`), new URL(to, `file://${here}`));
+for (const [from, to] of [['../../../packages/crypto/src/index.ts', '../server/src/shared/crypto.ts'], ['../src/core/card.ts', '../server/src/shared/card.ts']]) copyFileSync(new URL(from, `file://${here}`), new URL(to, `file://${here}`));
 console.log('server function shared files synced');

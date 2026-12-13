@@ -9,7 +9,7 @@ Field-level security,foundation,must,yes,yes,"per permission set; enforced in da
 Read-logging of sensitive fields,foundation,must,no,yes,"every read of salary, ID, visa and payslip data is logged in the database, the Node server and the demo; the log is read in the audit screen"
 "Custom fields (text, number, date, pick-list, checkbox, currency, lookup)",foundation,must,yes,yes,"per object and company; stored typed, indexed, validated"
 Custom picklists and stages,foundation,must,yes,yes,"pipeline stage editor: name in both languages, win chance, forecast category, order, delete; always one open, one won and one lost stage; stages with deals cannot go"
-Saved list views and filters,foundation,should,yes,partial,"per user and shared; search and filters only; views cannot be saved; saved per person on this device (name, search, filter, only mine); sharing between people needs a database table"
+Saved list views and filters,foundation,should,yes,yes,"per user and shared; search and filters only; views cannot be saved; saved per person on this device (name, search, filter, only mine); sharing between people needs a database table; back end: personal and company-shared views (saved_view); screen still uses this device until switched over"
 Global search,foundation,should,yes,yes,"one box (top bar) over leads, accounts, contacts, deals, shop orders and customers, and people; each source applies its own access rules"
 "CSV import with mapping, dry run and error file",foundation,must,yes,yes,"shared engine for CRM, Commerce, HR"
 CSV export respecting field permissions,foundation,must,yes,yes,logged in the audit log
@@ -17,7 +17,7 @@ CSV export respecting field permissions,foundation,must,yes,yes,logged in the au
 "Consent register (service, marketing, analytics)",foundation,must,no,yes,"PDPL: provable, withdrawable, per person and purpose"
 Data export and deletion flow (subject requests),foundation,must,no,yes,PDPL; deletes or anonymises across modules; audit entry kept
 "Arabic and English with RTL, AED, 5% VAT helpers",foundation,must,no,yes,"shared with the Halabill conventions but copied as generic helpers, not imported"
-"Email adapter (send, log inbound) with fake provider",foundation,must,no,partial,"real provider needs your account; fake logged emails shown read-only; no send adapter, no inbound connection"
+"Email adapter (send, log inbound) with fake provider",foundation,must,no,partial,"real provider needs your account; fake logged emails shown read-only; no send adapter, no inbound connection; back end done: send through the mail queue, opt-out respected, inbound endpoint with secret; real provider and screen still need your account"
 PSP adapter with fake provider and hosted checkout,foundation,must,no,yes,"no card data in the app; adapter interface, signed webhook check with replay window and a fake hosted page built; a real provider still needs your account"
 LLM adapter with fake provider,foundation,must,no,yes,swappable; the fake is deterministic
 File storage with size and type limits,foundation,should,yes,yes,"attachments on CRM records, HR documents, expense receipts and products: PDF, images, Word, Excel, text, CSV; up to 10 MB and 50 files per record; content checked, not just the name"
@@ -27,7 +27,7 @@ Sandboxes and metadata deployment,foundation,skip,yes,skip,enterprise release to
 "Leads list, detail, create, edit",crm,must,yes,yes,"status, source, rating, score"
 "Lead assignment rules (round robin, by field)",crm,should,yes,yes,"rule editor for administrators: field match or catch-all, several owners who take turns, order, on/off"
 "Lead conversion to account, contact and opportunity",crm,must,yes,yes,duplicate check; keeps history and activities
-"Duplicate detection and merge (leads, contacts, accounts)",crm,should,yes,partial,"email, phone, name and domain match; detection with warning done; merge not built"
+"Duplicate detection and merge (leads, contacts, accounts)",crm,should,yes,yes,"email, phone, name and domain match; detection with warning done; merge not built; merge exists in the database (migration 036); detection plus merge"
 Accounts with hierarchy (parent),crm,must,yes,yes,"parent account field, parent link and sub-accounts list on the record; loops refused in the app and in the database"
 "Contacts linked to accounts, roles on opportunities",crm,must,yes,yes,"primary contact, reports-to optional"
 "Opportunities with stages, amount, close date, probability",crm,must,yes,yes,forecast category per stage
@@ -35,17 +35,17 @@ Drag-and-drop pipeline board,crm,must,yes,yes,stage move logs history and recalc
 "Stage history and ""stuck"" aging",crm,should,yes,yes,days in stage
 Opportunity products (line items) and price lists,crm,must,yes,yes,price list per company; currency AED
 "Quotes with line items, discount, 5% VAT, validity",crm,must,yes,yes,PDF output; accepted quote syncs to the opportunity
-Quote PDF in Arabic and English,crm,should,yes,partial,bilingual; tax invoice rules need accountant review; printable bilingual page via browser print or save as PDF; no server-made PDF
+Quote PDF in Arabic and English,crm,should,yes,partial,bilingual; tax invoice rules need accountant review; printable bilingual page via browser print or save as PDF; no server-made PDF; server PDF (English letters); Arabic stays on the printable page
 "Activities: tasks, calls, meetings, events",crm,must,yes,yes,"due dates, reminders, calendar view"
 Notes and attachments on any record,crm,must,yes,yes,"files up to 10 MB (PDF, images, text, CSV, Word, Excel) on leads, accounts, contacts, opportunities and quotes; type checked by content; follows the record's visibility; stored by the Node server (the the Node server adapter has no file storage); no virus scan"
-Email logging (BCC address and manual log),crm,must,yes,partial,inbound parsing behind the email adapter; seeded logged emails visible; BCC address shown but inbound not connected
+Email logging (BCC address and manual log),crm,must,yes,partial,"inbound parsing behind the email adapter; seeded logged emails visible; BCC address shown but inbound not connected; back end done: inbound logging matched by address, BCC address log+<company id>@your-domain; needs your mail provider to post to it"
 "Calendar sync (Google, Microsoft)",crm,skip,yes,skip,later: OAuth and verification reviews
 Products and price lists management,crm,must,yes,yes,"SKU, family, active flag, tiers optional"
 "Reports: tabular, summary, grouped by field",crm,must,yes,yes,"saved, foldered, shareable by role"
 Dashboards with chart widgets,crm,must,yes,yes,"bar, line, funnel, number, table"
 Report export to CSV,crm,should,yes,yes,"download any report result as CSV (money in AED, text cells guarded against spreadsheet formulas); results already respect field security; also CSV on every people report"
 "Basic forecasting: by period, by owner, by category, quota",crm,must,yes,yes,roll-up through the role hierarchy; no ML
-Forecast adjustments and overrides,crm,could,yes,no,manager override with history
+Forecast adjustments and overrides,crm,could,yes,partial,"manager override with history; back end done (override with reason and history, managers only, never your own number); no screen yet"
 Roles and permission sets for CRM objects,crm,must,yes,yes,uses foundation
 Custom fields and page layouts per object,crm,must,yes,yes,"custom fields done; page layouts per object and per role: field order, hidden, required, section headings (built-in required fields cannot be relaxed; hidden is presentation, field-level security is the real control). No drag-and-drop, related-list or button layouts"
 "List views (kanban, table) and filters",crm,must,yes,yes,
@@ -54,7 +54,7 @@ Campaigns and campaign influence,crm,skip,yes,skip,marketing cloud territory; la
 Territory management,crm,skip,yes,skip,enterprise; later
 Mass email and cadences,crm,skip,yes,skip,marketing; later
 "Mobile app: field sales (call/visit log, offline notes, nearby accounts)",crm,should,yes,partial,"Expo; offline queue for notes and tasks; phone layout, call and WhatsApp links tested at 390 px; Expo native build not run on a device; no offline outbox; no nearby accounts; notes and activities written offline wait in a device queue and send when back online; native build not run on a device"
-Mobile: business-card scan,crm,could,no,no,camera + OCR behind an adapter
+Mobile: business-card scan,crm,could,no,partial,"camera + OCR behind an adapter; back end: card text to fields, OCR adapter (stand-in until you connect one); no camera screen yet"
 Lead scoring (explainable) behind LLM adapter,crm,must,no,yes,advanced feature; fake provider returns deterministic scores
 Next-best-action suggestions per record,crm,must,no,yes,advanced feature; human accepts or dismisses; every suggestion logged
 WhatsApp click-to-chat and call logging,crm,should,no,yes,"UAE habit; link-out only, no API in the slice"
@@ -88,17 +88,17 @@ Shipping zones for UAE (by emirate) and rate rules,commerce,must,no,yes,"flat ra
 Cash on delivery option,commerce,should,no,yes,"a zone can offer it with a fee and an order limit; the order is confirmed at once, the stock is taken, and the cash is recorded as collected when the order is marked delivered"
 VAT 5% display and tax invoice on orders,commerce,must,no,yes,"5% VAT computed, shown and stored on every order; a printable bilingual tax invoice (supplier TRN, number, date, VAT per line); NEEDS your accountant's review before you give it to customers"
 "Reports: sales by day, product, category; stock value",commerce,must,yes,yes,"sales by day, product, category and emirate, VAT, refunds, low stock, stock value at cost"
-Wishlist and recently viewed,commerce,could,yes,no,
-Product reviews and ratings,commerce,could,yes,no,moderation queue
+Wishlist and recently viewed,commerce,could,yes,partial,back end done; storefront screens not wired
+Product reviews and ratings,commerce,could,yes,partial,"moderation queue; back end done (moderation queue, verified buyer, public average); screens not wired"
 "Link orders to CRM contacts (optional, explicit)",commerce,should,no,yes,off by default; per-company switch; matches by email; consent shown
-"Merchant mobile app: new-order alerts, update status, scan to pack",commerce,should,no,no,Expo
+"Merchant mobile app: new-order alerts, update status, scan to pack",commerce,should,no,partial,"Expo; back end done: device tokens, push on paid orders, Expo push adapter; the mobile app screens are not built"
 Storefront themes and page designer,commerce,skip,yes,skip,large; ship two fixed layouts first
 "Multi-site, multi-currency, multi-language catalogs",commerce,skip,yes,skip,later; AED and Arabic/English only
 "Marketplace, B2B portal, subscriptions",commerce,skip,yes,skip,other products
 Personalised recommendations from shopper data,commerce,skip,yes,skip,"AI; later; manual ""goes well with"" links instead"
 Order management with store pickup and omnichannel inventory,commerce,skip,yes,skip,later
 "CDN, A/B tests, headless composable storefront SDK",commerce,skip,yes,skip,platform tooling; not needed
-Abandoned-cart email,commerce,could,no,no,needs email provider and marketing consent
+Abandoned-cart email,commerce,could,no,partial,"needs email provider and marketing consent; back end done: one reminder, consent only, job every 30 minutes; sends through the mail queue"
 "Employee records: personal, job, contact, emergency",hr,must,yes,yes,private fields encrypted and role-gated
 "Employee ID documents: Emirates ID, passport, visa, labour card",hr,must,no,yes,numbers encrypted; every read logged
 "Visa, Emirates ID, passport expiry reminders (90/60/30/7 days)",hr,must,no,yes,"in-app reminders at 90/60/30/7 days and after expiry, once each; the server runs the sweep every 6 hours and emails each HR person and the employee (names, document type and date only, never a number)"
@@ -166,7 +166,7 @@ Email campaigns to contacts and leads,marketing,must,yes,yes,"plain-text campaig
 Consent-based audience and unsubscribe link,marketing,must,yes,yes,"only people with active marketing consent, not opted out, one email per address; every email has a no-sign-in unsubscribe link that withdraws consent at once and marks the person opted out"
 Customer help page (public) for the service desk,service,should,yes,yes,"customers open a request without signing in and follow and reply with a private link; staff see who asked; replies and receipts are emailed; 5 requests per email a day, 200 an hour; off until an administrator opens it"
 Warehouses and stock transfers,commerce,should,yes,yes,a main warehouse per company plus extra ones; transfers keep the company total and a numbered record; cannot move what is not there; the main warehouse cannot be closed; same inventory right as stock changes
-Stock reservations and sales per warehouse,commerce,could,yes,no,"sales, reservations and production still use the main warehouse only; no per-warehouse reorder levels or picking"
+Stock reservations and sales per warehouse,commerce,could,yes,partial,"sales, reservations and production still use the main warehouse only; no per-warehouse reorder levels or picking; reorder levels per warehouse, pick list by warehouse; sales and reservations still draw from the main warehouse"
 Payroll postings to the ledger,accounting,should,yes,yes,"finalising a pay sheet books salaries expense against net pay payable and deductions held (totals only, dated month end); exporting the salary file books the payment once; accounts 2200, 2210, 6200 added to every chart (next free code if taken)"
 Fixed assets and depreciation,accounting,should,yes,yes,"register with cost, value at the end and life; straight-line depreciation by whole months with catch-up (one ledger entry per month, rounding in the last month); sale or scrap with gain or loss; purchase, depreciation and disposal post to the ledger; accounts 1500, 1590, 6400, 4800 added to every chart"
 Bank reconciliation,accounting,should,yes,yes,statement lines from a CSV (signed amount or paid out/in columns) or pasted; same line twice is skipped; matched to bank-account ledger lines by amount; automatic match only when unambiguous within 5 days; book a charge or interest and match in one step; summary of what is left
@@ -198,10 +198,10 @@ Call log with outcome and talk-time stats,crm,should,yes,yes,"records a call tha
 Meetings with attendees agenda notes and action items,crm,should,yes,yes,"no double booking for any attendee (touching ends are fine); max 12 hours; visible to organiser, attendees and administrators; action items assigned to attendees, and become a task on the contact or lead the meeting is about. No calendar sync or video room"
 Team chat: channels and direct messages with unread counts,crm,should,yes,yes,"public channels (join by posting), one direct chat per pair, unread per person, 5-second refresh in the app (no push); general channel by default"
 API keys with scopes read once and revoke,crm,should,yes,yes,"admin only; key shown once, only a hash stored; a public lead-list endpoint (api_leads) reads with a valid key; no rate limit per key yet"
-Webhooks with signed payloads and delivery log with retry,crm,should,yes,partial,events lead.created / opportunity.won queue a signed delivery; sending is SIMULATED in the database (hosts containing fail count as unreachable) until a real sender is connected; no automatic retry schedule
+Webhooks with signed payloads and delivery log with retry,crm,should,yes,yes,"events lead.created / opportunity.won queue a signed delivery; sending is SIMULATED in the database (hosts containing fail count as unreachable) until a real sender is connected; no automatic retry schedule; real delivery job (WEBHOOKS_LIVE=1): signed JSON, backoff, private addresses refused"
 Smart alerts (stale deal / hot lead untouched / overdue task / quote unanswered),crm,should,yes,yes,"thresholds per rule; run by Check now, and hourly by the server scheduler (signal_scan); alerts ack/snooze/dismiss; auto-resolved when cause is gone"
 Territory rules (city and industry to owner) applied to open leads,crm,could,yes,yes,first matching rule by priority; applied by an admin on demand (not automatically on every new lead)
-SMS sending with a message log (stand-in carrier),crm,should,yes,partial,"needs the SMS connection; number checked, text 1 to 480 characters, a number ending 0000 is refused so failures can be seen; nothing reaches a real carrier until you link your own SMS account"
+SMS sending with a message log (stand-in carrier),crm,should,yes,partial,"needs the SMS connection; number checked, text 1 to 480 characters, a number ending 0000 is refused so failures can be seen; nothing reaches a real carrier until you link your own SMS account; live mode queues for the server SMS adapter (webhook relay); stand-in when off"
 Integrations hub (connect, sync, disconnect eight connection types),crm,could,yes,partial,"admin only; stores an account label, never a secret; sync is a stand-in that counts the records it would exchange"
 Backups with restore and download,crm,should,yes,yes,"snapshot of leads, contacts and accounts; restore puts back records deleted since and never overwrites existing ones; daily automatic backup by the server scheduler keeps the last 14; not a full database backup (use your host's database backups for that)"
 Sandbox sample data (add and clear marked sample leads),crm,could,yes,yes,five leads with source sandbox; clearing removes only those

@@ -2,6 +2,8 @@ import type { Db } from './db.ts';
 import { sendDueDigests } from './digest.ts';
 import { dispatchEmails } from './emails.ts';
 import type { Mailer } from './mailer.ts';
+import { dispatchWebhooks } from './webhooks.ts';
+import { dispatchProvider, makeProviders, type Providers } from './providers.ts';
 import { runRpc, type Catalog } from './query.ts';
 
 export interface Job { name: string; everyMs: number; run: () => Promise<string> }
@@ -31,7 +33,7 @@ export class Scheduler {
 }
 
 /** Per-company jobs run as that company's first active admin, so the same rights and audit rules apply as for a person pressing the button. */
-export function standardJobs(db: Db, cat: Catalog, mailer?: Pick<Mailer, 'send'>, site = ''): Job[] {
+export function standardJobs(db: Db, cat: Catalog, mailer?: Pick<Mailer, 'send'>, site = '', providers: Providers = makeProviders()): Job[] {
   const perCompany = async (fn: string, args: Record<string, unknown>) => {
     const admins = await db.owner(async (q) => (await q('select distinct on (company_id) auth_user_id from user_profile where active and is_admin order by company_id, created_at')).rows as { auth_user_id: string }[]);
     let total = 0; let off = 0; for (const a of admins) { try { total += Number(await runRpc(db, cat, { role: 'authenticated', sub: a.auth_user_id }, fn, args)) || 0; } catch (e) { if (!/FORBIDDEN/.test((e as Error).message)) throw e; off++; } } return `${admins.length} companies, ${total} changes${off ? `, ${off} skipped (module off)` : ''}`;
@@ -39,6 +41,9 @@ export function standardJobs(db: Db, cat: Catalog, mailer?: Pick<Mailer, 'send'>
   return [
     ...(mailer ? [{ name: 'email-dispatch', everyMs: 30_000, run: () => dispatchEmails(db, mailer, site) }] : []),
     { name: 'report-digests', everyMs: 3600_000, run: async () => { const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Dubai' }).format(new Date())); return h >= 6 && h < 10 ? sendDueDigests(db, cat, site) : 'outside the sending hours (06:00 to 10:00 Dubai)'; } },
+    { name: 'sms-dispatch', everyMs: 60_000, run: () => dispatchProvider(db, cat, providers, 'sms') },
+    { name: 'push-dispatch', everyMs: 30_000, run: () => dispatchProvider(db, cat, providers, 'push') },
+    { name: 'abandoned-carts', everyMs: 30 * 60_000, run: () => perCompany('shop_abandoned_cart_run', {}) },
     { name: 'stock-sweep', everyMs: 5 * 60_000, run: async () => `${await runRpc(db, cat, { role: 'service_role' }, 'release_stale_reservations', {})} orders released` },
     { name: 'expiry-reminders', everyMs: 6 * 3600_000, run: () => perCompany('expiry_sweep', {}) },
     { name: 'subscriptions', everyMs: 3600_000, run: () => perCompany('subscription_run', {}) },
@@ -47,7 +52,7 @@ export function standardJobs(db: Db, cat: Catalog, mailer?: Pick<Mailer, 'send'>
     { name: 'attendance-autoclose', everyMs: 3600_000, run: () => perCompany('attendance_autoclose', {}) },
     { name: 'follow-up-cadences', everyMs: 15 * 60_000, run: () => perCompany('cadence_run', {}) },
     { name: 'smart-alerts', everyMs: 3600_000, run: () => perCompany('signal_scan', {}) },
-    { name: 'webhook-delivery', everyMs: 60_000, run: () => perCompany('webhook_send_pending', {}) },
+    { name: 'webhook-delivery', everyMs: 60_000, run: () => (process.env.WEBHOOKS_LIVE === '1' ? dispatchWebhooks(db) : perCompany('webhook_send_pending', {})) },   // WEBHOOKS_LIVE=1 sends for real; otherwise the database simulates delivery
     { name: 'daily-backup', everyMs: 24 * 3600_000, run: () => perCompany('backup_create', { p_label: `Automatic ${new Date().toISOString().slice(0, 10)}`, p_kind: 'auto' }) },
     { name: 'purge-expired-auth', everyMs: 3600_000, run: async () => db.owner(async (q) => { const a = await q("delete from server.login_code where expires_at < now() - interval '1 day'"); const b = await q("delete from server.session where expires_at < now() - interval '30 days'"); return `${a.rowCount} codes, ${b.rowCount} sessions`; }) },
   ];

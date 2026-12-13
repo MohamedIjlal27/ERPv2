@@ -2,6 +2,7 @@ import type { LlmAdapter } from '@/core/scoring';
 import type { AccountingApi, MarketingApi, ManufacturingApi, ProjectsApi, PurchasingApi, WarehousesApi, AssetsApi, BankApi, InvoicingApi, EsignApi } from './booksTypes';
 import type { DeskApi, PortalApi } from './deskTypes';
 import type { HrApi } from './hrTypes';
+import type { ExtrasApi } from './extrasTypes';
 import type { ShopApi } from './shopTypes';
 import type { DataApi } from './types';
 
@@ -9,6 +10,7 @@ export * from './types';
 export * from './booksTypes';
 export * from './deskTypes';
 export * from './hrTypes';
+export * from './extrasTypes';
 export * from './growthTypes';
 export * from './shopTypes';
 
@@ -16,7 +18,7 @@ export * from './shopTypes';
  * EXPO_PUBLIC_DATA=server uses the business-suite Node server over PostgreSQL (see server/).
  * Anything else (the default) uses the in-browser demo data. The choice is made when the app is built, so the unused one is left out.
  */
-interface Kit { api: DataApi; hr: HrApi; shop: ShopApi; desk: DeskApi; purchasing: PurchasingApi; accounting: AccountingApi; manufacturing: ManufacturingApi; warehouses: WarehousesApi; assets: AssetsApi; bank: BankApi; invoicing: InvoicingApi; esign: EsignApi; projects: ProjectsApi; marketing: MarketingApi; portal: PortalApi; setLlm: (a: LlmAdapter) => void; reset: (now?: Date) => void }
+interface Kit { api: DataApi; hr: HrApi; extras: ExtrasApi; shop: ShopApi; desk: DeskApi; purchasing: PurchasingApi; accounting: AccountingApi; manufacturing: ManufacturingApi; warehouses: WarehousesApi; assets: AssetsApi; bank: BankApi; invoicing: InvoicingApi; esign: EsignApi; projects: ProjectsApi; marketing: MarketingApi; portal: PortalApi; setLlm: (a: LlmAdapter) => void; reset: (now?: Date) => void }
 function build(): Kit {
   // a literal comparison in an if/else lets the bundler drop the branch that is not used
   if (process.env.EXPO_PUBLIC_DATA === 'server') {
@@ -27,8 +29,9 @@ function build(): Kit {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const f = require('./fake') as typeof import('./fake'); const h = require('./fake/hr') as typeof import('./fake/hr'); const s = require('./fake/shop') as typeof import('./fake/shop'); const d = require('./fake/desk') as typeof import('./fake/desk'); const b = require('./fake/books') as typeof import('./fake/books'); const w = require('./fake/warehouses') as typeof import('./fake/warehouses'); const fa = require('./fake/assets') as typeof import('./fake/assets'); const bk = require('./fake/bank') as typeof import('./fake/bank'); const iv = require('./fake/invoicing') as typeof import('./fake/invoicing'); const es = require('./fake/esign') as typeof import('./fake/esign');
     /* eslint-enable @typescript-eslint/no-require-imports */
+    const ex = require('./fake/extras') as typeof import('./fake/extras');
     const g = require('./fake/gate') as typeof import('./fake/gate');
-    return { api: g.gateCore(f.fakeApi), hr: g.gate(h.fakeHr, 'hr', { talent: 'hr' }), shop: g.gate(s.fakeShop, 'shop'), desk: g.gate(d.fakeDesk, 'desk'), purchasing: g.gate(b.fakePurchasing, 'buy'), accounting: g.gate(b.fakeAccounting, 'books'), manufacturing: g.gate(b.fakeManufacturing, 'make'), warehouses: g.gate(w.fakeWarehouses, 'shop'), assets: g.gate(fa.fakeAssets, 'books'), bank: g.gate(bk.fakeBank, 'books'), invoicing: g.gate(iv.fakeInvoicing, 'books'), esign: g.gate(es.fakeEsign, 'crm'), projects: g.gate(b.fakeProjects, 'projects'), marketing: g.gate(b.fakeMarketing, (m) => (m === 'unsubscribe' ? null : 'marketing')), portal: g.gate(d.fakePortal, 'desk'), setLlm: f.setLlm, reset: (now = new Date()) => { f.resetDb(now); h.resetHr(now); s.resetShop(now); d.resetDesk(now); b.resetBooks(now); w.resetWarehouses(); fa.resetAssets(); bk.resetBank(); iv.resetInvoicing(); es.resetEsign(); } };
+    return { api: g.gateCore(f.fakeApi), hr: g.gate(h.fakeHr, 'hr', { talent: 'hr' }), extras: ex.fakeExtras, shop: g.gate(s.fakeShop, 'shop'), desk: g.gate(d.fakeDesk, 'desk'), purchasing: g.gate(b.fakePurchasing, 'buy'), accounting: g.gate(b.fakeAccounting, 'books'), manufacturing: g.gate(b.fakeManufacturing, 'make'), warehouses: g.gate(w.fakeWarehouses, 'shop'), assets: g.gate(fa.fakeAssets, 'books'), bank: g.gate(bk.fakeBank, 'books'), invoicing: g.gate(iv.fakeInvoicing, 'books'), esign: g.gate(es.fakeEsign, 'crm'), projects: g.gate(b.fakeProjects, 'projects'), marketing: g.gate(b.fakeMarketing, (m) => (m === 'unsubscribe' ? null : 'marketing')), portal: g.gate(d.fakePortal, 'desk'), setLlm: f.setLlm, reset: (now = new Date()) => { f.resetDb(now); h.resetHr(now); s.resetShop(now); d.resetDesk(now); b.resetBooks(now); w.resetWarehouses(); fa.resetAssets(); bk.resetBank(); iv.resetInvoicing(); es.resetEsign(); ex.resetExtras(); } };
   }
 }
 const kit = build();
@@ -37,6 +40,8 @@ const kit = build();
 export const api: DataApi = kit.api;
 /** The HR module's data layer. */
 export const hr: HrApi = kit.hr;
+/** Saved views, forecast overrides, CRM email, wishlist and reviews, reorder levels, push registration, card scan and quote PDF. */
+export const extras: ExtrasApi = kit.extras;
 /** The shop's data layer: public storefront calls need no sign-in, back office calls need the right permissions. */
 export const shop: ShopApi = kit.shop;
 /** The service desk's data layer (tickets, replies, reply-by times). */

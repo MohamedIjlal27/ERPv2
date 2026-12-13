@@ -101,4 +101,45 @@ describe.skipIf(!port || process.env.SUITE_KIT !== 'http')('the Node server agai
     expect((await rpc({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'list_leads', arguments: {} } }, 'sk_wrong')).j.result.isError).toBe(true);
     expect((await rpc({ jsonrpc: '2.0', id: 7, method: 'nope' })).j.error.code).toBe(-32601);
   });
+
+  it('provider queues: live SMS and push alerts are sent by the server, inbound mail is logged, a card is read, a quote becomes a PDF', async () => {
+    const { dispatchProvider, makeProviders } = await import('../src/providers.ts'); const sent: string[] = [];
+    const p = { ...makeProviders({}), sms: { send: async (to: string) => { if (/9999$/.test(to)) throw new Error('refused'); sent.push(to); } }, push: { send: async (m: { title: string }) => { sent.push(m.title); } } };
+    const co = (await k.db.owner((q) => q('select company_id from user_profile where email = $1', ['noura@demo.ae']))).rows[0] as { company_id: string };
+    await k.db.owner(async (q) => { await q("insert into integration_conn (company_id, provider, account, live) values ($1, 'sms', 'test', true) on conflict (company_id, provider) do update set live = true", [co.company_id]);
+      await q("insert into sms_message (company_id, to_phone, body, status) values ($1, '+971501110000', 'one', 'queued'), ($1, '+971501119999', 'two', 'queued')", [co.company_id]); });
+    expect(await dispatchProvider(k.db, k.cat, p, 'sms')).toBe('1 sent, 1 failed'); expect(sent).toEqual(['+971501110000']);
+    const st = (await k.db.owner((q) => q("select to_phone, status from sms_message where body in ('one','two') order by body"))).rows as { to_phone: string; status: string }[]; expect(st.map((r) => r.status)).toEqual(['sent', 'failed']);
+    expect(await dispatchProvider(k.db, k.cat, p, 'sms')).toBe('0 sent, 0 failed');   // nothing is sent twice
+    // inbound mail needs the shared secret and finds the company from the address
+    process.env.INBOUND_EMAIL_SECRET = 'inbound-test-secret';
+    const mail = { from: 'Someone <someone@new.example>', to: `log+${co.company_id}@mail.example`, subject: 'Hi', text: 'Hello', message_id: 'int-1' };
+    expect((await call('/functions/email-inbound', mail)).status).toBe(401); expect((await call('/functions/email-inbound', mail, { 'x-inbound-secret': 'wrong' })).status).toBe(401);
+    expect((await call('/functions/email-inbound', mail, { 'x-inbound-secret': 'inbound-test-secret' })).j.data.result).toBe('unmatched'); expect((await call('/functions/email-inbound', { ...mail, to: 'nobody@x.example' }, { 'x-inbound-secret': 'inbound-test-secret' })).status).toBe(400);
+    // card scan and quote pdf need a signed-in person
+    const t = await login('noura@demo.ae'); const auth = { authorization: `Bearer ${t}` };
+    expect((await call('/functions/card-scan', { text: 'Omar Said\nomar@said.ae' })).status).toBe(401);
+    expect((await call('/functions/card-scan', { text: 'Omar Said\nBuyer\nomar@said.ae\n+971 55 111 2222' }, auth)).j.data.card).toMatchObject({ email: 'omar@said.ae', first_name: 'Omar' }); expect((await call('/functions/card-scan', { image_base64: 'AAAA' }, auth)).status).toBe(422);
+    const q = (await call('/rest', { table: 'quote_v', mode: 'select', limit: 1 }, auth)).j.data as { id: string }[];
+    expect(q.length).toBeGreaterThan(0); { const pdf = (await call('/functions/quote-pdf', { id: q[0].id }, auth)).j.data; expect(pdf.mime).toBe('application/pdf'); expect(Buffer.from(pdf.base64, 'base64').toString('latin1').startsWith('%PDF-1.4')).toBe(true); }
+    expect((await call('/functions/quote-pdf', { id: 'not-a-uuid' }, auth)).status).toBe(400);
+    await k.db.owner(async (q2) => { await q2("delete from sms_message where body in ('one','two')"); await q2("delete from email_log where message_id = 'int-1'"); });
+  });
+
+  it('webhooks are really sent: signed, retried later when they fail, and private addresses are refused', async () => {
+    const { dispatchWebhooks, hmacHex } = await import('../src/webhooks.ts');
+    const co = (await k.db.owner((q) => q('select company_id from user_profile where email = $1', ['noura@demo.ae']))).rows[0] as { company_id: string };
+    const w = (await k.db.owner((q) => q("insert into webhook (company_id, url, events, secret) values ($1, 'https://hooks.example/in', '{lead.created}', 'whsec_test') returning id", [co.company_id]))).rows[0] as { id: string };
+    await k.db.owner((q) => q("insert into webhook_delivery (company_id, webhook_id, event, payload, signature) values ($1, $2, 'lead.created', '{\"a\":1}', 'sig1')", [co.company_id, w.id]));
+    const seen: { url: string; headers: Record<string, string>; body: string }[] = []; let status = 500;
+    const fetchFn = (async (url: string, init: { headers: Record<string, string>; body: string }) => { seen.push({ url, headers: init.headers, body: init.body }); return new Response('', { status }); }) as unknown as typeof fetch;
+    expect(await dispatchWebhooks(k.db, { allowPrivate: true, fetchFn })).toBe('0 sent, 1 failed'); expect(seen[0]!.url).toBe('https://hooks.example/in'); expect(seen[0]!.headers['x-suite-signature-hmac']).toBe(`sha256=${hmacHex('whsec_test', seen[0]!.body)}`);
+    expect(await dispatchWebhooks(k.db, { allowPrivate: true, fetchFn })).toBe('0 sent, 0 failed');   // waits before the next try
+    await k.db.owner((q) => q("update webhook_delivery set last_attempt_at = now() - interval '5 minutes' where webhook_id = $1", [w.id])); status = 200;
+    expect(await dispatchWebhooks(k.db, { allowPrivate: true, fetchFn })).toBe('1 sent, 0 failed');
+    expect((await k.db.owner((q) => q('select status, attempts, response_code from webhook_delivery where webhook_id = $1', [w.id]))).rows[0]).toMatchObject({ status: 'sent', attempts: 2, response_code: 200 });
+    await k.db.owner((q) => q("insert into webhook_delivery (company_id, webhook_id, event, payload, signature) values ($1, $2, 'ping', '{}', 's')", [co.company_id, w.id])); await k.db.owner((q) => q("update webhook set url = 'https://127.0.0.1/x' where id = $1", [w.id]));
+    expect(await dispatchWebhooks(k.db, { fetchFn })).toBe('0 sent, 1 failed'); expect(seen).toHaveLength(2);   // never reached the stub: refused first
+    await k.db.owner((q) => q('delete from webhook where id = $1', [w.id]));
+  });
 });
