@@ -1,4 +1,4 @@
-import type { BotFlow, CallRow, Cadence, ChatChannel, ChatMessage, CollabApi, Meeting, CadenceEnrollment, FormPublic, FormSubmission, InboxApi, MsgMessage, MsgTemplate, MsgThread, OutForm, OutreachApi, ReviewPublic, ReviewRow, ReviewSetting } from '../growthTypes';
+import type { ApiKeyRow, AutomationApi, DeliveryRow, SignalRow, SignalRule, Territory, WebhookRow, BotFlow, CallRow, Cadence, ChatChannel, ChatMessage, CollabApi, Meeting, CadenceEnrollment, FormPublic, FormSubmission, InboxApi, MsgMessage, MsgTemplate, MsgThread, OutForm, OutreachApi, ReviewPublic, ReviewRow, ReviewSetting } from '../growthTypes';
 import type { SbCtx } from './ctx';
 
 /** Inbox, outreach, collaboration and platform for the real database: only calls and reshaping; every rule lives in the database functions. */
@@ -61,5 +61,28 @@ export function growthApis(ctx: SbCtx) {
     async send(cid, body) { return ctx.write(() => ctx.rpc<string>('chat_send', { p_channel: cid, p_body: body })); },
     async markChatRead(cid) { await ctx.write(() => ctx.rpc('chat_read', { p_channel: cid })); },
   };
-  return { inbox, outreach, collab };
+  const automation: AutomationApi = {
+    async me() { const s = ctx.me(); return { read: ctx.can('automation', 'read'), create: ctx.can('automation', 'create'), admin: s.user.is_admin }; },
+    async keys() { ctx.me(); return ctx.q<ApiKeyRow[]>(sb.from('api_key_v').select('id,name,prefix,scopes,last_used_at,revoked_at,created_at').order('created_at', { ascending: false })); },
+    async createKey(name, scopes) { return ctx.write(() => ctx.rpc<string>('api_key_create', { p_name: name, p_scopes: scopes })); },
+    async revokeKey(id) { await ctx.write(() => ctx.rpc('api_key_revoke', { p_id: id })); },
+    async apiLeads(key) { return ctx.rpc<Record<string, unknown>[]>('api_leads', { p_key: key }); },
+    async webhooks() { ctx.me(); return ctx.q<WebhookRow[]>(sb.from('webhook_v').select('id,url,events,secret,active,created_at,failed').order('created_at')); },
+    async saveWebhook(id, w) { return ctx.write(() => ctx.rpc<string>('webhook_save', { p_id: id, p_url: w.url, p_events: w.events, p_active: w.active })); },
+    async deleteWebhook(id) { await ctx.write(() => ctx.rpc('webhook_delete', { p_id: id })); },
+    async testWebhook(id) { await ctx.write(() => ctx.rpc('webhook_test', { p_id: id })); },
+    async deliveries() { ctx.me(); return ctx.q<DeliveryRow[]>(sb.from('webhook_delivery_v').select('id,webhook_id,event,payload,signature,status,attempts,response_code,created_at,last_attempt_at').order('created_at', { ascending: false }).limit(100)); },
+    async sendDelivery(id) { return ctx.write(() => ctx.rpc<'sent' | 'failed'>('webhook_send', { p_delivery: id })); },
+    async sendPending() { return ctx.write(() => ctx.rpc<number>('webhook_send_pending', {})); },
+    async rules() { ctx.me(); return ctx.q<SignalRule[]>(sb.from('signal_rule_v').select('kind,days,active').order('kind')); },
+    async setRule(kind, days, active) { await ctx.write(() => ctx.rpc('signal_rule_set', { p_kind: kind, p_days: days, p_active: active })); },
+    async signals() { ctx.me(); return ctx.q<SignalRow[]>(sb.from('signal_v').select('id,kind,subject_type,subject_id,message,owner_id,status,snooze_until,created_at').order('created_at', { ascending: false }).limit(200)); },
+    async scan() { return ctx.write(() => ctx.rpc<number>('signal_scan', {})); },
+    async setSignal(id, status, days) { await ctx.write(() => ctx.rpc('signal_set', { p_id: id, p_status: status, p_days: days ?? null })); },
+    async territories() { ctx.me(); return ctx.q<Territory[]>(sb.from('territory_v').select('id,name,city,industry,owner_id,priority,active').order('priority')); },
+    async saveTerritory(id, t) { return ctx.write(() => ctx.rpc<string>('territory_save', { p_id: id, p: t })); },
+    async deleteTerritory(id) { await ctx.write(() => ctx.rpc('territory_delete', { p_id: id })); },
+    async applyTerritories() { return ctx.write(() => ctx.rpc<number>('territory_apply', {})); },
+  };
+  return { inbox, outreach, collab, automation };
 }

@@ -5,6 +5,7 @@ import { loyaltyScenario } from '../loyalty.scenario';
 import { inboxScenario } from '../inbox.scenario';
 import { outreachScenario } from '../outreach.scenario';
 import { collabScenario } from '../collab.scenario';
+import { automationScenario } from '../automation.scenario';
 import { accessScenario } from '../access.scenario';
 import { studioScenario } from '../studio.scenario';
 
@@ -296,4 +297,8 @@ describe.skipIf(!port)('Supabase adapter (outreach) against the real database', 
 
 describe.skipIf(!port)('Supabase adapter (collaboration) against the real database', () => {
   it('calls, meetings, chat, permissions', async () => { const k = makeKit(port); await collabScenario(k.api, (w) => k.as(w === 'admin' ? 'noura@demo.ae' : 'maya@demo.ae'), k.code); });
+});
+
+describe.skipIf(!port)('Supabase adapter (automation) against the real database', () => {
+  it('keys, webhooks, alerts, territories', async () => { const k = makeKit(port); await automationScenario(k.api, (w) => k.as(w === 'admin' ? 'noura@demo.ae' : 'maya@demo.ae'), k.code); });
 });

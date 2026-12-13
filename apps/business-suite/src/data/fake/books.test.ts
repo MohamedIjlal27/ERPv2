@@ -6,6 +6,7 @@ import { loyaltyScenario } from '../loyalty.scenario';
 import { inboxScenario } from '../inbox.scenario';
 import { outreachScenario } from '../outreach.scenario';
 import { collabScenario } from '../collab.scenario';
+import { automationScenario } from '../automation.scenario';
 import { accessScenario } from '../access.scenario';
 import { studioScenario } from '../studio.scenario';
 import { resetHr } from './hr';
@@ -312,4 +313,8 @@ describe('outreach (demo)', () => {
 
 describe('collaboration (demo)', () => {
   it('calls, meetings, chat, permissions', async () => { await collabScenario(fakeApi, (w) => as(w === 'admin' ? 'u-noura' : 'u-maya'), code); });
+});
+
+describe('automation (demo)', () => {
+  it('keys, webhooks, alerts, territories', async () => { await automationScenario(fakeApi, (w) => as(w === 'admin' ? 'u-noura' : 'u-maya'), code); });
 });

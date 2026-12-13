@@ -45,4 +45,11 @@ Built, tested (DB, demo store, stand-in database, HTTP server, e2e with axe) and
 | 3 | 84 approval processes and 87 discount policy (quotes only) | a3d9131 |
 | 4 | 23-29 services, staff, slot engine, bookings, calendar day view, public booking page, waitlist offers | 00dbb89 |
 
-Not built, and why: 86 territories (the existing role hierarchy and teams already cover record visibility; a separate territory model was not added), 10 loyalty, 30-36 inbox, templates and chatbot (a fake channel would be a demo with no real traffic), 50/82/51/53 drip, forms, reviews, 74/75/98 calls, meetings, team messages, 68 API and webhooks, 93 signals, 37-48 brand studio, 69/100/94/72/73 and 21 SMS (need real providers, devices or hosting). Booking limits are listed in features.csv.
+| 5 | 30-36 inbox, templates, keyword chatbot with lead capture (stand-in channel) | 7f9b5f8 |
+| 6 | 50/82 follow-up cadences, 51 public forms that make leads, 53 customer review requests | 7689047 |
+| 7 | 74/75/98 call log, meetings with action items, team chat | 8663798 |
+| 8 | 68 API keys + webhooks (simulated delivery), 93 smart alerts, 86 territories (city/industry rules, applied on demand) | this commit |
+
+Also built earlier in this round: 10 loyalty, 37-48 brand studio (design studio), per-module access with desktop install (PWA).
+
+Still not built, and why (need the user's own providers, devices or hosting): 21 SMS (provider), 69 integrations hub, 100 MCP, 94 sandbox environment, 72 native mobile app run on devices, 73 backup. Limits of what IS built: channels in the inbox are stand-ins (nothing is sent to WhatsApp, SMS or email); cadences, alert checks and webhook sending run by button or by a scheduler calling the same database functions (no scheduler is wired); webhook delivery is simulated; calls are logged, not placed; chat refreshes every 5 seconds (no push); module switches gate screens, not data; desktop is a web-app install (PWA), not a packaged Electron/Tauri app; Arabic/RTL of the new pages was not visually reviewed.

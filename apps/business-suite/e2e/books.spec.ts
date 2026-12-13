@@ -280,3 +280,12 @@ test('collaboration: log a call, schedule a meeting with an action item, chat in
   await page.getByRole('button', { name: 'Mark done E2E review' }).click(); await expect(page.getByText('Done', { exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Team chat' }).click(); await page.getByLabel('New channel name').fill('E2E sales'); await page.getByRole('button', { name: 'Create channel' }).click(); await page.getByLabel('Message', { exact: true }).fill('Morning everyone'); await page.getByTestId('ch-send').click(); await expect(page.getByLabel('Chat messages').getByText('Morning everyone')).toBeVisible(); await axe(page, 'collab chat'); done();
 });
+
+test('automation: territory rule, smart alert check, API key shown once, webhook delivery', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/crm/automation'); await page.getByRole('heading', { name: 'Alerts, territories and developer tools' }).waitFor(); await axe(page, 'automation alerts');
+  await page.getByTestId('sg-scan').click(); await expect(page.getByText(/new alerts\./)).toBeVisible();
+  await page.getByRole('tab', { name: 'Territories' }).click(); await page.getByLabel('Rule name').fill('E2E Dubai'); await page.getByLabel('City (e.g. Dubai)').fill('Dubai'); await page.getByLabel('Goes to').selectOption({ index: 1 }); await page.getByTestId('tr-add').click(); await expect(page.getByText('Rule added.')).toBeVisible(); await page.getByTestId('tr-apply').click(); await expect(page.getByText(/leads reassigned\./)).toBeVisible(); await axe(page, 'automation territories');
+  await page.getByRole('tab', { name: 'API keys' }).click(); await page.getByLabel('Key name').fill('E2E key'); await page.getByTestId('ak-create').click(); await expect(page.getByText('Copy this key now. It will not be shown again.')).toBeVisible(); await axe(page, 'automation keys');
+  await page.getByRole('tab', { name: 'Webhooks' }).click(); await page.getByLabel('Address (https)').fill('https://example.test/e2e'); await page.getByTestId('wh-add').click(); await expect(page.getByText('Webhook added.')).toBeVisible();
+  await page.getByRole('button', { name: 'Send test https://example.test/e2e' }).click(); await page.getByTestId('wh-send').click(); await expect(page.getByText('Sent', { exact: true }).first()).toBeVisible(); await axe(page, 'automation webhooks'); done();
+});

@@ -21,6 +21,7 @@ import { ensureGr } from './growth';
 import { fakeInbox } from './inbox';
 import { fakeOutreach } from './outreach';
 import { fakeCollab } from './collab';
+import { fakeAutomation, queueHook } from './automation';
 import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
 import { RULE_OPS, segmentMembers, type SegmentRule } from '@/core/segments';
 import { seed, type Db } from './seed';
@@ -185,6 +186,8 @@ const loadAuto = (): AutoState => { try { return JSON.parse(globalThis.localStor
 const saveAuto = (a: AutoState) => { try { globalThis.localStorage?.setItem(AUTO_KEY, JSON.stringify(a)); } catch { /* demo only */ } };
 let autoBusy = false;
 function fireAutomation(trigger: AutoTrigger, type: 'lead' | 'opportunity', row: AnyRow) {
+  const ev = trigger === 'lead_created' ? 'lead.created' : trigger === 'opportunity_stage_changed' && row.is_won ? 'opportunity.won' : null;
+  if (ev) queueHook(ensureGr(db.gr) as never, id, nowIso(), ev, ev === 'lead.created' ? { id: row.id, first_name: row.first_name, last_name: row.last_name, company_name: row.company_name, status: row.status } : { id: row.id, name: row.name, amount: row.amount });
   if (autoBusy) return; const st = loadAuto(); const rec = { ...row } as Record<string, unknown>; if (type === 'opportunity') rec.stage_name = db.stages.find((x) => x.id === row.stage_id)?.name.en ?? '';
   for (const r of st.rules.filter((x) => x.active && x.trigger === trigger)) {
     if (!conditionsMatch(rec, r.conditions)) continue;
@@ -608,6 +611,7 @@ export const fakeApi: DataApi = {
   inbox: fakeInbox,
   outreach: fakeOutreach,
   collab: fakeCollab,
+  automation: fakeAutomation,
   async approvalRules() { me(); return clone(db.approvalRules ?? []); },
   async saveApprovalRule(id, input) {
     admin(); const nm = input.name.trim(); if (!nm || nm.length > 80) throw new ApiError('INVALID_INPUT', 'name'); if (input.min_discount_bp === null && input.min_total_fils === null) throw new ApiError('INVALID_INPUT', 'threshold');
