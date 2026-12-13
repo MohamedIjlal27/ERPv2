@@ -8,7 +8,7 @@ import { Badge, Banner, Button, Card, Stack, Text, TextField, useTheme } from '@
 import { useErrorText } from '../common';
 
 export const hhmm = (iso: string) => new Date(Date.parse(iso) + 4 * 3600000).toISOString().slice(11, 16);
-const Shell = ({ children, title }: { children: React.ReactNode; title: string }) => {
+export const Shell = ({ children, title }: { children: React.ReactNode; title: string }) => {
   const { c } = useTheme(); useEffect(() => { if (Platform.OS === 'web') document.title = title; }, [title]);
   return <ScrollView style={{ flex: 1, backgroundColor: c['surface-2'] }} contentContainerStyle={{ alignItems: 'center', padding: 20 }}><View style={{ width: '100%', maxWidth: 640, gap: 16 }}>{children}</View></ScrollView>;
 };

@@ -2,6 +2,7 @@ import { matchFlow, sameHandle } from '@/core/inbox';
 import { ApiError } from '../types';
 import type { BotFlow, InboxApi, MsgMessage, MsgTemplate, MsgThread } from '../growthTypes';
 import { growthHost } from './index';
+import { stopOnReply } from './outreach';
 
 // Same rules as the database functions (inbox_*). Demo only; the channel is a stand-in, no message leaves the browser.
 export interface InboxDb { templates: MsgTemplate[]; flows: BotFlow[]; threads: MsgThread[]; messages: MsgMessage[] }
@@ -48,7 +49,7 @@ export const fakeInbox: InboxApi = {
     if (!t) {
       const person = h.findPerson(channel, hd); t = { id: h.id('th'), channel, handle: hd, display_name: name.trim().slice(0, 120), contact_id: person.contact, lead_id: person.contact ? null : person.lead, status: 'open', assignee_id: null, unread: 0, last_at: h.now(), last_text: '' }; h.gr.inbox.threads.push(t);
     }
-    addMsg(h, t, 'in', b); t.unread += 1; t.status = 'open'; if (!t.display_name) t.display_name = name.trim().slice(0, 120);
+    addMsg(h, t, 'in', b); stopOnReply(h.gr, t); t.unread += 1; t.status = 'open'; if (!t.display_name) t.display_name = name.trim().slice(0, 120);
     const f = matchFlow(h.gr.inbox.flows, b);
     if (f) { addMsg(h, t, 'bot', f.reply); if (f.capture_lead && !t.contact_id && !t.lead_id) t.lead_id = h.addLead({ last_name: (name.trim() || hd).slice(0, 120), phone: channel === 'email' ? '' : hd, email: channel === 'email' ? hd : '', source: 'chat', description: b.slice(0, 500) }); }
     h.done(); return t.id;

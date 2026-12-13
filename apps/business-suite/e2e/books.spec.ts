@@ -254,3 +254,20 @@ test('inbox: a customer message opens a conversation, the chatbot answers and ca
   await page.getByRole('button', { name: 'Close conversation' }).click(); if (await page.getByRole('button', { name: 'Back to list' }).count()) await page.getByRole('button', { name: 'Back to list' }).click(); await page.getByRole('tab', { name: 'Closed' }).click(); await expect(page.getByRole('button', { name: /Noor Test/ })).toBeVisible();
   await page.getByRole('tab', { name: 'Chatbot' }).click(); await expect(page.getByText('Opening hours').first()).toBeVisible(); await expect(page.getByRole('button', { name: 'Add flow' })).toHaveCount(0); await axe(page, 'inbox bot'); done();
 });
+
+test('outreach: a cadence runs, a public form makes a lead, a review request is rated', async ({ page }) => {
+  const done = guard(page); await signIn(page, 'u-noura'); await page.goto('/crm/outreach'); await page.getByRole('heading', { name: 'Follow-ups and forms' }).waitFor(); await axe(page, 'outreach cadences');
+  await page.getByLabel('Cadence name').fill('E2E drip'); await page.getByLabel('Step title 1').fill('Call about the offer'); await page.getByTestId('oc-save').click(); await expect(page.getByText('Cadence saved.')).toBeVisible(); await expect(page.getByText('E2E drip').first()).toBeVisible();
+  await page.getByLabel('Cadence to start').selectOption({ label: 'E2E drip' }); await page.getByLabel('Person', { exact: true }).selectOption({ index: 1 }); await page.getByTestId('oc-enrol').click(); await expect(page.getByText('Enrolled.')).toBeVisible();
+  await page.getByTestId('oc-run').click(); await expect(page.getByText(/steps ran\./)).toBeVisible(); await axe(page, 'outreach cadences enrolled');
+  await page.getByRole('tab', { name: 'Forms' }).click(); await expect(page.getByText('/f/contact-us')).toBeVisible(); await axe(page, 'outreach forms');
+  await page.getByRole('tab', { name: 'Reviews' }).click(); await expect(page.getByRole('heading', { name: 'Review settings' })).toBeVisible(); await axe(page, 'outreach reviews');
+  await page.getByLabel('Customer to ask').selectOption({ index: 1 }); await page.getByTestId('or-send').click(); await expect(page.getByText('Request sent to the inbox.')).toBeVisible();
+  const link = (await page.getByText(/^\/r\/[a-z0-9-]+$/).first().textContent())!; await page.evaluate((u) => { window.history.pushState({}, '', u); window.dispatchEvent(new PopStateEvent('popstate')); }, link);
+  await expect(page.getByRole('heading', { name: /How did we do/ })).toBeVisible(); await axe(page, 'public review'); await page.getByRole('button', { name: '2 stars' }).click(); await page.getByTestId('pr-send').click(); await expect(page.getByText('Thank you for your feedback.')).toBeVisible();
+  // in-app navigation keeps the demo data (a reload resets it)
+  await page.evaluate(() => { window.history.pushState({}, '', '/f/contact-us'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await expect(page.getByRole('heading', { name: 'Talk to us' })).toBeVisible(); await axe(page, 'public form');
+  await page.getByLabel('Your name').fill('Rana Public'); await page.getByLabel('Email').fill('rana.public@example.ae'); await page.getByTestId('pf-send').click(); await expect(page.getByText('Thank you. We will be in touch.')).toBeVisible();
+  await page.evaluate(() => { window.history.pushState({}, '', '/crm/leads'); window.dispatchEvent(new PopStateEvent('popstate')); }); await expect(page.getByText('Rana Public').first()).toBeVisible(); done();
+});

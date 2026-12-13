@@ -17,8 +17,9 @@ import { mayDecide, needsApproval } from '@/core/approvals';
 import { emptyBk, fakeBooking } from './booking';
 import { emptySt, fakeStudio } from './studio';
 import { emptyLo, fakeLoyalty } from './loyalty';
-import { emptyGr } from './growth';
+import { ensureGr } from './growth';
 import { fakeInbox } from './inbox';
+import { fakeOutreach } from './outreach';
 import { duplicatePairs, pairKey, type DupPair } from '@/core/dupes';
 import { RULE_OPS, segmentMembers, type SegmentRule } from '@/core/segments';
 import { seed, type Db } from './seed';
@@ -604,6 +605,7 @@ export const fakeApi: DataApi = {
   studio: fakeStudio,
   loyalty: fakeLoyalty,
   inbox: fakeInbox,
+  outreach: fakeOutreach,
   async approvalRules() { me(); return clone(db.approvalRules ?? []); },
   async saveApprovalRule(id, input) {
     admin(); const nm = input.name.trim(); if (!nm || nm.length > 80) throw new ApiError('INVALID_INPUT', 'name'); if (input.min_discount_bp === null && input.min_total_fils === null) throw new ApiError('INVALID_INPUT', 'threshold');
@@ -786,7 +788,7 @@ export function loyaltyHost() {
 }
 /** what inbox, outreach, collaboration and platform need from the demo database: one store, the caller's rights, and the CRM records they link to */
 export function growthHost() {
-  const { user, p, ctx } = me(); const gr = (db.gr ??= emptyGr()); const digits = (s: string) => s.replace(/\D/g, '');
+  const { user, p, ctx } = me(); const gr = (db.gr = ensureGr(db.gr)); const digits = (s: string) => s.replace(/\D/g, '');
   return {
     gr, now: nowIso, id, userId: () => user.id, isAdmin: () => user.is_admin, done: () => { save(); notifyChange(); },
     can: (o: string, a: Action) => user.is_admin || can(p, ctx, o as never, a),
@@ -799,7 +801,19 @@ export function growthHost() {
     },
     /** a lead made by the system (chatbot, public form) is owned by the person acting, or by the owner a territory names */
     addLead: (values: Record<string, unknown>, ownerId?: string | null) => { const row = blank('lead', ownerId ?? user.id, values); db.leads.push(row as unknown as Lead); audit('create', 'lead', row.id, null, row); fireAutomation('lead_created', 'lead', row); return row.id; },
+    addActivity: (values: Record<string, unknown>, ownerId: string | null) => { const row = blank('activity', ownerId ?? user.id, values); db.activities.push(row as unknown as Activity); audit('create', 'activity', row.id, null, row); return row.id; },
+    accountName: (aid: string) => db.accounts.find((a) => a.id === aid)?.name ?? '',
     contacts: () => db.contacts, leads: () => db.leads, db: () => db,
+  };
+}
+/** the same store for a public page: nobody is signed in, so every rule here is the rule of the page itself */
+export function publicHost() {
+  const gr = (db.gr = ensureGr(db.gr)); const admin = db.users.find((u) => u.is_admin && u.active)?.id ?? null;
+  return {
+    gr, id, now: nowIso, company: db.company.name, adminId: () => admin, done: () => { save(); notifyChange(); }, contacts: () => db.contacts, leads: () => db.leads,
+    addLead: (values: Record<string, unknown>, ownerId: string | null) => { const row = blank('lead', ownerId ?? admin ?? '', values); db.leads.push(row as unknown as Lead); audit('create', 'lead', row.id, null, row); fireAutomation('lead_created', 'lead', row); return row.id; },
+    addActivity: (values: Record<string, unknown>, ownerId: string | null) => { const row = blank('activity', ownerId ?? admin ?? '', values); db.activities.push(row as unknown as Activity); audit('create', 'activity', row.id, null, row); return row.id; },
+    addConsent: (type: 'lead' | 'contact', rid: string, proof: string) => { db.consents.push({ id: id('cn'), company_id: db.company.id, subject_type: type, subject_id: rid, purpose: 'marketing', granted: true, proof, at: nowIso(), withdrawn_at: null }); },
   };
 }
 export function studioHost() {

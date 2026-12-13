@@ -15,3 +15,27 @@ export interface InboxApi {
   receive(channel: MsgChannel, handle: string, name: string, body: string): Promise<string>;
   reply(threadId: string, body: string): Promise<string>; assign(threadId: string, userId: string | null): Promise<void>; setStatus(threadId: string, status: 'open' | 'closed'): Promise<void>; link(threadId: string, contactId: string | null): Promise<void>;
 }
+
+// ---------------------------------------------------------------- outreach: cadences, forms, reviews
+export interface CadenceStep { day: number; kind: 'task' | 'message'; title: string; body: string }
+export interface Cadence { id: string; name: string; steps: CadenceStep[]; active: boolean }
+export interface CadenceEnrollment { id: string; cadence_id: string; subject_type: 'lead' | 'contact'; subject_id: string; owner_id: string | null; started_on: string; step_index: number; status: 'active' | 'done' | 'stopped'; stopped_reason: string }
+export type FormKey = 'first_name' | 'last_name' | 'company_name' | 'email' | 'phone' | 'message';
+export interface FormField { key: FormKey; label: string; type: 'text' | 'email' | 'phone' | 'textarea'; required: boolean }
+export interface OutForm { id: string; name: string; slug: string; title: string; intro: string; thanks: string; consent_text: string; fields: FormField[]; cadence_id: string | null; owner_id: string | null; active: boolean; submissions: number }
+export interface FormSubmission { id: string; form_id: string; lead_id: string | null; values: Record<string, string>; created_at: string }
+export interface FormPublic { name: string; title: string; intro: string; fields: FormField[]; consent_text: string; company: string }
+export interface ReviewSetting { review_url: string; review_threshold: number; review_message: string }
+export interface ReviewRow { id: string; contact_id: string; token: string; status: 'sent' | 'rated'; rating: number | null; comment: string; created_at: string; rated_at: string | null }
+export interface ReviewPublic { company: string; first_name: string; status: 'sent' | 'rated' }
+export interface OutreachApi {
+  me(): Promise<{ read: boolean; create: boolean; edit: boolean }>;
+  cadences(): Promise<Cadence[]>; saveCadence(id: string | null, c: Omit<Cadence, 'id'>): Promise<string>; deleteCadence(id: string): Promise<void>;
+  enrollments(): Promise<CadenceEnrollment[]>; enroll(cadenceId: string, type: 'lead' | 'contact', subjectId: string): Promise<string>; stopEnrollment(id: string): Promise<void>;
+  /** does every step that is due today, once; returns how many ran (a scheduled job would call this each morning) */
+  runCadences(): Promise<number>;
+  forms(): Promise<OutForm[]>; saveForm(id: string | null, f: Omit<OutForm, 'id' | 'submissions'>): Promise<string>; deleteForm(id: string): Promise<void>; submissions(formId: string): Promise<FormSubmission[]>;
+  formView(slug: string): Promise<FormPublic>; formSubmit(slug: string, values: Record<string, string>, consent: boolean): Promise<{ thanks: string }>;
+  reviewSetting(): Promise<ReviewSetting>; saveReviewSetting(s: ReviewSetting): Promise<void>; requestReview(contactId: string): Promise<{ id: string; token: string }>; reviews(): Promise<ReviewRow[]>;
+  reviewView(token: string): Promise<ReviewPublic>; reviewSubmit(token: string, rating: number, comment: string): Promise<{ share_url: string | null }>;
+}

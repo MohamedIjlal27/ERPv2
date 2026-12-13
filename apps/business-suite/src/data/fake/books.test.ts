@@ -4,6 +4,7 @@ import { fakeApi, resetDb } from './index';
 import { bookingScenario } from '../booking.scenario';
 import { loyaltyScenario } from '../loyalty.scenario';
 import { inboxScenario } from '../inbox.scenario';
+import { outreachScenario } from '../outreach.scenario';
 import { accessScenario } from '../access.scenario';
 import { studioScenario } from '../studio.scenario';
 import { resetHr } from './hr';
@@ -302,4 +303,8 @@ describe('loyalty (demo)', () => {
 
 describe('inbox (demo)', () => {
   it('templates, chatbot, threads, replies, permissions', async () => { await inboxScenario(fakeApi, (w) => as(w === 'admin' ? 'u-noura' : 'u-maya'), code); });
+});
+
+describe('outreach (demo)', () => {
+  it('cadences, forms, reviews, permissions', async () => { await outreachScenario(fakeApi, (w) => as(w === 'admin' ? 'u-noura' : 'u-maya'), code); });
 });
