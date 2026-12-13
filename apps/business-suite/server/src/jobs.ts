@@ -28,7 +28,7 @@ export class Scheduler {
 export function standardJobs(db: Db, cat: Catalog, mailer?: Pick<Mailer, 'send'>, site = ''): Job[] {
   const perCompany = async (fn: string, args: Record<string, unknown>) => {
     const admins = await db.owner(async (q) => (await q('select distinct on (company_id) auth_user_id from user_profile where active and is_admin order by company_id, created_at')).rows as { auth_user_id: string }[]);
-    let total = 0; for (const a of admins) total += Number(await runRpc(db, cat, { role: 'authenticated', sub: a.auth_user_id }, fn, args)) || 0; return `${admins.length} companies, ${total} changes`;
+    let total = 0; let off = 0; for (const a of admins) { try { total += Number(await runRpc(db, cat, { role: 'authenticated', sub: a.auth_user_id }, fn, args)) || 0; } catch (e) { if (!/FORBIDDEN/.test((e as Error).message)) throw e; off++; } } return `${admins.length} companies, ${total} changes${off ? `, ${off} skipped (module off)` : ''}`;
   };
   return [
     ...(mailer ? [{ name: 'email-dispatch', everyMs: 30_000, run: () => dispatchEmails(db, mailer, site) }] : []),
