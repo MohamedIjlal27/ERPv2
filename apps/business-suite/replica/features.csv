@@ -9,7 +9,7 @@ Field-level security,foundation,must,yes,yes,"per permission set; enforced in da
 Read-logging of sensitive fields,foundation,must,no,yes,"every read of salary, ID, visa and payslip data is logged in the database, the Node server and the demo; the log is read in the audit screen"
 "Custom fields (text, number, date, pick-list, checkbox, currency, lookup)",foundation,must,yes,yes,"per object and company; stored typed, indexed, validated"
 Custom picklists and stages,foundation,must,yes,yes,"pipeline stage editor: name in both languages, win chance, forecast category, order, delete; always one open, one won and one lost stage; stages with deals cannot go"
-Saved list views and filters,foundation,should,yes,partial,per user and shared; search and filters only; views cannot be saved
+Saved list views and filters,foundation,should,yes,partial,"per user and shared; search and filters only; views cannot be saved; saved per person on this device (name, search, filter, only mine); sharing between people needs a database table"
 Global search,foundation,should,yes,yes,"one box (top bar) over leads, accounts, contacts, deals, shop orders and customers, and people; each source applies its own access rules"
 "CSV import with mapping, dry run and error file",foundation,must,yes,yes,"shared engine for CRM, Commerce, HR"
 CSV export respecting field permissions,foundation,must,yes,yes,logged in the audit log
@@ -53,7 +53,7 @@ CSV import and export for all objects,crm,must,yes,yes,
 Campaigns and campaign influence,crm,skip,yes,skip,marketing cloud territory; later
 Territory management,crm,skip,yes,skip,enterprise; later
 Mass email and cadences,crm,skip,yes,skip,marketing; later
-"Mobile app: field sales (call/visit log, offline notes, nearby accounts)",crm,should,yes,partial,"Expo; offline queue for notes and tasks; phone layout, call and WhatsApp links tested at 390 px; Expo native build not run on a device; no offline outbox; no nearby accounts"
+"Mobile app: field sales (call/visit log, offline notes, nearby accounts)",crm,should,yes,partial,"Expo; offline queue for notes and tasks; phone layout, call and WhatsApp links tested at 390 px; Expo native build not run on a device; no offline outbox; no nearby accounts; notes and activities written offline wait in a device queue and send when back online; native build not run on a device"
 Mobile: business-card scan,crm,could,no,no,camera + OCR behind an adapter
 Lead scoring (explainable) behind LLM adapter,crm,must,no,yes,advanced feature; fake provider returns deterministic scores
 Next-best-action suggestions per record,crm,must,no,yes,advanced feature; human accepts or dismisses; every suggestion logged
@@ -110,7 +110,7 @@ Work schedules and public holidays (UAE calendar),hr,must,yes,yes,public holiday
 "Leave types (annual, sick, unpaid, maternity, Hajj, custom)",hr,must,yes,yes,"leave type editor (days, carry-over cap, paid, half days, document); year-end carry-forward button is idempotent and marked as needing legal review"
 Leave requests with approval chain and notifications,hr,must,yes,yes,approver per employee; balance check
 Leave balances and ledger,hr,must,yes,yes,"accruals, usage, adjustments"
-Team leave calendar,hr,should,yes,partial,"who is out; a list of who is away, not a calendar grid"
+Team leave calendar,hr,should,yes,yes,"who is out; a list of who is away, not a calendar grid; month grid, approved solid and waiting outlined, previous and next month"
 "Attendance: check in and out (web, mobile, kiosk page)",hr,must,yes,yes,"web, phone and a kiosk page (/hr/kiosk: a person with the employee edit right checks people in and out by employee number); location is recorded only if the company switches it on and the person allows it on their device"
 "Attendance validation, tolerance and auto check-out",hr,should,yes,yes,grace rule built plus auto-close of forgotten check-ins
 Overtime and lateness rules,hr,could,yes,yes,"start time, grace, standard day; monthly lateness and overtime report"
@@ -137,8 +137,8 @@ Employee referrals and gamification,hr,skip,yes,skip,later
 Arabic and English with RTL; Hijri date display,hr,must,no,yes,"Arabic and RTL throughout; Islamic (Umm al-Qura) dates shown on holidays and expiry dates, display only"
 "PDPL notes for employee data, retention and access",hr,must,no,yes,retention period is a setting with an editor (HR setup); subject export and leaver anonymisation done; location capture is off by default and explained to staff
 Data deletion: leaver anonymisation after retention period,hr,must,no,yes,keeps what the law requires; logged
-"Guided first-run checklist (company, people, delivery zones, first product)",foundation,should,no,no,from the entrepreneur step: complexity and consultant dependence (thin evidence)
-Plain-language help on every field and screen,foundation,should,no,partial,banners and hints exist; no per-field help yet
+"Guided first-run checklist (company, people, delivery zones, first product)",foundation,should,no,yes,"from the entrepreneur step: complexity and consultant dependence (thin evidence); Setup guide screen lists company, people, rights, CRM, HR, shop with done state"
+Plain-language help on every field and screen,foundation,should,no,partial,banners and hints exist; no per-field help yet; help line under the common record fields (one dictionary in core/help.ts); not every screen yet
 Included self-service for every employee (no per-seat add-on),hr,should,no,partial,self-service screens built; payslips built; the pricing promise is in launch/pricing.md
 "UAE-ready out of the box (AED, 5% VAT, Arabic RTL, visa reminders, WPS file)",foundation,must,no,partial,built with the limits listed in parity.md
 "Automation rules (when X happens, do Y)",foundation,should,yes,yes,"three triggers (lead created, deal created, deal changes stage), conditions, three actions (create task, set a safe field, send email), run log, failures never block the save; no scheduled or time-based rules, no multi-step flows"

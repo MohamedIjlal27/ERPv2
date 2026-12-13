@@ -1,3 +1,4 @@
+import { browserViews, loadViews, removeView, saveView, type SavedView } from '@/core/savedViews';
 import { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -18,6 +19,7 @@ export function RecordList({ object, preset }: { object: ObjectName; preset?: Re
   const cfg = OBJ[object]; const lk = useLookups(); const layoutFields = useLayoutFields(object);
   const rows = useLoad(() => api.list(object), [object]);
   const defs = useLoad(() => api.customFields(object), [object]);
+  const store = useMemo(() => browserViews(session?.user.id ?? 'anon', object), [session, object]); const [views, setViews] = useState<SavedView[]>(() => loadViews(store)); const [viewName, setViewName] = useState('');
   const [q, setQ] = useState(''); const [mine, setMine] = useState(false); const [filter, setFilter] = useState(''); const [creating, setCreating] = useState(false);
   const [dupes, setDupes] = useState<{ id: string; score: number }[] | null>(null); const [serverError, setServerError] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const pending = useRef<null | { changes: Record<string, unknown>; custom: Record<string, unknown> }>(null);
@@ -100,7 +102,13 @@ export function RecordList({ object, preset }: { object: ObjectName; preset?: Re
         <View style={{ flexGrow: 1, flexBasis: 220 }}><TextField label={L({ en: 'Search', ar: 'بحث' })} value={q} onChangeText={setQ} placeholder={L({ en: 'Name, email, phone…', ar: 'الاسم، البريد، الهاتف…' })} /></View>
         {filterOptions.length ? <View style={{ flexBasis: 200 }}><Select label={L({ en: 'Filter', ar: 'تصفية' })} value={filter} onChange={setFilter} options={filterOptions} placeholder={L({ en: 'All', ar: 'الكل' })} /></View> : null}
         <Checkbox label={L({ en: 'Only mine', ar: 'سجلاتي فقط' })} checked={mine} onChange={setMine} />
-      </HRow></Card>
+      </HRow>
+        <HRow gap={2} wrap align="flex-end">
+          <View style={{ flexBasis: 200 }}><Select label={L({ en: 'Saved views', ar: 'العروض المحفوظة' })} value="" onChange={(id) => { const v = views.find((x) => x.id === id); if (v) { setQ(v.q); setFilter(v.filter); setMine(v.mine); } }} options={views.map((v) => ({ value: v.id, label: v.name }))} placeholder={views.length ? L({ en: 'Pick a view', ar: 'اختر عرضًا' }) : L({ en: 'None saved', ar: 'لا شيء محفوظ' })} /></View>
+          <View style={{ flexBasis: 180 }}><TextField label={L({ en: 'Name this view', ar: 'سمِّ هذا العرض' })} value={viewName} onChangeText={setViewName} /></View>
+          <Button variant="secondary" size="md" label={L({ en: 'Save view', ar: 'حفظ العرض' })} disabled={!viewName.trim()} onPress={() => { setViews(saveView(store, { name: viewName, q, filter, mine })); setViewName(''); }} />
+          {views.length ? <Button variant="ghost" size="md" label={L({ en: 'Delete views', ar: 'حذف العروض' })} onPress={() => { for (const v of views) removeView(store, v.id); setViews([]); }} /> : null}
+        </HRow></Card>
       {serverError && !creating ? <Banner tone="danger" body={serverError} /> : null}
       <Text variant="caption" tone="text-muted" nativeID="count">{L({ en: `${filtered.length} of ${rows.data?.length ?? 0} shown`, ar: `${filtered.length} من ${rows.data?.length ?? 0}` })}</Text>
       <DataTable caption={L(cfg.plural)} columns={cols} rows={filtered} rowKey={(r) => r.id} loading={rows.loading} onRowPress={(r) => router.push(`${cfg.route}/${r.id}` as never)} rowLabel={(r) => `${L({ en: 'Open', ar: 'فتح' })} ${cfg.title(r)}`}
