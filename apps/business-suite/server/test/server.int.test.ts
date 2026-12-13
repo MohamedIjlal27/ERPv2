@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeHttpKit, type HttpKit } from '../../src/data/server/testkit';
 import { Auth } from '../src/auth.ts';
+import { DbFileStore } from '../src/files.ts';
 import { createApp } from '../src/http.ts';
 import { Scheduler, standardJobs } from '../src/jobs.ts';
 
@@ -61,6 +62,18 @@ describe.skipIf(!port || process.env.SUITE_KIT !== 'http')('the Node server agai
   it('limits and headers: big bodies are refused, no CORS without an allow list, security headers are set, health works', async () => {
     expect((await call('/rest', 'x'.repeat(1_100_000))).status).toBe(413); const r = await fetch(`${base}/healthz`, { headers: { origin: 'https://evil.example' } });
     expect(r.status).toBe(200); expect(r.headers.get('access-control-allow-origin')).toBeNull(); expect(r.headers.get('x-frame-options')).toBe('DENY'); expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  });
+
+  it('serverless parts: /cron needs the secret and runs due jobs once; files can live in the database; a base path is stripped', async () => {
+    const sched = new Scheduler(k.db, [{ name: 'test-job', everyMs: 3_600_000, run: async () => 'ok' }], () => undefined);
+    const cfg = { ...k.cfg, basePath: '/api', cronSecret: 'cron-test-secret' }; const store = new DbFileStore(k.db);
+    const app = createApp(cfg, k.db, k.cat, new Auth(k.db, cfg, { send: async () => undefined } as never), () => undefined, store, () => sched.runDue()); await new Promise<void>((ok) => app.listen(0, '127.0.0.1', ok)); const u = `http://127.0.0.1:${(app.address() as { port: number }).port}`;
+    expect((await fetch(`${u}/api/cron`)).status).toBe(401); expect((await fetch(`${u}/api/cron`, { headers: { authorization: 'Bearer wrong' } })).status).toBe(401);
+    const first = await fetch(`${u}/api/cron`, { headers: { authorization: 'Bearer cron-test-secret' } }); expect(first.status).toBe(200); expect(((await first.json()) as { ran: string[] }).ran).toContain('test-job');
+    expect(((await (await fetch(`${u}/api/cron`, { headers: { authorization: 'Bearer cron-test-secret' } })).json()) as { ran: string[] }).ran).not.toContain('test-job');
+    expect((await fetch(`${u}/api/healthz`)).status).toBe(200);
+    await store.put('t/blob-1', Buffer.from('abc')); expect(await store.has('t/blob-1')).toBe(true); const chunks: Buffer[] = []; for await (const c of await store.stream('t/blob-1')) chunks.push(c as Buffer); expect(Buffer.concat(chunks).toString()).toBe('abc');
+    await store.remove('t/blob-1'); expect(await store.has('t/blob-1')).toBe(false); await k.db.owner((q) => q("delete from server.job_run where job = 'test-job'")); await new Promise<void>((ok) => app.close(() => ok()));
   });
 
   it('serves the built app from a folder, falls back to index.html, and never leaves the folder', async () => {

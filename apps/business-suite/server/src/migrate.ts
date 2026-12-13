@@ -6,7 +6,7 @@ import type { Db } from './db.ts';
 const here = dirname(fileURLToPath(import.meta.url));
 /** Applies the platform file, then every migration of the app, once each, in name order. Safe to run on every start. */
 export async function migrate(db: Db, log: (m: string) => void = () => undefined): Promise<string[]> {
-  const files = [join(here, '../sql/000_platform.sql'), ...readdirSync(join(here, '../../db/migrations')).filter((f) => f.endsWith('.sql')).sort().map((f) => join(here, '../../db/migrations', f))];
+  const files = [...readdirSync(join(here, '../sql')).filter((f) => f.endsWith('.sql')).sort().map((f) => join(here, '../sql', f)), ...readdirSync(join(here, '../../db/migrations')).filter((f) => f.endsWith('.sql')).sort().map((f) => join(here, '../../db/migrations', f))];
   const done: string[] = [];
   await db.owner(async (q) => {
     await q('select pg_advisory_lock(7_330_001)');

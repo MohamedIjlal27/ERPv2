@@ -68,7 +68,7 @@ export function Pipeline() {
       {err ? <Banner tone="danger" body={err} /> : null}
       <View role="status" aria-live="polite" style={{ minHeight: 20 }}>{said ? <Text variant="caption" tone="success">{said}</Text> : null}</View>
       {opps.loading && !opps.data ? <Skeleton height={240} /> : wide ? (
-        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', flexWrap: 'nowrap', overflow: 'scroll' as never }}>{stages.map(column)}</View>
+        <View role="region" aria-label={L({ en: 'Pipeline stages', ar: 'مراحل المسار' })} focusable style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', flexWrap: 'nowrap', overflow: 'scroll' as never }}>{stages.map(column)}</View>
       ) : (
         <View style={{ gap: 12 }}><Tabs label={L({ en: 'Stages', ar: 'المراحل' })} value={active} onChange={setPhoneStage} options={stages.map((s) => ({ value: s.id, label: `${stageName(s.id)} (${rows.filter((r) => r.stage_id === s.id).length})` }))} />{stages.filter((s) => s.id === active).map(column)}</View>
       )}

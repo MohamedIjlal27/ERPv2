@@ -113,3 +113,7 @@ The server refuses to start in production without the secrets, an https `SITE_UR
 
 ### Still true: not ready
 All gates in section 2 still apply (must-haves, legal review, name, billing). Not verified: a real email relay, TLS in front, the container build, several servers at once (the in-memory rate limiter is per process), real payments, load.
+
+## Vercel (serverless) option
+
+The back end also runs as one Vercel Function with PostgreSQL elsewhere; steps, variables, the cron setup and limits are in `deploy/VERCEL.md`. Tested here: the bundled function against a real PostgreSQL (health, sign-in, queries, file upload into the database, cron with and without the secret) and the whole UI against the Node server (170 browser tests at 390 and 1440 px). Not tested: an actual Vercel deployment (needs your account).

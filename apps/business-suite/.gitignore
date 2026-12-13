@@ -6,3 +6,6 @@ replica/e2e-results.json
 .env
 .env.local
 dist-live/
+api/\[...path\].js
+e2e-server/.auth/
+dist-server/

@@ -27,6 +27,7 @@
   "devDependencies": {
     "@types/pg": "^8.23.1",
     "@types/react": "~19.3.0",
+    "esbuild": "^0.28.2",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -44,6 +45,9 @@
     "server:demo": "node --experimental-transform-types --disable-warning=ExperimentalWarning server/src/cli.ts demo",
     "server:company": "node --experimental-transform-types --disable-warning=ExperimentalWarning server/src/cli.ts create-company",
     "server:db": "bash server/scripts/dev-db.sh",
+    "e2e:server": "bash scripts/e2e-server.sh",
+    "build:api": "node scripts/build-api.mjs",
+    "vercel-build": "EXPO_PUBLIC_DATA=server EXPO_PUBLIC_API_URL=/api npx expo export --platform web --output-dir dist-server && npm run build:api",
     "export:server": "EXPO_PUBLIC_DATA=server npx expo export --platform web --output-dir dist-server",
     "integration:http": "SUITE_KIT=http bash db/tests/integration.sh"
   }

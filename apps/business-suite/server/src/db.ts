@@ -10,7 +10,7 @@ export class Db {
   constructor(url: string, max = 10) {
     pg.types.setTypeParser(20, (v) => Number(v));       // bigint (money in fils) as numbers: all amounts are far below 2^53
     pg.types.setTypeParser(1700, (v) => Number(v));     // numeric (leave days, quantities)
-    this.pool = new pg.Pool({ connectionString: url, max, statement_timeout: 20_000, idle_in_transaction_session_timeout: 30_000 });
+    this.pool = new pg.Pool({ connectionString: url, max, idleTimeoutMillis: 10_000, statement_timeout: 20_000, idle_in_transaction_session_timeout: 30_000 });
   }
   async as<T>(actor: Actor, fn: (q: (sql: string, params?: unknown[]) => Promise<pg.QueryResult>) => Promise<T>): Promise<T> {
     const c = await this.pool.connect();

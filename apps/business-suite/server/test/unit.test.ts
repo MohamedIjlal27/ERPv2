@@ -31,6 +31,11 @@ describe('settings', () => {
     expect(() => loadConfig({ ...ok, SITE_URL: 'http://x' })).toThrow(/SITE_URL/); expect(() => loadConfig({ ...ok })).toThrow(/MAIL_MODE/); expect(loadConfig({ ...ok, MAIL_MODE: 'webhook', MAIL_WEBHOOK_URL: 'https://relay.example' }).mailMode).toBe('webhook');
     expect(loadConfig({ DATABASE_URL: 'x' }).port).toBe(8787);
   });
+  it('on Vercel: /api base path, files in the database, a small pool and body limit, no in-process schedule, no disk folder needed', () => {
+    const c = loadConfig({ NODE_ENV: 'production', VERCEL: '1', DATABASE_URL: 'x', JWT_SECRET: 'x'.repeat(40), FIELD_MASTER_KEY: 'k', PSP_WEBHOOK_SECRET: 's', CRON_SECRET: 'c', SITE_URL: 'https://a.example', MAIL_MODE: 'webhook', MAIL_WEBHOOK_URL: 'https://m.example' });
+    expect(c).toMatchObject({ basePath: '/api', fileStore: 'db', dbPoolMax: 3, jobs: false, serverless: true, maxFileBytes: 4 * 1024 * 1024, trustProxy: true });
+    expect(loadConfig({ DATABASE_URL: 'x' })).toMatchObject({ basePath: '', fileStore: 'disk', jobs: true, serverless: false });
+  });
 });
 
 import { checkType, sniff } from '../src/files.ts';

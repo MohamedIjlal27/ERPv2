@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync } from 'node:fs';
+import { Readable } from 'node:stream';
 import { unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { HttpError } from './shared/handlers.ts';
@@ -28,20 +29,30 @@ export function checkType(declared: string, b: Buffer): void {
   if (!ok) throw new HttpError(415, 'FILE_TYPE_MISMATCH');
 }
 
-/** Files on local disk under one folder; the database keeps the rules. For several servers or a cloud, replace these two functions with object storage. */
-export class FileStore {
+/** Where the bytes live. The database keeps the rules (who may see a file); a store only keeps and returns bytes by key. */
+export interface FileStore { put(key: string, b: Buffer): Promise<void>; remove(key: string): Promise<void>; has(key: string): Promise<boolean>; stream(key: string): Promise<Readable> }
+/** Files on local disk under one folder. For several servers or a host with no disk, use DbFileStore (or object storage). */
+export class DiskFileStore implements FileStore {
   readonly root: string;
   constructor(root: string) { this.root = resolve(root); mkdirSync(this.root, { recursive: true }); }
   private path(key: string) { const p = resolve(join(this.root, key)); if (!p.startsWith(this.root + sep)) throw new HttpError(400, 'INVALID_INPUT', 'key'); return p; }
   async put(key: string, b: Buffer) { const p = this.path(key); mkdirSync(dirname(p), { recursive: true }); await writeFile(p, b, { flag: 'wx', mode: 0o600 }); }
   async remove(key: string) { await unlink(this.path(key)).catch(() => undefined); }
-  has(key: string) { return existsSync(this.path(key)); }
-  stream(key: string) { return createReadStream(this.path(key)); }
+  async has(key: string) { return existsSync(this.path(key)); }
+  async stream(key: string) { return createReadStream(this.path(key)); }
+}
+/** Files in PostgreSQL (server.file_blob): nothing on disk, so it works on serverless hosts. Each file is read whole, so keep the upload limit small (MAX_FILE_MB). */
+export class DbFileStore implements FileStore {
+  constructor(private db: Db) {}
+  async put(key: string, b: Buffer) { await this.db.owner((q) => q('insert into server.file_blob (key, data) values ($1, $2)', [key, b])); }
+  async remove(key: string) { await this.db.owner((q) => q('delete from server.file_blob where key = $1', [key])); }
+  async has(key: string) { return (await this.db.owner((q) => q('select 1 from server.file_blob where key = $1', [key]))).rowCount === 1; }
+  async stream(key: string) { const r = await this.db.owner((q) => q('select data from server.file_blob where key = $1', [key])); if (!r.rowCount) throw new HttpError(404, 'NOT_FOUND'); return Readable.from([r.rows[0].data as Buffer]); }
 }
 
 const asRows = (x: unknown) => (Array.isArray(x) ? x : []) as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
-export async function upload(db: Db, cat: Catalog, store: FileStore, actor: Actor, q: { type: string; id: string; name: string; mime: string }, body: Buffer): Promise<string> {
-  if (!body.length) throw new HttpError(400, 'INVALID_INPUT', 'empty file'); if (body.length > MAX_FILE) throw new HttpError(413, 'TOO_LARGE');
+export async function upload(db: Db, cat: Catalog, store: FileStore, actor: Actor, q: { type: string; id: string; name: string; mime: string }, body: Buffer, maxFile = MAX_FILE): Promise<string> {
+  if (!body.length) throw new HttpError(400, 'INVALID_INPUT', 'empty file'); if (body.length > maxFile) throw new HttpError(413, 'TOO_LARGE');
   checkType(q.mime, body);
   const key = `${randomUUID().slice(0, 2)}/${randomUUID()}`; const sha = createHash('sha256').update(body).digest('hex');
   const id = (await runRpc(db, cat, actor, 'attachment_add', { p_type: q.type, p_id: q.id, p_name: q.name.replace(/[\u0000-\u001f\\/]/g, '_').slice(0, 200) || 'file', p_mime: q.mime, p_size: body.length, p_sha: sha, p_key: key })) as string;
@@ -52,12 +63,12 @@ export async function upload(db: Db, cat: Catalog, store: FileStore, actor: Acto
 export async function openProductImage(db: Db, cat: Catalog, store: FileStore, slug: string, productId: string) {
   if (!/^[a-z0-9-]{3,40}$/.test(slug) || !/^[0-9a-f-]{36}$/.test(productId)) throw new HttpError(404, 'NOT_FOUND');
   const row = asRows(await runRpc(db, cat, { role: 'anon' }, 'shop_product_image', { p_shop: slug, p_product: productId }).catch(() => []))[0];   // a closed or unknown shop is just "not found" here
-  if (!row || !store.has(row.storage_key)) throw new HttpError(404, 'NOT_FOUND');
-  return { mime: String(row.mime), size: Number(row.size_bytes), stream: store.stream(row.storage_key) };
+  if (!row || !(await store.has(row.storage_key))) throw new HttpError(404, 'NOT_FOUND');
+  return { mime: String(row.mime), size: Number(row.size_bytes), stream: await store.stream(row.storage_key) };
 }
 export async function open(db: Db, cat: Catalog, store: FileStore, actor: Actor, id: string) {
-  const row = asRows(await runRpc(db, cat, actor, 'attachment_get', { p_id: id }))[0]; if (!row || !store.has(row.storage_key)) throw new HttpError(404, 'NOT_FOUND');
-  return { name: String(row.name), mime: String(row.mime), size: Number(row.size_bytes), stream: store.stream(row.storage_key) };
+  const row = asRows(await runRpc(db, cat, actor, 'attachment_get', { p_id: id }))[0]; if (!row || !(await store.has(row.storage_key))) throw new HttpError(404, 'NOT_FOUND');
+  return { name: String(row.name), mime: String(row.mime), size: Number(row.size_bytes), stream: await store.stream(row.storage_key) };
 }
 export async function remove(db: Db, cat: Catalog, store: FileStore, actor: Actor, id: string): Promise<void> {
   const key = (await runRpc(db, cat, actor, 'attachment_remove', { p_id: id })) as string; await store.remove(key);

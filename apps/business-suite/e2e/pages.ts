@@ -1,0 +1,2 @@
+/** every screen the app has; used by the demo smoke test and the real-server test */
+export const PAGES = ['/crm/inbox', '/crm/outreach', '/crm/collab', '/crm/automation', '/crm/platform', '/crm', '/crm/today', '/crm/leads', '/crm/accounts', '/crm/contacts', '/crm/opportunities', '/crm/pipeline', '/crm/quotes', '/crm/activities', '/crm/products', '/crm/forecast', '/crm/reports', '/crm/dashboards', '/crm/import', '/admin/users', '/admin/permissions', '/admin/fields', '/admin/audit', '/admin/privacy', '/admin/settings'];

@@ -20,6 +20,12 @@ export class Scheduler {
       finally { await c.query('select pg_advisory_unlock(hashtext($1))', [`job:${j.name}`]); }
     } finally { c.release(); }
   }
+  /** For hosts that call the schedule from outside (Vercel Cron): runs every job whose last run is older than its interval. Returns what ran. */
+  async runDue(slackMs = 20_000): Promise<string[]> {
+    const last = await this.db.owner(async (q) => new Map(((await q('select job, max(started_at) as at from server.job_run group by job')).rows as { job: string; at: Date }[]).map((r) => [r.job, r.at.getTime()])));
+    const due = this.jobs.filter((j) => Date.now() - (last.get(j.name) ?? 0) >= j.everyMs - slackMs); for (const j of due) await this.runOnce(j);   // one after the other: each job holds a connection while it works, so a small pool must not run them all at once
+    return due.map((j) => j.name);
+  }
   start() { for (const j of this.jobs) { const t = setInterval(() => void this.runOnce(j), j.everyMs); t.unref(); this.timers.push(t); } }
   stop() { for (const t of this.timers) clearInterval(t); this.timers = []; }
 }

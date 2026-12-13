@@ -1,5 +1,5 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage, type RequestListener, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { HttpError } from './shared/handlers.ts';
 import { Auth, AuthError } from './auth.ts';
@@ -9,7 +9,7 @@ import { FUNCTIONS, depsFor } from './functions.ts';
 import { Catalog, runRpc, runSpec, type Spec } from './query.ts';
 import { renderProduct, renderShop, renderSitemap, type Catalog as ShopCatalog } from './storefront.ts';
 import { handleMcp } from './mcp.ts';
-import { MAX_FILE, open as openFile, openProductImage, remove as removeFile, upload, type FileStore } from './files.ts';
+import { open as openFile, openProductImage, remove as removeFile, upload, type FileStore } from './files.ts';
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.map': 'application/json', '.txt': 'text/plain' };
 
@@ -19,7 +19,12 @@ class Limiter {
 }
 const statusOf = (e: DbError) => (e.code === '42501' || /^FORBIDDEN$|permission denied/.test(e.message) ? 403 : e.code === '42P01' || e.code === '42883' ? 404 : e.code?.startsWith('23') || e.code === 'P0001' || e.code === 'INVALID' ? 400 : 400);
 
-export function createApp(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: (level: 'debug' | 'info' | 'warn' | 'error', m: string) => void, files?: FileStore): Server {
+type Log = (level: 'debug' | 'info' | 'warn' | 'error', m: string) => void;
+export function createApp(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: Log, files?: FileStore, jobsRunner?: () => Promise<string[]>): Server {
+  return createServer(createHandler(cfg, db, cat, auth, log, files, jobsRunner));
+}
+/** The request listener on its own: a long-running server wraps it in an HTTP server, a serverless host calls it once per request. */
+export function createHandler(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: Log, files?: FileStore, jobsRunner?: () => Promise<string[]>): RequestListener {
   const limiter = new Limiter();
   const cors = (req: IncomingMessage, res: ServerResponse) => {
     const o = req.headers.origin; const allowed = cfg.allowedOrigins.includes('*') || (o && cfg.allowedOrigins.includes(o));
@@ -69,7 +74,7 @@ export function createApp(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: (l
     const claims = await auth.check(bearer(req)); if (!claims) throw new AuthError(401, 'JWT expired'); const actor = { role: 'authenticated', sub: claims.sub } as const;
     if (req.method === 'PUT' && path === '/files') {
       const q = { type: url.searchParams.get('type') ?? '', id: url.searchParams.get('id') ?? '', name: url.searchParams.get('name') ?? '', mime: String(req.headers['content-type'] ?? '').split(';')[0]!.trim() };
-      return send(res, 200, { data: { id: await upload(db, cat, files, actor, q, await readBuffer(req, MAX_FILE + 1024)) } });
+      return send(res, 200, { data: { id: await upload(db, cat, files, actor, q, await readBuffer(req, cfg.maxFileBytes + 1024), cfg.maxFileBytes) } });
     }
     const [, , id, action] = path.split('/'); if (!id) throw new HttpError(404, 'NOT_FOUND');
     if (req.method === 'POST' && action === 'delete') { await readBuffer(req, 1024); await removeFile(db, cat, files, actor, id); return send(res, 200, { data: { ok: true } }); }
@@ -89,8 +94,8 @@ export function createApp(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: (l
     res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache' }); if (req.method === 'HEAD') return res.end(); createReadStream(file).pipe(res);
   }
 
-  return createServer((req, res) => {
-    const started = Date.now(); const fwd = cfg.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim() : ''; const ip = fwd || String(req.socket.remoteAddress ?? ''); const url = new URL(req.url ?? '/', 'http://x'); const path = url.pathname;
+  return (req, res) => {
+    const started = Date.now(); const fwd = cfg.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim() : ''; const ip = fwd || String(req.socket.remoteAddress ?? ''); const url = new URL(req.url ?? '/', 'http://x'); const path = cfg.basePath && url.pathname.startsWith(`${cfg.basePath}/`) ? url.pathname.slice(cfg.basePath.length) : url.pathname;
     res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer'); res.setHeader('x-frame-options', 'DENY'); if (cfg.https) res.setHeader('strict-transport-security', 'max-age=31536000; includeSubDomains');
     res.setHeader('content-security-policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'");
     res.on('finish', () => log('debug', `${req.method} ${path} ${res.statusCode} ${Date.now() - started}ms`));
@@ -105,6 +110,10 @@ export function createApp(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: (l
           const origin = (cfg.siteUrl || undefined) ?? `http://${req.headers.host ?? 'localhost'}`;
           const out = kind === 'sitemap.xml' ? renderSitemap(cat2, slug, origin) : kind === 'p' ? renderProduct(cat2, slug, pid ?? '', origin) : kind === undefined || kind === '' ? renderShop(cat2, slug, origin) : null; if (out === null) throw new HttpError(404, 'NOT_FOUND');
           res.writeHead(200, { 'content-type': kind === 'sitemap.xml' ? 'application/xml; charset=utf-8' : 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60' }); return void res.end(req.method === 'HEAD' ? undefined : out);
+        }
+        if (path === '/cron' && (req.method === 'GET' || req.method === 'POST')) {
+          const given = bearer(req) ?? String(req.headers['x-cron-secret'] ?? ''); if (!jobsRunner || !given || given !== cfg.cronSecret) throw new HttpError(401, 'NOT_SIGNED_IN');
+          return send(res, 200, { ran: await jobsRunner() });
         }
         if (path === '/healthz') { await db.owner((q) => q('select 1')); return send(res, 200, { ok: true }); }
         if (!limiter.allow(`all:${ip}`, 1200, 60_000)) return send(res, 429, { message: 'RATE_LIMITED' });
@@ -121,5 +130,5 @@ export function createApp(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: (l
         log('error', `unhandled: ${(e as Error).stack ?? e}`); send(res, 500, { message: 'UNKNOWN' });
       }
     })();
-  });
+  };
 }

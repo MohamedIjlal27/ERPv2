@@ -1,5 +1,5 @@
 /**
- * Generic field-encryption helpers (no product logic). AES-256-GCM through Web Crypto, so it runs in Node 20+, Edge Functions and browsers.
+ * Generic field-encryption helpers (no product logic). AES-256-GCM through Web Crypto, so it runs in Node 20+ and browsers.
  * Envelope idea: a random 32-byte DATA key per tenant encrypts fields; a MASTER key (held in a vault or KMS, never in a client)
  * wraps the data key for storage. The `aad` string (for example "employee:<id>:salary") is authenticated: a ciphertext copied to another
  * record or field fails to decrypt.

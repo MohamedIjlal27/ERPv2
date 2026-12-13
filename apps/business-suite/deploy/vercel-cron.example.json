@@ -1,0 +1,9 @@
+{
+  "_note": "Vercel Pro (or any plan that allows per-minute crons): copy this array into vercel.json. On a free plan, call GET /api/cron with the header 'Authorization: Bearer <CRON_SECRET>' every 1 to 5 minutes from any outside scheduler instead.",
+  "crons": [
+    {
+      "path": "/api/cron",
+      "schedule": "* * * * *"
+    }
+  ]
+}
