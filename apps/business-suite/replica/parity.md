@@ -10,7 +10,7 @@ Reference: the CRM and platform features recorded in `recon.md` (public document
 | CRM | 85.7% | 21 of 25 |
 
 Must-haves not fully done:
-- Foundation: users and invites (no email invites without your Supabase project), role editor, teams and sharing rules, read-logging in the demo (done in SQL), stage editor, email send adapter, PSP adapter (arrives with Commerce).
+- Foundation: users and invites (no email invites without your own mail account and server), role editor, teams and sharing rules, read-logging in the demo (done in SQL), stage editor, email send adapter, PSP adapter (arrives with Commerce).
 - CRM: account hierarchy view, attachments, email logging inbound, page layouts.
 
 Verdict: **not shippable** as a product. Every must-have partial above would stop a paying customer. As a clean-room demo of the CRM core, it is complete: every main flow works and is tested.
@@ -36,11 +36,11 @@ Service, Marketing, Data and AI clouds, Apex and flows, AppExchange, territories
 
 ## Not tested
 
-See `test-plan.md`: no real device, no real auth, no screen-reader pass, Supabase client adapter not written. Anything touching tax, payroll or gratuity is outside this slice and needs legal and accounting review when built.
+See `test-plan.md`: no real device, no real auth, no screen-reader pass, SQL adapter tested only against a local database. Anything touching tax, payroll or gratuity is outside this slice and needs legal and accounting review when built.
 
 ## Top five next
 
-1. Supabase client adapter and real sign-in (needs your project).
+1. Real sign-in mail delivery (needs your mail account).
 2. HR module (next in the approved order).
 3. Duplicate merge and account hierarchy.
 4. Attachments with size and type limits.

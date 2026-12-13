@@ -234,3 +234,7 @@ Files on records: `attachment` table closed to direct access, with `attachment_a
 ## Migrations 031-034
 
 031 credit notes and overdue reminders; 032 full-text search (`search_all`); 033 teams (`team`, `team_member`, team rule in `can_see`); 034 page layouts (`page_layout`, `page_layout_save/delete`). Node server adds `/s/<shop>`, `/s/<shop>/p/<id>` and `/s/<shop>/sitemap.xml` (server-rendered, anon, rate-limited, uses `SITE_URL` for absolute links).
+
+# Supabase removed (13 Dec 2026)
+
+The project now has one back end: the Node server in `server/` over PostgreSQL 16+. The Supabase client, its `supabase` data mode, the Deno edge functions and the live-mode browser test that mocked Supabase were deleted. The migrations and database tests moved from `supabase/` to `db/`, the adapter from `src/data/supabase` to `src/data/api`, and the shared server logic (field encryption, salary file, payments) from `supabase/functions/_shared` to `server/src/shared`. `EXPO_PUBLIC_DATA` is now `fake` (demo, default) or `server`. Older sections below describe how the project was built at the time and mention Supabase as history.

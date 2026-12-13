@@ -1,4 +1,4 @@
--- Platform layer for plain PostgreSQL 16+ (no Supabase): the three database roles the app's row-level security is written for,
+-- Platform layer for plain PostgreSQL 16+ (plain PostgreSQL): the three database roles the app's row-level security is written for,
 -- the auth schema the migrations refer to, and the server's own tables (sign-in codes, outbox, job runs).
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;

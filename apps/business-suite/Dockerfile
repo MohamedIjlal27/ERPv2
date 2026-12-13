@@ -13,7 +13,7 @@ WORKDIR /app
 COPY --from=build /repo/node_modules ./node_modules
 COPY --from=build /repo/packages ./packages
 COPY --from=build /repo/apps/business-suite/server ./apps/business-suite/server
-COPY --from=build /repo/apps/business-suite/supabase ./apps/business-suite/supabase
+COPY --from=build /repo/apps/business-suite/db ./apps/business-suite/db
 COPY --from=build /repo/apps/business-suite/dist-server ./web
 RUN groupadd -r app && useradd -r -g app app && mkdir -p /data/files && chown -R app:app /data
 USER app

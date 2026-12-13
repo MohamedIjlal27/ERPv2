@@ -13,7 +13,7 @@ export * from './growthTypes';
 export * from './shopTypes';
 
 /**
- * EXPO_PUBLIC_DATA=server uses the business-suite Node server over PostgreSQL (see server/). EXPO_PUBLIC_DATA=supabase uses the real database through the Supabase adapter (see supabase/migrations and supabase/functions).
+ * EXPO_PUBLIC_DATA=server uses the business-suite Node server over PostgreSQL (see server/).
  * Anything else (the default) uses the in-browser demo data. The choice is made when the app is built, so the unused one is left out.
  */
 interface Kit { api: DataApi; hr: HrApi; shop: ShopApi; desk: DeskApi; purchasing: PurchasingApi; accounting: AccountingApi; manufacturing: ManufacturingApi; warehouses: WarehousesApi; assets: AssetsApi; bank: BankApi; invoicing: InvoicingApi; esign: EsignApi; projects: ProjectsApi; marketing: MarketingApi; portal: PortalApi; setLlm: (a: LlmAdapter) => void; reset: (now?: Date) => void }
@@ -22,10 +22,6 @@ function build(): Kit {
   if (process.env.EXPO_PUBLIC_DATA === 'server') {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const k = (require('./server/client') as typeof import('./server/client')).createServerKit();
-    return { ...k, reset: () => undefined };
-  } else if (process.env.EXPO_PUBLIC_DATA === 'supabase') {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const k = (require('./supabase/client') as typeof import('./supabase/client')).createSupabaseKit();
     return { ...k, reset: () => undefined };
   } else {
     /* eslint-disable @typescript-eslint/no-require-imports */

@@ -26,7 +26,7 @@ function CodeSignIn() {
   );
 }
 
-/** Demo sign-in: pick a person. Real sign-in (email link or phone code) needs your Supabase project. */
+/** Demo sign-in: pick a person. Real sign-in (a code sent by email) needs the Node server and a mail account. */
 export default function Login() {
   const { L } = useI18n(); const { c } = useTheme(); const router = useRouter(); const { session, ready } = useSession();
   useEffect(() => { if (Platform.OS === 'web') document.title = `Sign in · ${BRAND.name.en}`; }, []);

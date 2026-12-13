@@ -6,7 +6,7 @@ The automated checks pass. The product cannot go live because the things only yo
 
 ## Decision (5 Dec 2026): production is the Node server on PostgreSQL
 
-The application and its database go live together: the Node server in `server/` (API, sign-in, files, payments, scheduled jobs, and it serves the web app) with your own PostgreSQL 16+. Supabase is no longer the plan; the Supabase files stay in the repository only as an alternative. Sections 3 and 4 below were written for Supabase: use section 6 instead. Sections 1, 2 and 5 still apply.
+The application and its database go live together: the Node server in `server/` (API, sign-in, files, payments, scheduled jobs, and it serves the web app) with your own PostgreSQL 16+. There is no other back end: Supabase has been removed from the project.
 
 ## 1. Automated preflight: all pass
 
@@ -40,8 +40,8 @@ Run again at any time: `npm run suite:preflight` (also `bash apps/business-suite
 | Cookie banner | Not needed today (no tracking cookies); revisit if analytics are added. |
 | Account deletion works | Yes for contacts, leads, employees and shop customers (admin-run, tested). There is no self-service "delete my account" for a company owner. |
 | Favicon, titles, social image are yours | Titles yes (central name); **no favicon or social image yet** (logo brief only). |
-| Supabase client adapter (the app talks to the real database) | **Written and tested against a real Postgres** with the migrations (35 tests), **never run against a real Supabase project**. Do that first with a staging project. |
-| Real sign-in | **Built**: emailed one-time code, restored on reload (3 browser tests with the network mocked). Not run against real Supabase Auth; invites are still done by an administrator creating the profile; on a phone the sign-in is not remembered yet. |
+| SQL adapter (the app talks to the real database through the Node server) | **Written and tested against a real PostgreSQL** with the migrations, and through the Node server over HTTP (102 tests). Run the same suites once against your staging database before going live. |
+| Real sign-in | **Built**: emailed one-time code from the Node server, restored on reload. Mail goes through your mail webhook (`MAIL_MODE=webhook`); invites are still done by an administrator creating the profile. |
 | Edge functions (encrypted staff fields, bank file, payments, stock sweep) | **Written, logic tested** against the database; **never deployed**, Deno wiring untested. |
 | Scheduled jobs (reminder sweep, accrual, stock-reservation release) | Stock release can be scheduled (`shop-sweep` with the cron secret); **HR reminders and leave accrual are not scheduled** (they run for the signed-in person's company). |
 | Native Expo build tested on a device | **No.** |
@@ -52,8 +52,8 @@ Run again at any time: `npm run suite:preflight` (also `bash apps/business-suite
 
 | Need | Why | Names in `.env.example` |
 | --- | --- | --- |
-| **Supabase project** (a new one, not shared with any other app; region of your choice; backups on) | database, sign-in, edge functions, storage | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (server only) |
-| **Key vault or Supabase Vault** | the master key that wraps each company's data key for salary, ID and visa fields | `FIELD_MASTER_KEY_NAME` |
+| **PostgreSQL 16+ server** (managed or your own; backups on) and a place to run the Node server | database, API, sign-in, files, scheduled jobs | `DATABASE_URL`, `JWT_SECRET`, `FILES_DIR`, `SITE_URL` (see `server/.env.example`) |
+| **Key vault or secret manager** | the master key that wraps each company's data key for salary, ID and visa fields | `FIELD_MASTER_KEY` |
 | **Payment provider** (UAE-available, hosted checkout, subscriptions, signed webhooks) | the shop's checkout and, later, your own billing | `PSP_PROVIDER`, `PSP_API_KEY`, `PSP_WEBHOOK_SECRET` |
 | **Email provider** (Resend, Postmark or similar) with a verified sending domain | confirmations, reminders, inbound email logging | `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_INBOUND_DOMAIN` |
 | **SMS or OTP provider** | phone-code sign-in | (to add) |
@@ -67,14 +67,14 @@ Run again at any time: `npm run suite:preflight` (also `bash apps/business-suite
 
 ## 4. Ready for you to run (prepared, not run)
 
-- `deploy/vercel.json`: single-page-app rewrite, security headers (HSTS, no framing, a content security policy that allows only this site, the fonts host and your Supabase project), long caching for built files.
-- `deploy/eas.json`: development, preview and production build profiles that point at Supabase (no secrets in the file).
+- `deploy/vercel.json`: single-page-app rewrite, security headers (HSTS, no framing, a content security policy that allows only this site and the fonts host), long caching for built files.
+- `deploy/eas.json`: development, preview and production build profiles that use the Node server (set `EXPO_PUBLIC_API_URL`; no secrets in the file).
 - `deploy/preflight.sh`: the automated checks above.
 
 When the accounts exist, the order is:
 
-1. Create the **production** Supabase project (never the demo or test one). Apply the four migrations in `supabase/migrations/` with the Supabase CLI (`supabase db push`), so migrations are run by the deploy, not by hand. Create each company with `bootstrap_company` from a server-side script.
-2. Deploy the edge functions in `supabase/functions` (`supabase functions deploy`, with the secrets named in `.env.example`; `payment-webhook` has no user sign-in because the signature authenticates it), then run `npm run suite:integration` pointed at the staging project (the harness needs a small change to use the project's database address instead of a local one). Schedule `shop-sweep` and add schedules for HR reminders and accruals.
+1. Create the **production** PostgreSQL database (never the demo or test one) and set `DATABASE_URL`. The server applies the migrations in `db/migrations/` itself on start (`npm run server:migrate`), so migrations are run by the deploy, not by hand. Create each company with the server CLI.
+2. Start the Node server with the secrets named in `server/.env.example` (`payment-webhook` has no user sign-in because the signature authenticates it), then run `npm run integration:http` pointed at a staging database.
 3. Set the environment variables in the host (names above; live keys only there). Connect the repository so `main` deploys and pull requests get preview addresses.
 4. Payment provider: test mode first; create the products and prices in `launch/pricing.md`; add the production webhook and its signing secret; do one real purchase and refund it.
 5. Domain, with the records the host and email provider show you (an A record or CNAME for the site, the verification TXT, and SPF, DKIM and DMARC for email, starting DMARC at `p=none` and tightening once the reports are clean). Choose one canonical address and redirect the other.

@@ -1,6 +1,6 @@
 feature,area,priority,original,clone,notes
 Companies (tenants) with isolated data,foundation,must,yes,yes,row-level security per company; every table carries company_id
-"Users, invites, profiles",foundation,must,yes,partial,"email invite; UAE mobile optional; profiles and activate/deactivate built; email invites need your Supabase project; real sign-in by emailed code built (tested against a real Postgres, not real Supabase Auth); invites are done by an administrator"
+"Users, invites, profiles",foundation,must,yes,partial,"email invite; UAE mobile optional; profiles and activate/deactivate built; email invites need your own mail account and server; real sign-in by emailed code built (tested against a real Postgres, not real the Node server Auth); invites are done by an administrator"
 Roles with hierarchy (reports-to),foundation,must,yes,yes,"roles can be created, renamed, moved and deleted on the Users page; loops, roles in use and roles with children are refused"
 Permission sets (stackable),foundation,must,yes,yes,object CRUD plus field read/edit; additive
 Field-level security,foundation,must,yes,yes,"per permission set; enforced in database views, not only in the UI"
@@ -37,7 +37,7 @@ Opportunity products (line items) and price lists,crm,must,yes,yes,price list pe
 "Quotes with line items, discount, 5% VAT, validity",crm,must,yes,yes,PDF output; accepted quote syncs to the opportunity
 Quote PDF in Arabic and English,crm,should,yes,partial,bilingual; tax invoice rules need accountant review; printable bilingual page via browser print or save as PDF; no server-made PDF
 "Activities: tasks, calls, meetings, events",crm,must,yes,yes,"due dates, reminders, calendar view"
-Notes and attachments on any record,crm,must,yes,yes,"files up to 10 MB (PDF, images, text, CSV, Word, Excel) on leads, accounts, contacts, opportunities and quotes; type checked by content; follows the record's visibility; stored by the Node server (the Supabase adapter has no file storage); no virus scan"
+Notes and attachments on any record,crm,must,yes,yes,"files up to 10 MB (PDF, images, text, CSV, Word, Excel) on leads, accounts, contacts, opportunities and quotes; type checked by content; follows the record's visibility; stored by the Node server (the the Node server adapter has no file storage); no virus scan"
 Email logging (BCC address and manual log),crm,must,yes,partial,inbound parsing behind the email adapter; seeded logged emails visible; BCC address shown but inbound not connected
 "Calendar sync (Google, Microsoft)",crm,skip,yes,skip,later: OAuth and verification reviews
 Products and price lists management,crm,must,yes,yes,"SKU, family, active flag, tiers optional"
@@ -66,7 +66,7 @@ Einstein-style AI features beyond scoring and next action,crm,skip,yes,skip,AI c
 "Apex code, Flow builder, AppExchange packages",crm,skip,yes,skip,platform builder; not cloned
 "Catalog: products, variants (size, colour), options",commerce,must,yes,yes,variation attributes; master product plus variants
 Categories (tree) and product assignment,commerce,must,yes,yes,storefront navigation
-"Product images, descriptions, Arabic and English text",commerce,must,yes,yes,"staff attach photos to a product; the first image (PNG, JPEG or WebP) is its public photo in the shop (served by the Node server; a Supabase-only deployment has no file storage); descriptions in English and Arabic"
+"Product images, descriptions, Arabic and English text",commerce,must,yes,yes,"staff attach photos to a product; the first image (PNG, JPEG or WebP) is its public photo in the shop (served by the Node server; a the Node server-only deployment has no file storage); descriptions in English and Arabic"
 "Price books (AED, optional sale prices)",commerce,must,yes,yes,"named price books with a price per product variant, optional start and end dates, on or off; a customer is assigned one and sees and pays its prices after signing in (normal price for anything not listed); no percentage books, no per-quantity tiers, no per-currency books (AED only)"
 "Inventory per location, reservations, low-stock alerts",commerce,must,yes,yes,"reservation with timeout works; low stock shown in a report and badge, and an in-app notice plus one email a day to the people who manage stock; several warehouses: stock is moved between them with a numbered record; online sales and production draw from the main warehouse, so stock held elsewhere is moved back first"
 Inventory import and export (CSV),commerce,should,yes,yes,export the stock sheet; import a count sheet that shows what would change and what is wrong before anything is applied

@@ -1,6 +1,6 @@
 import type { Fils } from './money';
 
-/** Domain records. Field names are snake_case on purpose: they match the SQL columns exactly, so the Supabase adapter returns rows unchanged. */
+/** Domain records. Field names are snake_case on purpose: they match the SQL columns exactly, so the SQL adapter returns rows unchanged. */
 export interface Base {
   id: string; company_id: string; owner_id: string | null; created_at: string; updated_at: string; custom: Record<string, unknown>; version: number;
 }

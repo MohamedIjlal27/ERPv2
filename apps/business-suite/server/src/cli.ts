@@ -11,7 +11,7 @@ const [cmd, ...args] = process.argv.slice(2); const cfg = loadConfig(); const db
 try {
   const done = await migrate(db, (m) => console.log(`applied ${m}`)); if (!done.length) console.log('database is up to date');
   if (cmd === 'demo') {
-    const sql = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../supabase/tests/seed_integration.sql'), 'utf8');
+    const sql = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../db/tests/seed_integration.sql'), 'utf8');
     const already = await db.owner(async (q) => (await q("select 1 from user_profile where email = 'noura@demo.ae'")).rowCount);
     if (already) console.log('demo data already there'); else { await db.owner((q) => q(sql)); console.log('demo company loaded: sign in as noura@demo.ae (admin), karim@demo.ae, dana@demo.ae, maya@demo.ae ...'); }
   } else if (cmd === 'create-company') {

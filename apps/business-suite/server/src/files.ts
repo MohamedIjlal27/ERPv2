@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync } from 'node:fs';
 import { unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
-import { HttpError } from '../../supabase/functions/_shared/handlers.ts';
+import { HttpError } from './shared/handlers.ts';
 import type { Actor, Db } from './db.ts';
 import { runRpc, type Catalog } from './query.ts';
 

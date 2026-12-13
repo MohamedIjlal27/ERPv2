@@ -1,15 +1,15 @@
 import { fakeLlm, type LlmAdapter } from '@/core/scoring';
-import { makeSupabaseApi } from '../supabase/crm';
-import { SbCtx } from '../supabase/ctx';
-import { makeSupabaseAccounting, makeSupabaseManufacturing, makeSupabaseMarketing, makeSupabaseProjects, makeSupabasePurchasing, makeSupabaseWarehouses, makeSupabaseAssets, makeSupabaseBank, makeSupabaseInvoicing, makeSupabaseEsign } from '../supabase/books';
-import { makeSupabaseDesk, makeSupabasePortal } from '../supabase/desk';
-import { makeSupabaseHr } from '../supabase/hr';
-import { makeSupabaseShop } from '../supabase/shop';
-import type { Sb, SbError, SbFiles, SbQuery, SbResult } from '../supabase/types';
+import { makeSqlApi } from '../api/crm';
+import { SbCtx } from '../api/ctx';
+import { makeSqlAccounting, makeSqlManufacturing, makeSqlMarketing, makeSqlProjects, makeSqlPurchasing, makeSqlWarehouses, makeSqlAssets, makeSqlBank, makeSqlInvoicing, makeSqlEsign } from '../api/books';
+import { makeSqlDesk, makeSqlPortal } from '../api/desk';
+import { makeSqlHr } from '../api/hr';
+import { makeSqlShop } from '../api/shop';
+import type { Sb, SbError, SbFiles, SbQuery, SbResult } from '../api/types';
 
 /**
  * The data layers on the business-suite Node server (server/). The server speaks the same small query format the adapter already uses,
- * so the CRM, HR and shop code is shared with the Supabase layer. The sign-in token is kept in the browser (localStorage) on the web.
+ * so the CRM, HR and shop code is shared with the SQL adapter. The sign-in token is kept in the browser (localStorage) on the web.
  */
 const KEY = 'bs:server:token';
 const store = {
@@ -90,5 +90,5 @@ export function makeServerSb(baseUrl: string, fetchImpl: typeof fetch = (...a) =
 
 export function createServerKit(baseUrl = process.env.EXPO_PUBLIC_API_URL ?? '') {
   const client = makeServerSb(baseUrl); let llm: LlmAdapter = fakeLlm; const ctx = new SbCtx(client);
-  return { api: makeSupabaseApi(ctx, () => llm), hr: makeSupabaseHr(ctx), shop: makeSupabaseShop(ctx), desk: makeSupabaseDesk(ctx), purchasing: makeSupabasePurchasing(ctx), accounting: makeSupabaseAccounting(ctx), manufacturing: makeSupabaseManufacturing(ctx), warehouses: makeSupabaseWarehouses(ctx), assets: makeSupabaseAssets(ctx), bank: makeSupabaseBank(ctx), invoicing: makeSupabaseInvoicing(ctx), esign: makeSupabaseEsign(ctx), projects: makeSupabaseProjects(ctx), marketing: makeSupabaseMarketing(ctx), portal: makeSupabasePortal(ctx), setLlm: (a: LlmAdapter) => { llm = a; } };
+  return { api: makeSqlApi(ctx, () => llm), hr: makeSqlHr(ctx), shop: makeSqlShop(ctx), desk: makeSqlDesk(ctx), purchasing: makeSqlPurchasing(ctx), accounting: makeSqlAccounting(ctx), manufacturing: makeSqlManufacturing(ctx), warehouses: makeSqlWarehouses(ctx), assets: makeSqlAssets(ctx), bank: makeSqlBank(ctx), invoicing: makeSqlInvoicing(ctx), esign: makeSqlEsign(ctx), projects: makeSqlProjects(ctx), marketing: makeSqlMarketing(ctx), portal: makeSqlPortal(ctx), setLlm: (a: LlmAdapter) => { llm = a; } };
 }

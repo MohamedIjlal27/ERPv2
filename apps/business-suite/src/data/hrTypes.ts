@@ -26,7 +26,7 @@ export interface Balance { type: LeaveType; balance: number }
 export interface ExpiryRow { employee_id: string; name: string; doc: ExpiryDoc; expires_on: string; days_left: number }
 export type EmployeeInput = Partial<Pick<Employee, 'user_id' | 'manager_id' | 'department_id' | 'position_id' | 'number' | 'name_en' | 'name_ar' | 'work_email' | 'work_phone' | 'mobile' | 'nationality' | 'status' | 'hire_date' | 'end_date' | 'contract_type' | 'probation_end' | 'emergency_name' | 'emergency_phone'>>;
 
-/** What the HR screens use. Same shape for the in-browser demo and (later) Supabase. Every method re-checks rights on the server side. */
+/** What the HR screens use. Same shape for the in-browser demo and the Node server. Every method re-checks rights on the server side. */
 export interface Interview { id: string; application_id: string; scheduled_at: string; interviewer_id: string | null; mode: 'in_person' | 'video' | 'phone'; status: 'scheduled' | 'done' | 'cancelled'; skills: number | null; communication: number | null; culture: number | null; recommendation: 'hire' | 'hold' | 'reject' | null; notes: string }
 export interface Offer { id: string; application_id: string; salary_fils: number; start_date: string; probation_months: number; status: 'draft' | 'sent' | 'accepted' | 'declined' }
 export interface ChecklistTemplate { id: string; name: string; kind: 'onboarding' | 'offboarding'; items: string[] }

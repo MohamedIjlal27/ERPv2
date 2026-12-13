@@ -30,7 +30,7 @@ export function Users() {
       {err ? <Banner tone="danger" body={err} /> : null}
       <RoleEditor roles={roles.data ?? []} onChanged={() => { roles.reload(); users.reload(); }} />
       <DataTable caption={L({ en: 'Users', ar: 'المستخدمون' })} columns={cols} rows={users.data ?? []} rowKey={(u) => u.id} loading={users.loading} />
-      <Text variant="caption" tone="text-muted">{locale === 'ar' ? 'دعوة مستخدمين جدد تتطلب مشروع Supabase الخاص بك.' : 'Inviting new people needs your Supabase project (email invites).'}</Text>
+      <Text variant="caption" tone="text-muted">{locale === 'ar' ? 'دعوة مستخدمين جدد تتطلب خادم Node وقاعدة بيانات PostgreSQL.' : 'Inviting new people needs your Node server project (email invites).'}</Text>
     </Page></Guard>
   );
 }

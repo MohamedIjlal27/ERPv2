@@ -1,5 +1,5 @@
 // The Client the shared handlers (hr-private, payments, ...) expect, backed by the database directly.
-import type { Client, Res } from '../../supabase/functions/_shared/handlers.ts';
+import type { Client, Res } from './shared/handlers.ts';
 import { DbError, type Actor, type Db } from './db.ts';
 import { runRpc, runSpec, type Catalog, type Filter, type Spec } from './query.ts';
 

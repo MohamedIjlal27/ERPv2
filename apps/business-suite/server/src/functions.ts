@@ -1,5 +1,5 @@
-// The server-side functions the app calls (encrypted staff fields, bank file, payments). The logic is the same shared file the Supabase edge functions use.
-import { HttpError, hrPrivate, paymentFake, paymentSession, paymentWebhook, shopSweep, wpsExport, type Deps } from '../../supabase/functions/_shared/handlers.ts';
+// The server-side functions the app calls (encrypted staff fields, bank file, payments). The logic is the same shared file the app calls.
+import { HttpError, hrPrivate, paymentFake, paymentSession, paymentWebhook, shopSweep, wpsExport, type Deps } from './shared/handlers.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { makeClient } from './exec.ts';

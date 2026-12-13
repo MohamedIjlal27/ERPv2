@@ -7,7 +7,6 @@
     "@expo/metro-runtime": "~58.0.17",
     "@kit/crypto": "*",
     "@kit/dates": "*",
-    "@supabase/supabase-js": "^2.120.0",
     "expo": "~58.1.0",
     "expo-constants": "~58.0.16",
     "expo-font": "~58.0.12",
@@ -40,13 +39,12 @@
     "e2e": "playwright test -c playwright.config.ts",
     "tokens": "node replica/design/build-tokens.mjs && cp replica/design/tokens.ts src/ui/tokens.ts",
     "sync:functions": "node scripts/sync-functions.mjs",
-    "e2e:live": "EXPO_PUBLIC_DATA=supabase EXPO_PUBLIC_SUPABASE_URL=https://example.invalid EXPO_PUBLIC_SUPABASE_ANON_KEY=public-anon-placeholder npx expo export --platform web --output-dir dist-live && playwright test -c playwright.live.config.ts",
     "server": "node --experimental-transform-types --disable-warning=ExperimentalWarning server/src/main.ts",
     "server:migrate": "node --experimental-transform-types --disable-warning=ExperimentalWarning server/src/cli.ts migrate",
     "server:demo": "node --experimental-transform-types --disable-warning=ExperimentalWarning server/src/cli.ts demo",
     "server:company": "node --experimental-transform-types --disable-warning=ExperimentalWarning server/src/cli.ts create-company",
     "server:db": "bash server/scripts/dev-db.sh",
     "export:server": "EXPO_PUBLIC_DATA=server npx expo export --platform web --output-dir dist-server",
-    "integration:http": "SUITE_KIT=http bash supabase/tests/integration.sh"
+    "integration:http": "SUITE_KIT=http bash db/tests/integration.sh"
   }
 }

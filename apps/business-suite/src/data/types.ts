@@ -43,7 +43,7 @@ export interface ReportSubscription { id: string; report_id: string; frequency: 
 export interface SavedReport { id: string; name: string; definition: ReportDef; shared: boolean; on_dashboard: boolean; owner_id: string }
 export interface PersonLike { id?: string; first_name: string; last_name: string; email: string; phone: string; mobile: string; company_name?: string }
 
-/** The one interface every screen uses. Two implementations: in-browser fake (demo and tests) and Supabase (calls the SQL functions). */
+/** The one interface every screen uses. Two implementations: in-browser fake (demo and tests) and the Node server over PostgreSQL (calls the SQL functions). */
 import type { AutomationRule, AutomationRun, OutboxRow } from '@/core/automation';
 export type { AutomationRule, AutomationRun, OutboxRow };
 export type AttachParent = 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'hr_document' | 'shop_product' | 'hr_expense';
@@ -56,14 +56,14 @@ export interface FilesApi {
   remove(id: string): Promise<void>;
 }
 export interface DataApi {
-  readonly mode: 'fake' | 'supabase';
+  readonly mode: 'fake' | 'server';
   // session
   demoUsers(): { id: string; name: string; roleName: string; isAdmin: boolean }[];
   signIn(userId: string): Promise<SessionInfo>;
   signOut(): Promise<void>;
   session(): SessionInfo | null;
   subscribe(cb: () => void): () => void;
-  /** real sign-in (only the Supabase implementation has it): a code sent by email */
+  /** real sign-in (only the server implementation has it): a code sent by email */
   auth?: { requestCode(email: string): Promise<void>; verifyCode(email: string, code: string): Promise<SessionInfo>; restore(): Promise<SessionInfo | null> };
   /** files attached to records (demo store in the browser, or the Node server's file store) */
   files?: FilesApi;

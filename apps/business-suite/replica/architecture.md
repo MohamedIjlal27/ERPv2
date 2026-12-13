@@ -10,10 +10,10 @@ gated before it is built.
 |---|---|---|
 | App | **Expo SDK 58 + expo-router, one codebase for web and mobile**, TypeScript strict | same conventions as the other apps in this repo; one team, one language; web is the admin and staff app, Expo is field sales, employee self-service and shop-owner orders |
 | Storefront (Commerce) | same Expo web app, server-rendered output decided at the Commerce gate | search engines need server-rendered pages; static export is enough for the admin, not for a shop |
-| Database | **Postgres on Supabase** | row-level security is the multi-tenant backbone; one database, no microservices |
-| Auth | Supabase Auth (email + magic link; phone OTP later) | you create the project and keys |
+| Database | **PostgreSQL 16+** | row-level security is the multi-tenant backbone; one database, no microservices |
+| Auth | Node server: emailed one-time code, signed JWT | you provide the mail account |
 | Server logic | Postgres functions (rules that must never be bypassed) + a few Edge Functions (inbound email, LLM calls, PSP webhooks) | money, conversion, stage moves and permission checks live next to the data |
-| Files | Supabase Storage with size and type limits | documents, product images, attachments |
+| Files | Node server file store (`FILES_DIR`) with size and type limits | documents, product images, attachments |
 | Payments | PSP adapter, **fake provider** by default, hosted checkout page only | no card data in our code (Commerce) |
 | Email | email adapter with fake provider (send and inbound log) | a real provider needs your account |
 | LLM | LLM adapter with fake provider, off per company by default | swappable, explainable, no personal data leaves without a switch |
@@ -21,17 +21,17 @@ gated before it is built.
 | Hosting | decided at deploy; Vercel or EAS hosting for web, EAS for mobile | deploy stays NOT READY until you supply accounts |
 
 **Data layer pattern.** Screens call one typed `DataApi`. It has an in-browser **fake** implementation (deterministic demo data,
-used by Playwright and demos) and a **Supabase** implementation (calls the SQL functions below). The fake and the SQL implement
-the same rules; both are tested. In this round the fake and the SQL are built and tested; the Supabase client adapter for
+used by Playwright and demos) and a **Node server** implementation (calls the SQL functions below). The fake and the SQL implement
+the same rules; both are tested. In this round the fake and the SQL are built and tested; the SQL client adapter for
 foundation and CRM is written after the SQL stabilises and is unit-tested against a stand-in client, not a live project.
 
 ## 2. Repository layout and isolation
 
 ```
-apps/business-suite/            the app (expo-router): src/app (routes), src/features/<module>, src/data (types, fake, supabase),
+apps/business-suite/            the app (expo-router): src/app (routes), src/features/<module>, src/data (types, fake, api, server),
                                 src/core (pure rules, no React), src/i18n, src/ui (this app's theme and components)
 apps/business-suite/replica/    recon, architecture, design, test, diff, brand, launch, deploy docs (one section per module)
-apps/business-suite/supabase/   migrations, tests, functions
+apps/business-suite/db/   migrations, tests
 packages/crypto                 generic: envelope encryption helper (AES-GCM, key per company), constant-time compare
 packages/dates                  generic: Asia/Dubai clock, business-day ranges, date parsing
 ```
@@ -61,10 +61,10 @@ the app package exists.
 5. **Audit log.** Generic trigger `audit_row()` on all business tables writes `before`/`after` to the append-only `audit_log` (no update or delete for any API
    role). Reads of sensitive fields go through `read_sensitive(object, id, fields)` which logs `action = 'read'` before returning data (used by HR).
 6. **Sensitive data at rest.** `@kit/crypto` encrypts HR salary, ID and visa numbers in the application layer (envelope: a data key per company, wrapped
-   by a key held in Supabase Vault or your KMS; key *names* only in `.env.example`). Database columns hold ciphertext; search uses a keyed hash where needed.
+   by a key held in your key vault or KMS; key *names* only in `.env.example`). Database columns hold ciphertext; search uses a keyed hash where needed.
 7. **PDPL.** `consent` rows prove who agreed to what and when and can be withdrawn; `deletion_request` drives the subject-request flow: anonymise personal fields,
    keep what the law requires (audit entries, financial records) with the identity removed.
-8. **No secrets in clients.** Only the Supabase anon key reaches a client. Service-role and LLM/PSP/email keys exist only in Edge Functions.
+8. **No secrets in clients.** Only the signed-in person's token reaches a client. Database, LLM, PSP and email keys exist only on the Node server.
 
 ## 4. Schema
 
@@ -109,7 +109,7 @@ one open attendance per employee; every sensitive read goes through `read_sensit
 
 ## 5. API surface (CRM and foundation in detail; others at their gates)
 
-All callable by signed-in users through Supabase; **who** is enforced inside the function by `has_perm`/`can_see`. "RPC" = Postgres function exposed through PostgREST.
+All callable by signed-in users through the Node server;
 
 | call | what it does | who | input → output | flow |
 |---|---|---|---|---|
@@ -165,11 +165,11 @@ Milestones list tables, routes and screens per module in `features.csv`; `parity
 | One company per user in v1 | yes | multi-company switcher (agency model) |
 | Commerce storefront in the same Expo web app | yes, with server output chosen at its gate | separate Next.js storefront |
 | Field security via views and triggers | yes | an API layer in Edge Functions (more control, more code) |
-| Supabase adapter written after the SQL stabilises | yes | write it first and test only against a live project (rejected: needs your account) |
+| SQL adapter written after the SQL stabilises | yes | write it first and test only against a live project (rejected: needs your account) |
 
 ## 9. Summary
 
-- Stack in one line: Expo + expo-router (web and mobile), Supabase Postgres with RLS and Postgres functions, fake adapters for email, LLM and payments.
+- Stack in one line: Expo + expo-router (web and mobile), PostgreSQL with RLS and Postgres functions behind a Node server, fake adapters for email, LLM and payments.
 - Tables: 11 foundation + 23 CRM now; about 25 Commerce and 27 HR designed. Routes: 17 RPC or function groups for foundation and CRM.
 - Riskiest parts: field-level security that reports and exports cannot bypass; the reports and forecast engine; sensitive-HR-data handling when HR is built.
 - Next: `/replica-design`.

@@ -2,8 +2,8 @@
   "cli": { "version": ">= 12.0.0", "appVersionSource": "remote" },
   "build": {
     "development": { "developmentClient": true, "distribution": "internal" },
-    "preview": { "distribution": "internal", "env": { "EXPO_PUBLIC_DATA": "supabase" } },
-    "production": { "autoIncrement": true, "env": { "EXPO_PUBLIC_DATA": "supabase" } }
+    "preview": { "distribution": "internal", "env": { "EXPO_PUBLIC_DATA": "server" } },
+    "production": { "autoIncrement": true, "env": { "EXPO_PUBLIC_DATA": "server" } }
   },
   "submit": { "production": {} }
 }

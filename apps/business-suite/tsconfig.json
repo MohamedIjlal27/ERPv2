@@ -15,8 +15,8 @@
     "src/**/*.tsx",
     "e2e/**/*.ts",
     "*.ts",
-    "supabase/functions/_shared/handlers.ts",
-    "supabase/functions/_shared/wps.ts",
-    "supabase/functions/_shared/crypto.ts"
+    "server/src/shared/handlers.ts",
+    "server/src/shared/_shared/wps.ts",
+    "server/src/shared/crypto.ts"
   ]
 }

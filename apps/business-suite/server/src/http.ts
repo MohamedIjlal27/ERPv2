@@ -1,7 +1,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize } from 'node:path';
-import { HttpError } from '../../supabase/functions/_shared/handlers.ts';
+import { HttpError } from './shared/handlers.ts';
 import { Auth, AuthError } from './auth.ts';
 import type { Config } from './config.ts';
 import { Db, DbError } from './db.ts';

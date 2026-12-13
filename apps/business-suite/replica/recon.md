@@ -17,7 +17,7 @@ no "HAPPY Agent" app in this repository, so I could not check it. The layout is 
 `apps/business-suite` fits with no move.
 
 **What has not been touched.** No existing file was modified. Only `apps/business-suite/replica/` was created. I did
-**not** yet add `apps/business-suite/package.json`, the root `suite:*` scripts or the Supabase project folder: adding a
+**not** yet add `apps/business-suite/package.json`, the root `suite:*` scripts or the database folder: adding a
 workspace package changes how `npm install` resolves for the whole monorepo, which is a risk with nothing to build
 yet. They are the first step after you say "continue".
 
@@ -407,7 +407,7 @@ If you would rather lead with what is most distinctive for UAE buyers, HR before
 2. Gratuity, WPS and VAT-on-quote/invoice wording come from secondary sources. They stay stubs until your lawyer and accountant confirm the rules.
 3. Brand and name for the suite are still to do (replica-brand). Vendor names appear only in these internal docs.
 4. Commerce hosted checkout needs a PSP of your choice; only the adapter and a fake provider are built.
-5. Each module needs its own Supabase project/schema; I have not created or used any account.
+5. Each module needs its own database schema; I have not created or used any account.
 
 ## 9. Output summary
 
