@@ -14,7 +14,7 @@ describe('module gate (demo): a module off on every channel is closed for data',
   it('blocks CRM data for everybody, including the administrator, and reopens', async () => {
     const api = gateCore(fakeApi); await api.signIn('u-noura'); expect((await api.list('lead')).length).toBeGreaterThan(0);
     await api.setCompanyModule('crm', { web: false, mobile: true, desktop: true }); expect((await api.list('lead')).length).toBeGreaterThan(0);   // one channel off: still open
-    await api.setCompanyModule('crm', OFF); expect(await code(api.list('lead'))).toBe('FORBIDDEN'); expect(await code(api.create('lead', { first_name: 'No', last_name: 'Way' }))).toBe('FORBIDDEN'); expect(await code(api.inbox.threads())).toBe('FORBIDDEN');
+    await api.setCompanyModule('crm', OFF); expect(await code(api.list('lead'))).toBe('FORBIDDEN'); expect(await code(api.create('lead', { first_name: 'No', last_name: 'Way' }))).toBe('FORBIDDEN'); expect(await code(api.inbox.threads())).toBe('FORBIDDEN'); expect(await code(api.stages())).toBe('FORBIDDEN'); expect(await code(api.teams())).toBe('FORBIDDEN'); expect(await code(api.layouts())).toBe('FORBIDDEN');
     expect(await code(api.roles())).toBe('OK');   // setup and people stay reachable so the switch can be flipped back
     await api.setCompanyModule('crm', { web: true, mobile: true, desktop: true }); expect((await api.list('lead')).length).toBeGreaterThan(0);
   });

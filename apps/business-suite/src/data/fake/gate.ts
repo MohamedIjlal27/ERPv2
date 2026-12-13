@@ -13,6 +13,6 @@ export function gate<T extends object>(target: T, pick: Pick, nested: Record<str
     },
   });
 }
-const CRM_FLAT = /^(list|get|timeline|quoteLines|create|update|remove|convertLead|moveStage|saveQuote|setQuoteStatus|logActivity|addNote|duplicates|forecast|runReport|reports|saveReport|deleteReport|importValidate|importCommit|exportCsv|scoreLead|suggestions|stages|.*Tag|tags|recordTags|.*Segment.*|segments|.*Duplicate.*|.*Merge.*|merges|.*Approval.*|approvals)$/;
+const CRM_FLAT = /^(list|get|timeline|quoteLines|create|update|remove|convertLead|moveStage|saveQuote|setQuoteStatus|logActivity|addNote|duplicates|forecast|runReport|reports|saveReport|deleteReport|importValidate|importCommit|exportCsv|scoreLead|suggestions|stages|saveStage|deleteStage|reorderStage|assignmentRules|.*AssignmentRule|teams|saveTeam|setTeamMembers|deleteTeam|layouts|saveLayout|deleteLayout|customFields|saveCustomField|deleteCustomField|.*Dashboard.*|.*Quota.*|.*Tag|tags|recordTags|.*Segment.*|segments|.*Duplicate.*|.*Merge.*|merges|.*Approval.*|approvals)$/;
 /** the main API mixes CRM calls with sign-in, people and setup calls; only the CRM ones are gated */
 export const gateCore = <T extends object>(api: T): T => gate(api, (m) => (CRM_FLAT.test(m) ? 'crm' : null), { loyalty: 'crm', inbox: 'crm', outreach: 'crm', collab: 'crm', automation: 'crm', platform: 'crm', studio: 'crm', booking: 'crm' });

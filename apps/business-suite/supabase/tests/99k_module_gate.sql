@@ -55,3 +55,22 @@ select t_eq((select count(*) from api_key_v where name = 'Gate key')::int, 1, 'r
 reset role; set role anon;
 select t_eq(jsonb_typeof(shop_catalog('gate-shop') -> 'categories'), 'array', 'reopened: the storefront is served again');
 select t_eq(jsonb_typeof(api_leads((select v from ids where k = 'key'))), 'array', 'reopened: key reads work again');
+-- the view families with a trailing underscore, and the shared setup screens
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', :'admin', false);
+select t_eq((select count(*) from leave_type_v)::int > 0, true, 'open: leave types are visible');
+select t_eq((select count(*) from stage_def)::int > 0, true, 'open: pipeline stages are visible');
+select t_eq((select count(*) from page_layout_v)::int >= 0, true, 'open: layouts readable');
+select admin_set_module('hr', false, false, false); select admin_set_module('crm', false, false, false);
+select t_eq((select count(*) from leave_type_v)::int, 0, 'closed: leave types are hidden');
+select t_eq((select count(*) from shop_order_v)::int >= 0, true, 'shop is untouched by these');
+select t_eq((select count(*) from msg_thread_v)::int, 0, 'closed: inbox threads are hidden');
+select t_eq((select count(*) from stage_def)::int, 0, 'closed: pipeline stages are hidden');
+select t_eq((select count(*) from assignment_rule)::int, 0, 'closed: assignment rules are hidden');
+select t_eq((select count(*) from team_v)::int, 0, 'closed: teams are hidden');
+select t_raises($$select stage_save(null, '{"name_en":"X","name_ar":"X","position":99,"probability":10}'::jsonb)$$, 'FORBIDDEN', 'closed: stages cannot be edited');
+select t_raises($$select team_save(null, 'Gate team', true)$$, 'FORBIDDEN', 'closed: teams cannot be created');
+select t_eq((select count(*) from app_role)::int > 0, true, 'roles stay reachable');
+select admin_set_module('hr', true, true, true); select admin_set_module('crm', true, true, true);
+select t_eq((select count(*) from stage_def)::int > 0, true, 'reopened: stages are back');
+select t_eq((select count(*) from leave_type_v)::int > 0, true, 'reopened: leave types are back');
