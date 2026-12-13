@@ -57,7 +57,7 @@ export const fakeCollab: CollabApi = {
   async openDm(uid) {
     const h = need('create'); const me = h.userId(); if (uid === me || !h.userExists(uid)) throw new ApiError('NOT_FOUND');
     const f = h.gr.collab.channels.find((c) => c.kind === 'dm' && c.member_ids.includes(me) && c.member_ids.includes(uid)); if (f) return f.id;
-    const c = { id: h.id('cc'), name: '', kind: 'dm' as const, last_at: h.now(), member_ids: [me, uid], reads: { [me]: h.now(), [uid]: h.now() } }; h.gr.collab.channels.push(c); h.done(); return c.id;
+    const c = { id: h.id('cc'), name: '', kind: 'dm' as const, last_at: h.now(), member_ids: [me, uid], reads: { [me]: h.now() } }; h.gr.collab.channels.push(c); h.done(); return c.id;
   },
   async chatMessages(cid) { const h = need('read'); chan(h, cid); return structuredClone(h.gr.collab.chat.filter((x) => x.channel_id === cid)); },
   async send(cid, body) {
