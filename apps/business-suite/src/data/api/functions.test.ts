@@ -15,6 +15,7 @@ describe('server function shared code', () => {
   it('the field-encryption copy is identical to the shared package (run `npm run sync:functions` after changing it)', () => {
     expect(file('../../../server/src/shared/crypto.ts')).toBe(file('../../../../../packages/crypto/src/index.ts'));
     expect(file('../../../server/src/shared/card.ts')).toBe(file('../../core/card.ts'));
+    expect(file('../../../server/src/shared/pdf.ts')).toBe(file('../../core/pdf.ts'));
   });
   it('the salary-file builder gives the same file and the same problems as the app one', () => {
     const line = { labour_card: '12345678901234', bank_routing: '123456789', iban: 'AE07 0331 2345 6789 0123 456', basic_fils: 1_000_000, allowances_fils: 200_000, deductions_fils: 50_000, unpaid_days: 1 };

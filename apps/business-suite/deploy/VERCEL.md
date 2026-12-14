@@ -31,3 +31,14 @@ A serverless function cannot keep timers, so Vercel Cron (or any outside schedul
 
 ## Test it without Vercel
 `npm run vercel-build -w business-suite` builds everything; `bash scripts/e2e-server.sh` runs the whole UI against the server and a real PostgreSQL.
+
+## Provider settings added with the demo screens
+
+All of these are optional; without them the stand-ins run.
+
+- `INBOUND_EMAIL_SECRET` – shared secret your mail provider sends as `x-inbound-secret` when it posts replies to `/functions/email-inbound`.
+- `PSP_PROVIDER=relay`, `PSP_API_URL`, `PSP_API_KEY` – payment through your own relay.
+- `OCR_*` – business-card reading service.
+- `WEBHOOKS_LIVE=1` – really deliver webhooks (otherwise they are only logged).
+- Jobs `sms-dispatch`, `push-dispatch`, `integration-dispatch`, `abandoned-carts` run from the same `/api/cron` call.
+- In the app: Platform > Integrations has a "Send for real" switch per connection; keep it off until the provider is connected.

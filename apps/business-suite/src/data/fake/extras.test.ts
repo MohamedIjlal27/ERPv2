@@ -1,15 +1,26 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { fakeApi, resetDb } from './index';
 import { fakeExtras as x, resetExtras } from './extras';
+import { fakeShop, resetShop } from './shop';
+
+const NOW = new Date('2026-12-05T08:00:00Z');
+const code = async (p: Promise<unknown>) => { try { await p; return 'OK'; } catch (e) { return (e as { code?: string }).code ?? String(e); } };
+beforeEach(async () => { resetDb(NOW); resetShop(NOW); resetExtras(); await fakeApi.signIn('u-maya'); });
 
 describe('demo extras', () => {
-  beforeEach(resetExtras);
-  it('saved views replace by name; reviews wait for approval and then count in the average; wishlist toggles', async () => {
-    await x.saveView({ object: 'lead', name: 'A', config: { q: '1' } }); await x.saveView({ object: 'lead', name: 'A', config: { q: '2' } }); expect((await x.savedViews('lead'))).toHaveLength(1);
-    const r = await x.addReview('p1', 4, 'ok', ''); expect((await x.publicReviews('s', 'p1')).count).toBe(0); await x.moderateReview(r, 'approved'); expect(await x.publicReviews('s', 'p1')).toMatchObject({ count: 1, average: 4 });
-    await expect(x.addReview('p1', 5, '', '')).rejects.toMatchObject({ code: 'ALREADY_REVIEWED' }); expect(await x.toggleWishlist('p1')).toBe(true); expect(await x.toggleWishlist('p1')).toBe(false);
+  it('views: shared ones are for administrators and others see them; reviews wait for approval and then count; wishlist and recent keep names', async () => {
+    expect(await code(x.saveView({ object: 'lead', name: 'Team', config: {}, shared: true }))).toBe('FORBIDDEN');
+    await x.saveView({ object: 'lead', name: 'A', config: { q: '1' } }); await x.saveView({ object: 'lead', name: 'A', config: { q: '2' } }); expect((await x.savedViews('lead')).filter((v) => v.name === 'A')).toHaveLength(1); expect((await x.savedViews('lead')).some((v) => v.shared)).toBe(true);
+    const p = (await fakeShop.catalog('gulf-trading')).products[0]!; const before = (await x.publicReviews('s', p.id)).count; const r = await x.addReview(p.id, 4, 'ok', ''); expect((await x.publicReviews('s', p.id)).count).toBe(before);
+    await x.moderateReview(r, 'approved'); expect((await x.publicReviews('s', p.id)).count).toBe(before + 1); expect(await code(x.addReview(p.id, 5, '', ''))).toBe('ALREADY_REVIEWED'); expect(await code(x.addReview(p.id, 9, '', ''))).toBe('INVALID_INPUT');
+    expect(await x.toggleWishlist(p.id)).toBe(true); expect((await x.wishlist())[0]!.name_en).toBe(p.name_en); expect(await x.toggleWishlist(p.id)).toBe(false); await x.addRecent(p.id); expect(await x.recent()).toHaveLength(1);
   });
-  it('forecast overrides total per person and need a reason; a card is read from text', async () => {
-    await x.forecastAdjust('u1', '2026-Q4', 1000, 'slip'); await x.forecastAdjust('u1', '2026-Q4', -300, 'lost one'); expect(await x.forecastAdjusted('2026-Q4')).toEqual([{ user_id: 'u1', delta_fils: 700, changes: 2 }]);
-    await expect(x.forecastAdjust('u1', '2026-Q4', 5, 'x')).rejects.toMatchObject({ code: 'INVALID_INPUT' }); expect((await x.scanCard({ text: 'Omar Said\nomar@said.ae' })).email).toBe('omar@said.ae'); await expect(x.scanCard({})).rejects.toMatchObject({ code: 'NO_TEXT' });
+  it('forecast overrides: administrators add them, with a reason; a card is read from text; an email is logged and an opted-out person is refused', async () => {
+    const me = fakeApi.session()!; expect(await code(x.forecastAdjust(me.user.id, '2026-Q4', 100, 'slip'))).toBe('FORBIDDEN');
+    await fakeApi.signIn('u-noura'); const rep = fakeApi.demoUsers().find((u) => !u.isAdmin)!; const b0 = (await x.forecastAdjusted('2026-Q4')).find((a) => a.user_id === rep.id) ?? { delta_fils: 0, changes: 0 }; await x.forecastAdjust(rep.id, '2026-Q4', 1000, 'slip'); await x.forecastAdjust(rep.id, '2026-Q4', -300, 'lost one'); expect((await x.forecastAdjusted('2026-Q4')).find((a) => a.user_id === rep.id)).toMatchObject({ delta_fils: b0.delta_fils + 700, changes: b0.changes + 2 });
+    expect(await code(x.forecastAdjust(rep.id, '2026-Q4', 5, 'x'))).toBe('INVALID_INPUT'); expect((await x.scanCard({ text: 'Omar Said\nomar@said.ae' })).email).toBe('omar@said.ae'); expect(await code(x.scanCard({}))).toBe('NO_TEXT');
+    const c = (await fakeApi.list('contact'))[0]!; await x.sendEmail('contact', c.id as string, 'a@b.ae', 'Hello', 'Body'); expect((await fakeApi.timeline('contact', c.id as string)).emails.some((e) => e.subject === 'Hello' && e.direction === 'out')).toBe(true);
+    await fakeApi.update('contact', c.id as string, { email_opt_out: true }, Number(c.version)); expect(await code(x.sendEmail('contact', c.id as string, 'a@b.ae', 'Hi', 'x'))).toBe('EMAIL_OPT_OUT'); expect(await x.simulateInbound('nobody@x.ae', 'Hi', 'x')).toBe('unmatched');
   });
+  it('a quote PDF is a real PDF', async () => { const q = (await fakeApi.list('quote'))[0]; if (!q) return; const f = await x.quotePdf(q.id as string); expect(atob(f.base64).startsWith('%PDF-1.4')).toBe(true); });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makePdf } from '../src/pdf.ts';
+import { makePdf } from '../src/shared/pdf.ts';
 import { makeProviders, parseCard, slackText } from '../src/providers.ts';
 import { hmacHex, isPrivateAddress } from '../src/webhooks.ts';
 import { renderAbandonedCart, renderCrmEmail } from '../src/emails.ts';
@@ -14,7 +14,7 @@ describe('business card parsing', () => {
 });
 describe('pdf', () => {
   it('writes a valid multi-page file with a correct xref and Latin-only text', () => {
-    const lines = Array.from({ length: 120 }, (_, i) => ({ text: `Line ${i} مرحبا (x)`, right: 'AED 1.00' })); const b = makePdf('Quote', lines).toString('latin1');
+    const lines = Array.from({ length: 120 }, (_, i) => ({ text: `Line ${i} مرحبا (x)`, right: 'AED 1.00' })); const b = Buffer.from(makePdf('Quote', lines)).toString('latin1');
     expect(b.startsWith('%PDF-1.4')).toBe(true); expect(b.trimEnd().endsWith('%%EOF')).toBe(true); expect(b.match(/\/Type \/Page /g)!.length).toBeGreaterThan(1);
     const start = Number(/startxref\n(\d+)/.exec(b)![1]); expect(b.slice(start, start + 4)).toBe('xref'); expect(b).toContain('Line 5 ?????'); expect(b).toContain('\\(x\\)');
   });

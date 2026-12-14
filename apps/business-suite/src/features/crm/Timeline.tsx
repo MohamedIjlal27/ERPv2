@@ -4,7 +4,7 @@ import { outbox } from '../offline';
 import { View } from 'react-native';
 import { CalendarClock, Mail, MessageSquare, Phone, StickyNote, Workflow } from 'lucide-react-native';
 import { addDays, dubaiDate } from '@kit/dates';
-import { api, type Row } from '@/data';
+import { api, extras, type Row } from '@/data';
 import { useI18n } from '@/i18n';
 import { Badge, Banner, Button, Card, Checkbox, Dialog, EmptyState, Row as HRow, Select, Stack, Text, TextField, useTheme } from '@/ui';
 import { useErrorText, useLoad, useLookups } from '../common';
@@ -35,9 +35,26 @@ export function ActivityDialog({ type, id, initialKind = 'call', onClose, onDone
   );
 }
 
+/** Write an email from a record: it is logged on the record and queued for the mail sender (the demo only logs it). */
+export function EmailDialog({ type, id, onClose, onDone }: { type: Rel; id: string; onClose: () => void; onDone: () => void }) {
+  const { L } = useI18n(); const errText = useErrorText(); const rec = useLoad(() => api.get(type as never, id).catch(() => null), [type, id]);
+  const [to, setTo] = useState(''); const [subject, setSubject] = useState(''); const [body, setBody] = useState(''); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const email = String((rec.data as Row | null)?.email ?? ''); const addr = to || email;
+  const send = async () => { setBusy(true); setErr(null); try { await extras.sendEmail(type as never, id, addr.trim(), subject, body); onDone(); } catch (e) { setErr(errText(e)); } finally { setBusy(false); } };
+  return (
+    <Dialog title={L({ en: 'Send an email', ar: 'إرسال بريد إلكتروني' })} onClose={onClose} size="sm" footer={<><Button variant="ghost" label={L({ en: 'Cancel', ar: 'إلغاء' })} onPress={onClose} /><Button label={L({ en: 'Send', ar: 'إرسال' })} onPress={send} loading={busy} disabled={!addr.trim() || !subject.trim() || !body.trim()} testID="email-send" /></>}>
+      {err ? <Banner tone="danger" body={err} /> : null}
+      <TextField label={L({ en: 'To', ar: 'إلى' })} value={addr} onChangeText={setTo} ltr inputMode="email" />
+      <TextField label={L({ en: 'Subject', ar: 'الموضوع' })} value={subject} onChangeText={setSubject} required testID="email-subject" />
+      <TextField label={L({ en: 'Message', ar: 'الرسالة' })} value={body} onChangeText={setBody} multiline testID="email-body" />
+      <Text variant="caption" tone="text-muted">{L({ en: 'People who opted out of email cannot be written to. The message is kept on this record.', ar: 'لا يمكن مراسلة من ألغى الاشتراك بالبريد. تُحفظ الرسالة في هذا السجل.' })}</Text>
+    </Dialog>
+  );
+}
+
 export function Timeline({ type, id }: { type: Rel; id: string }) {
   const { L, dateTime, money, locale } = useI18n(); const { c } = useTheme(); const { session } = useSession(); const errText = useErrorText(); const lk = useLookups();
-  const t = useLoad(() => api.timeline(type, id), [type, id]);
+  const t = useLoad(() => api.timeline(type, id), [type, id]); const [mailing, setMailing] = useState(false);
   const [dialog, setDialog] = useState<null | string>(null); const [note, setNote] = useState(''); const [err, setErr] = useState<string | null>(null);
   const can = !!session?.can.activity?.create;
   const items = [
@@ -53,6 +70,7 @@ export function Timeline({ type, id }: { type: Rel; id: string }) {
       {can ? <HRow gap={2} wrap>
         <Button size="sm" variant="secondary" icon={<Phone size={14} color={c.text} />} label={L({ en: 'Log a call', ar: 'تسجيل مكالمة' })} onPress={() => setDialog('call')} />
         <Button size="sm" variant="secondary" icon={<StickyNote size={14} color={c.text} />} label={L({ en: 'New task', ar: 'مهمة جديدة' })} onPress={() => setDialog('task')} />
+        {type !== 'quote' ? <Button size="sm" variant="secondary" icon={<Mail size={14} color={c.text} />} label={L({ en: 'Send an email', ar: 'إرسال بريد' })} onPress={() => setMailing(true)} testID="email-open" /> : null}
         <Button size="sm" variant="secondary" icon={<CalendarClock size={14} color={c.text} />} label={L({ en: 'Log a meeting', ar: 'تسجيل اجتماع' })} onPress={() => setDialog('meeting')} />
       </HRow> : null}
       {can ? <Card><Stack gap={2}><TextField label={L({ en: 'Add a note', ar: 'إضافة ملاحظة' })} value={note} onChangeText={setNote} multiline /><Button size="sm" label={L({ en: 'Save note', ar: 'حفظ الملاحظة' })} onPress={addNote} disabled={!note.trim()} /></Stack></Card> : null}
@@ -75,6 +93,7 @@ export function Timeline({ type, id }: { type: Rel; id: string }) {
           return <Card key={`h-${i.h.id}`}><HRow gap={3}><Workflow size={18} color={c['text-muted']} /><View style={{ flex: 1 }}><Text>{from ? `${locale === 'ar' ? from.name.ar : from.name.en} → ` : L({ en: 'Created in ', ar: 'أُنشئت في ' })}<Text weight="600">{st ? (locale === 'ar' ? st.name.ar : st.name.en) : ''}</Text></Text><Text variant="caption" tone="text-muted">{dateTime(i.h.at)}{typeof i.h.amount === 'number' ? ` · ${money(i.h.amount)}` : ''}</Text></View></HRow></Card>;
         })}
       </View>
+      {mailing ? <EmailDialog type={type} id={id} onClose={() => setMailing(false)} onDone={() => { setMailing(false); t.reload(); }} /> : null}
       {dialog ? <ActivityDialog type={type} id={id} initialKind={dialog} onClose={() => setDialog(null)} onDone={() => setDialog(null)} /> : null}
     </Stack>
   );

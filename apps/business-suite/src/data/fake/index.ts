@@ -837,6 +837,23 @@ export function crmHost() {
   return { linkEnabled: () => db.company.settings.commerce_crm_link === true, contacts: () => fakeApi.list('contact'), contactName: (id: string) => { const c = db.contacts.find((x) => x.id === id); return c ? [c.first_name, c.last_name].filter(Boolean).join(' ') : ''; } };
 }
 
+/** the demo's mail log: a sent email is logged on the record (refused when the person opted out); an inbound one is matched to a contact or lead by its sender address */
+export function emailHost() {
+  const rec = (type: string, rid: string) => (type === 'lead' ? db.leads : type === 'contact' ? db.contacts : type === 'account' ? db.accounts : db.opportunities).find((x) => x.id === rid) as { email_opt_out?: boolean } | undefined;
+  return {
+    sent(type: string, rid: string, to: string, subject: string, body: string): string {
+      const r = rec(type, rid); if (!r) throw new ApiError('NOT_FOUND'); if (r.email_opt_out) throw new ApiError('EMAIL_OPT_OUT');
+      const me = db.users.find((u) => u.id === db.session); const row = { id: id('em'), company_id: db.company.id, related_type: type, related_id: rid, direction: 'out', from_addr: me?.email ?? '', to_addr: to, subject, body, message_id: id('mid'), at: nowIso(), matched: true };
+      db.emails.push(row as never); save(); return row.id;
+    },
+    inbound(from: string, subject: string, body: string): 'matched' | 'unmatched' {
+      const f = from.trim().toLowerCase(); const c = db.contacts.find((x) => x.email.toLowerCase() === f); const l = c ? undefined : db.leads.find((x) => x.email.toLowerCase() === f);
+      const hit = c ? { t: 'contact', i: c.id } : l ? { t: 'lead', i: l.id } : null;
+      db.emails.push({ id: id('em'), company_id: db.company.id, related_type: hit?.t ?? null, related_id: hit?.i ?? null, direction: 'in', from_addr: f, to_addr: '', subject, body, message_id: id('mid'), at: nowIso(), matched: !!hit } as never); save(); return hit ? 'matched' : 'unmatched';
+    },
+  };
+}
+
 /** what marketing needs from the CRM side: everyone with an email who has active marketing consent and has not opted out (the demo's equivalent of the database function) */
 export function marketingFeed() {
   const consented = (type: 'lead' | 'contact', rid: string) => db.consents.some((c) => c.subject_type === type && c.subject_id === rid && c.purpose === 'marketing' && c.granted && !c.withdrawn_at);

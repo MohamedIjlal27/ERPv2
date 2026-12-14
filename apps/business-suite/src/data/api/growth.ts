@@ -85,8 +85,9 @@ export function growthApis(ctx: SbCtx) {
     async applyTerritories() { return ctx.write(() => ctx.rpc<number>('territory_apply', {})); },
   };
   const platform: PlatformApi = {
-    async integrations() { ctx.me(); return ctx.q<IntegrationRow[]>(sb.from('integration_v').select('provider,account,connected_at,last_sync_at,synced').order('provider')); },
+    async integrations() { ctx.me(); return ctx.q<IntegrationRow[]>(sb.from('integration_v').select('provider,account,connected_at,last_sync_at,synced,live').order('provider')); },
     async connect(provider, account) { await ctx.write(() => ctx.rpc('integration_connect', { p_provider: provider, p_account: account })); },
+    async setLive(provider, live) { await ctx.write(() => ctx.rpc('integration_set_live', { p_provider: provider, p_live: live })); },
     async disconnect(provider) { await ctx.write(() => ctx.rpc('integration_disconnect', { p_provider: provider })); },
     async sync(provider) { return ctx.write(() => ctx.rpc<number>('integration_sync', { p_provider: provider })); },
     async sms() { ctx.me(); return ctx.q<SmsRow[]>(sb.from('sms_message_v').select('id,to_phone,body,status,error,ref_type,ref_id,created_by,created_at').order('created_at', { ascending: false }).limit(100)); },

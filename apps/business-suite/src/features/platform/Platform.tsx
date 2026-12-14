@@ -3,7 +3,7 @@ import { Platform as RNPlatform, View } from 'react-native';
 import { api, type Provider } from '@/data';
 import { MCP_TOOLS, PROVIDERS } from '@/core/platform';
 import { useI18n } from '@/i18n';
-import { Badge, Banner, Button, Card, DeniedState, Row as HRow, Select, Stack, Tabs, Text, TextField } from '@/ui';
+import { Badge, Banner, Button, Card, Checkbox, DeniedState, Row as HRow, Select, Stack, Tabs, Text, TextField } from '@/ui';
 import { Page, useErrorText, useLoad } from '../common';
 
 type Tab = 'hub' | 'sms' | 'backup' | 'sandbox' | 'mcp';
@@ -31,7 +31,7 @@ function Hub({ admin }: { admin: boolean }) {
       {PROVIDERS.map((p) => { const c = list.data?.find((x) => x.provider === p.id); const name = L(p); return (
         <Card key={p.id} style={{ gap: 6 }}><HRow gap={2} wrap><View style={{ flex: 1, minWidth: 220 }}><Text weight="600">{name}</Text><Text variant="caption" tone="text-muted">{L(p.hint)}</Text></View><Badge tone={c ? 'success' : 'neutral'} label={c ? L({ en: 'Connected', ar: 'متصل' }) : L({ en: 'Not connected', ar: 'غير متصل' })} /></HRow>
           {c ? <HRow gap={2} wrap><Text tone="text-muted">{c.account} · {c.last_sync_at ? `${L({ en: 'last sync', ar: 'آخر مزامنة' })} ${dateTime(c.last_sync_at)}` : L({ en: 'never synced', ar: 'لم تتم المزامنة' })} · {c.synced} {L({ en: 'records', ar: 'سجل' })}</Text>
-            {admin ? <><Button size="sm" variant="secondary" label={L({ en: 'Sync now', ar: 'زامن الآن' })} accessibilityLabel={`${L({ en: 'Sync now', ar: 'زامن الآن' })} ${name}`} onPress={() => void b.run(async () => { const n = await api.platform.sync(p.id); b.setMsg(L({ en: `${n} records exchanged (stand-in).`, ar: `تم تبادل ${n} سجل (تجريبي).` })); })} /><Button size="sm" variant="ghost" label={L({ en: 'Disconnect', ar: 'افصل' })} accessibilityLabel={`${L({ en: 'Disconnect', ar: 'افصل' })} ${name}`} onPress={() => void b.run(() => api.platform.disconnect(p.id))} /></> : null}</HRow>
+            {admin ? <><Checkbox label={L({ en: 'Send for real (needs your provider)', ar: 'أرسل فعليًا (يحتاج مزودك)' })} checked={c.live === true} onChange={(v) => void b.run(async () => { await api.platform.setLive(p.id, v); })} /><Button size="sm" variant="secondary" label={L({ en: 'Sync now', ar: 'زامن الآن' })} accessibilityLabel={`${L({ en: 'Sync now', ar: 'زامن الآن' })} ${name}`} onPress={() => void b.run(async () => { const n = await api.platform.sync(p.id); b.setMsg(L({ en: `${n} records exchanged (stand-in).`, ar: `تم تبادل ${n} سجل (تجريبي).` })); })} /><Button size="sm" variant="ghost" label={L({ en: 'Disconnect', ar: 'افصل' })} accessibilityLabel={`${L({ en: 'Disconnect', ar: 'افصل' })} ${name}`} onPress={() => void b.run(() => api.platform.disconnect(p.id))} /></> : null}</HRow>
             : admin ? <HRow gap={2} wrap><View style={{ width: 280 }}><TextField label={`${L({ en: 'Account name', ar: 'اسم الحساب' })} · ${name}`} value={acct[p.id] ?? ''} onChangeText={(x) => setAcct({ ...acct, [p.id]: x })} /></View><Button label={L({ en: 'Connect', ar: 'اربط' })} accessibilityLabel={`${L({ en: 'Connect', ar: 'اربط' })} ${name}`} disabled={!(acct[p.id] ?? '').trim()} onPress={() => void b.run(() => api.platform.connect(p.id, acct[p.id] ?? ''), L({ en: 'Connected.', ar: 'تم الربط.' }))} testID={`pl-connect-${p.id}`} /></HRow> : null}</Card>); })}
     </Stack>
   );

@@ -4,7 +4,7 @@ import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { makeClient } from './exec.ts';
 import type { Catalog } from './query.ts';
-import { makePdf, type PdfLine } from './pdf.ts';
+import { makePdf, type PdfLine } from './shared/pdf.ts';
 import { makeProviders, parseCard } from './providers.ts';
 import { timingSafeEqual } from 'node:crypto';
 
@@ -50,7 +50,7 @@ export const FUNCTIONS: Record<string, { needsUser: boolean; run: Fn }> = {
     const lines: PdfLine[] = [{ text: co.name ?? '', bold: true, size: 16 }, { text: co.trn ? `Tax registration number ${co.trn}` : '' }, { text: '' }, { text: `Quote ${q.number}`, bold: true, size: 14, right: String(q.status) }, { text: q.expires_on ? `Valid until ${q.expires_on}` : '' }, { text: '' },
       { text: 'Description', bold: true, right: 'Amount' }, ...ls.map((l) => ({ text: `${l.qty} x ${l.description}`.slice(0, 80), right: l.line_net == null ? '' : aed(l.line_net) })), { text: '' },
       ...(q.subtotal == null ? [] : [{ text: 'Subtotal', right: aed(Number(q.subtotal)) }, { text: 'Discount', right: aed(Number(q.discount_total ?? 0)) }, { text: 'VAT 5%', right: aed(Number(q.vat ?? 0)) }, { text: 'Total', bold: true, right: aed(Number(q.grand_total ?? 0)) }]), { text: '' }, { text: String(q.notes ?? '').slice(0, 300) }];
-    return { filename: `${q.number}.pdf`, mime: 'application/pdf', base64: makePdf(`Quote ${q.number}`, lines).toString('base64') };
+    return { filename: `${q.number}.pdf`, mime: 'application/pdf', base64: Buffer.from(makePdf(`Quote ${q.number}`, lines)).toString('base64') };
   } },
   'shop-sweep': { needsUser: false, run: (_b, d, c) => shopSweep({ cronSecret: c.headers['x-cron-secret'] }, d) },
 };

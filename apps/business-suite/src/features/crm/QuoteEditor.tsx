@@ -5,7 +5,7 @@ import { useLocalSearchParams, useRouter, Link } from 'expo-router';
 import { westernDigits } from '@kit/dates';
 import { filsToInput, parseAmount } from '@/core/money';
 import { canMoveQuote, quoteEditable, quoteTotals, validateQuote } from '@/core/quote';
-import { api, type Row } from '@/data';
+import { api, extras, type Row } from '@/data';
 import { useI18n } from '@/i18n';
 import { Amount, Badge, Banner, Button, Card, DeniedState, Row as HRow, Select, Skeleton, Stack, Text, TextField, useWide } from '@/ui';
 import { Page, useErrorText, useLoad, useLookups } from '../common';
@@ -84,6 +84,7 @@ export function QuoteEditor() {
   const NEXT: Record<string, { en: string; ar: string }> = { sent: { en: 'Mark as sent', ar: 'تحديد كمرسل' }, accepted: { en: 'Customer accepted', ar: 'قبل العميل' }, rejected: { en: 'Customer declined', ar: 'رفض العميل' }, draft: { en: 'Back to draft', ar: 'العودة إلى مسودة' } };
   return (
     <Page title={isNew ? L({ en: 'New quote', ar: 'عرض سعر جديد' }) : String(q.data?.number)} actions={<>
+      {!isNew ? <Button variant="secondary" label={L({ en: 'Download PDF (English)', ar: 'تنزيل PDF (إنجليزي)' })} onPress={async () => { try { const f = await extras.quotePdf(String(id)); const a = document.createElement('a'); a.href = `data:${f.mime};base64,${f.base64}`; a.download = f.filename; a.click(); } catch (e) { setErr(errText(e)); } }} disabled={!totals} testID="quote-pdf" /> : null}
       {!isNew ? <Button variant="secondary" label={L({ en: 'Print or save as PDF', ar: 'طباعة أو حفظ PDF' })} onPress={print} disabled={!totals} /> : null}
       {editable ? <Button label={L({ en: 'Save quote', ar: 'حفظ عرض السعر' })} onPress={() => void save()} loading={busy} testID="save-quote" /> : null}
     </>}>

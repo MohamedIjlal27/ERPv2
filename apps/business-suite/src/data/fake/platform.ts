@@ -15,6 +15,7 @@ const rows = (h: ReturnType<typeof growthHost>) => ({ lead: h.db().leads as unkn
 export const fakePlatform: PlatformApi = {
   async integrations() { const h = need('read'); return structuredClone(h.gr.platform.conns); },
   async connect(provider, account) { const h = admin(); const a = account.trim(); if (!PROVIDERS.includes(provider) || !a || a.length > 80) throw bad('values'); const c = h.gr.platform.conns; const x = c.find((y) => y.provider === provider); if (x) x.account = a; else c.push({ provider, account: a, connected_at: h.now(), last_sync_at: null, synced: 0 }); h.done(); },
+  async setLive(provider, live) { const h = admin(); const x = h.gr.platform.conns.find((y) => y.provider === provider); if (!x) throw new ApiError('NOT_CONNECTED'); x.live = !!live; h.done(); },
   async disconnect(provider) { const h = admin(); const p = h.gr.platform; if (!p.conns.some((x) => x.provider === provider)) throw new ApiError('NOT_FOUND'); p.conns = p.conns.filter((x) => x.provider !== provider); h.done(); },
   async sync(provider) { const h = admin(); const c = h.gr.platform.conns.find((x) => x.provider === provider); if (!c) throw new ApiError('NOT_CONNECTED'); const n = h.leads().length + h.contacts().length; c.last_sync_at = h.now(); c.synced += n; h.done(); return n; },
   async sms() { const h = need('read'); return structuredClone(h.gr.platform.sms.filter((s) => h.isAdmin() || s.created_by === h.userId())).sort((a, b) => b.created_at.localeCompare(a.created_at)); },

@@ -5,7 +5,7 @@ import { addDays, dubaiDate, quarterOf } from '@kit/dates';
 import type { ForecastRow } from '@/core/forecast';
 import { toCsv } from '@/core/csv';
 import { REPORT_FIELDS, type Filter, type Op, type ReportDef, type ReportResult } from '@/core/reports';
-import { api, ApiError, type Row } from '@/data';
+import { api, ApiError, extras, type Row } from '@/data';
 import { useI18n } from '@/i18n';
 import { Amount, Badge, Banner, BarChart, Button, Card, Checkbox, DataTable, Row as HRow, Select, Skeleton, Stack, Text, TextField, type Column } from '@/ui';
 import { download, Page, useErrorText, useLoad, useLookups } from '../common';
@@ -66,6 +66,31 @@ export function Today() {
   );
 }
 
+/** A manager's override on top of the computed forecast, with the reason kept. Administrators and managers of that person may add one; nobody changes their own number. */
+function ForecastAdjust({ period, rows }: { period: string; rows: ForecastRow[] }) {
+  const { L, money, dateTime } = useI18n(); const lk = useLookups(); const errText = useErrorText(); const { session } = useSession();
+  const hist = useLoad(() => extras.forecastAdjustments(period).catch(() => []), [period]); const [user, setUser] = useState(''); const [amount, setAmount] = useState(''); const [why, setWhy] = useState(''); const [err, setErr] = useState<string | null>(null);
+  const total = (uid: string) => (hist.data ?? []).filter((h) => h.user_id === uid).reduce((n, h) => n + h.delta_fils, 0);
+  const fils = Math.round(Number(amount) * 100); const ok = !!user && Number.isFinite(fils) && fils !== 0 && why.trim().length >= 3;
+  const save = async () => { setErr(null); try { await extras.forecastAdjust(user, period, fils, why); setAmount(''); setWhy(''); hist.reload(); } catch (e) { setErr(errText(e)); } };
+  return (
+    <Card style={{ gap: 10 }}>
+      <Text variant="h3" level={2}>{L({ en: 'Manager adjustments', ar: 'تعديلات المدير' })}</Text>
+      <Text tone="text-muted">{L({ en: 'Add or take away an amount from a person\'s projected number, with a reason. The computed numbers above never change; the adjusted number is shown here.', ar: 'أضف مبلغًا إلى رقم الشخص المتوقع أو اطرحه مع ذكر السبب. لا تتغير الأرقام المحسوبة أعلاه؛ يظهر الرقم المعدّل هنا.' })}</Text>
+      {err ? <Banner tone="danger" body={err} /> : null}
+      {session?.isAdmin || session?.canManageAccess ? <HRow gap={3} wrap align="flex-end">
+        <View style={{ flexBasis: 200 }}><Select label={L({ en: 'Person', ar: 'الشخص' })} value={user} onChange={setUser} options={rows.map((r) => ({ value: r.user_id, label: lk.user(r.user_id) }))} placeholder="" /></View>
+        <View style={{ flexBasis: 140 }}><TextField label={L({ en: 'Amount (AED, + or -)', ar: 'المبلغ (درهم، + أو -)' })} value={amount} onChangeText={setAmount} ltr inputMode="decimal" testID="fa-amount" /></View>
+        <View style={{ flexGrow: 1, flexBasis: 220 }}><TextField label={L({ en: 'Reason', ar: 'السبب' })} value={why} onChangeText={setWhy} testID="fa-reason" /></View>
+        <Button label={L({ en: 'Save adjustment', ar: 'حفظ التعديل' })} onPress={save} disabled={!ok} testID="fa-save" />
+      </HRow> : null}
+      {(hist.data ?? []).length === 0 ? <Text tone="text-muted">{L({ en: 'No adjustments for this period.', ar: 'لا توجد تعديلات لهذه الفترة.' })}</Text> : (
+        <Stack gap={2}>{rows.filter((r) => total(r.user_id) !== 0).map((r) => <HRow key={r.user_id} gap={3} wrap><Text weight="600">{lk.user(r.user_id)}</Text><Text>{money(r.projected)} → <Text weight="600">{money(r.projected + total(r.user_id))}</Text></Text><Badge tone={total(r.user_id) > 0 ? 'success' : 'warning'} label={`${total(r.user_id) > 0 ? '+' : ''}${money(total(r.user_id))}`} /></HRow>)}
+          {(hist.data ?? []).map((h) => <Text key={h.id} variant="caption" tone="text-muted">{dateTime(h.at)} · {lk.user(h.user_id)} · {money(h.delta_fils)} · {h.reason}</Text>)}</Stack>)}
+    </Card>
+  );
+}
+
 export function Forecast() {
   const { L, money, locale } = useI18n(); const lk = useLookups(); const errText = useErrorText();
   const now = dubaiDate(); const q0 = quarterOf(now); const q1 = quarterOf(addDays(now, 92));
@@ -86,6 +111,7 @@ export function Forecast() {
       <Card><HRow gap={3} wrap align="flex-end"><View style={{ flexBasis: 260 }}><Select label={L({ en: 'Period', ar: 'الفترة' })} value={period} onChange={setPeriod} options={[{ value: q0, label: `${L({ en: 'This quarter', ar: 'هذا الربع' })} (${q0})` }, { value: q1, label: `${L({ en: 'Next quarter', ar: 'الربع القادم' })} (${q1})` }, ...months.map((m) => ({ value: m, label: m }))]} /></View></HRow></Card>
       <Text tone="text-muted">{L({ en: 'Each row shows the person together with everyone below them in the team. Closed = won. Commit and best case come from the stage of each deal. Lost deals never count.', ar: 'يعرض كل صف الشخص مع جميع من هم تحته في الفريق. المغلقة = المحققة. يأتي الالتزام وأفضل سيناريو من مرحلة كل صفقة. الصفقات الخاسرة لا تُحتسب.' })}</Text>
       {f.error ? <Banner tone={f.error === 'FORBIDDEN_FIELD' ? 'warning' : 'danger'} body={f.error === 'FORBIDDEN_FIELD' ? L({ en: 'The forecast needs access to deal amounts, which your role does not have.', ar: 'يحتاج التوقع إلى الوصول إلى مبالغ الصفقات وهو غير متاح لدورك.' }) : errText(new ApiError(f.error))} /> : <DataTable caption={L({ en: 'Forecast', ar: 'التوقعات' })} columns={cols} rows={f.data ?? []} rowKey={(r) => r.user_id} loading={f.loading} />}
+      {f.data ? <ForecastAdjust period={period} rows={f.data} /> : null}
       <Text variant="caption" tone="text-muted">{locale === 'ar' ? 'هذه حسابات بسيطة بلا نماذج تنبؤ.' : 'Plain arithmetic on your deals, with no prediction model.'}</Text>
     </Page>
   );

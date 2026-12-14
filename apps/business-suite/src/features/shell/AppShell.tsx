@@ -15,6 +15,7 @@ import { useSession } from '../session';
 interface Item { href: string; label: Pair; icon: typeof Home; admin?: boolean; access?: boolean; hrRight?: 'recruit' | 'payroll' | 'setup'; shopRight?: 'orders' | 'catalog' | 'inventory' | 'customers' | 'promo' | 'reports' | 'settings'; object?: 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'product' | 'activity' }
 const CRM: Item[] = [
   { href: '/crm', label: { en: 'Home', ar: 'الرئيسية' }, icon: Home }, { href: '/crm/today', label: { en: 'Today', ar: 'اليوم' }, icon: CalendarCheck },
+  { href: '/crm/scan', label: { en: 'Scan a card', ar: 'مسح بطاقة' }, icon: Target, object: 'lead' },
   { href: '/crm/leads', label: { en: 'Leads', ar: 'العملاء المحتملون' }, icon: Target, object: 'lead' }, { href: '/crm/accounts', label: { en: 'Accounts', ar: 'الحسابات' }, icon: Building2, object: 'account' },
   { href: '/crm/contacts', label: { en: 'Contacts', ar: 'جهات الاتصال' }, icon: BookUser, object: 'contact' }, { href: '/crm/opportunities', label: { en: 'Opportunities', ar: 'الفرص' }, icon: TrendingUp, object: 'opportunity' },
   { href: '/crm/pipeline', label: { en: 'Pipeline', ar: 'مسار المبيعات' }, icon: Workflow, object: 'opportunity' }, { href: '/crm/quotes', label: { en: 'Quotes', ar: 'عروض الأسعار' }, icon: FileText, object: 'quote' }, { href: '/crm/approvals', label: { en: 'Approvals', ar: 'الموافقات' }, icon: ShieldCheck, object: 'quote' },
@@ -47,7 +48,7 @@ const HR: Item[] = [
 ];
 const SHOP: Item[] = [
   { href: '/shop', label: { en: 'Orders', ar: 'الطلبات' }, icon: ShoppingBag, shopRight: 'orders' }, { href: '/shop/products', label: { en: 'Products', ar: 'المنتجات' }, icon: Tag, shopRight: 'catalog' }, { href: '/shop/inventory', label: { en: 'Inventory', ar: 'المخزون' }, icon: Boxes, shopRight: 'inventory' }, { href: '/shop/warehouses', label: { en: 'Warehouses', ar: 'المستودعات' }, icon: Building2, shopRight: 'inventory' },
-  { href: '/shop/customers', label: { en: 'Customers', ar: 'العملاء' }, icon: Users, shopRight: 'customers' }, { href: '/shop/price-books', label: { en: 'Price books', ar: 'قوائم الأسعار' }, icon: Tag, shopRight: 'catalog' }, { href: '/shop/promotions', label: { en: 'Promotions', ar: 'العروض' }, icon: Target, shopRight: 'promo' }, { href: '/shop/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: BarChart3, shopRight: 'reports' },
+  { href: '/shop/customers', label: { en: 'Customers', ar: 'العملاء' }, icon: Users, shopRight: 'customers' }, { href: '/shop/price-books', label: { en: 'Price books', ar: 'قوائم الأسعار' }, icon: Tag, shopRight: 'catalog' }, { href: '/shop/reviews', label: { en: 'Reviews', ar: 'المراجعات' }, icon: Users, shopRight: 'catalog' }, { href: '/shop/promotions', label: { en: 'Promotions', ar: 'العروض' }, icon: Target, shopRight: 'promo' }, { href: '/shop/reports', label: { en: 'Reports', ar: 'التقارير' }, icon: BarChart3, shopRight: 'reports' },
   { href: '/shop/settings', label: { en: 'Shop settings', ar: 'إعدادات المتجر' }, icon: Truck, shopRight: 'settings' }, { href: '/store', label: { en: 'View storefront', ar: 'عرض المتجر' }, icon: Home },
 ];
 const DESK: Item[] = [

@@ -1,5 +1,6 @@
 import type { ExtrasApi, ForecastAdjustmentRow, PickLine, ProductRef, PublicReviews, ReorderRow, ProductReviewRow, SavedViewRow, ScannedCard } from '../extrasTypes';
 import type { SbCtx } from './ctx';
+import { ApiError } from '../types';
 
 /** The back-end extras for the real database: only calls; every rule lives in the database functions and the Node server. */
 export function makeSqlExtras(ctx: SbCtx): ExtrasApi {
@@ -27,6 +28,7 @@ export function makeSqlExtras(ctx: SbCtx): ExtrasApi {
     async registerPush(token, platform) { await ctx.rpc('push_register', { p_token: token, p_platform: platform }); },
     async unregisterPush(token) { await ctx.rpc('push_unregister', { p_token: token }); },
     async setIntegrationLive(provider, live) { await ctx.write(() => ctx.rpc('integration_set_live', { p_provider: provider, p_live: live })); },
+    async simulateInbound() { throw new ApiError('UNAVAILABLE', 'inbound mail comes from your mail provider'); },
     async scanCard(input) { return (await ctx.invoke<{ card: ScannedCard }>('card-scan', input)).card; },
     async quotePdf(id) { return ctx.invoke('quote-pdf', { id }); },
   };

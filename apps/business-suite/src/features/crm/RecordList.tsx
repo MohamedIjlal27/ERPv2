@@ -1,10 +1,9 @@
-import { browserViews, loadViews, removeView, saveView, type SavedView } from '@/core/savedViews';
 import { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Download, Plus } from 'lucide-react-native';
 import { scoreBand } from '@/core/scoring';
-import { api, ApiError, type ObjectName, type Row } from '@/data';
+import { api, ApiError, extras, type ObjectName, type Row } from '@/data';
 import { useI18n } from '@/i18n';
 import { Badge, Banner, Button, Card, Checkbox, DataTable, DeniedState, Dialog, Row as HRow, Select, Stack, Text, TextField, useTheme, type Column } from '@/ui';
 import { download, Page, RecordForm, useErrorText, useLayoutFields, useLoad, useLookups } from '../common';
@@ -19,7 +18,7 @@ export function RecordList({ object, preset }: { object: ObjectName; preset?: Re
   const cfg = OBJ[object]; const lk = useLookups(); const layoutFields = useLayoutFields(object);
   const rows = useLoad(() => api.list(object), [object]);
   const defs = useLoad(() => api.customFields(object), [object]);
-  const store = useMemo(() => browserViews(session?.user.id ?? 'anon', object), [session, object]); const [views, setViews] = useState<SavedView[]>(() => loadViews(store)); const [viewName, setViewName] = useState('');
+  const views = useLoad(() => extras.savedViews(object).catch(() => []), [object]); const [viewName, setViewName] = useState(''); const [shareView, setShareView] = useState(false);
   const [q, setQ] = useState(''); const [mine, setMine] = useState(false); const [filter, setFilter] = useState(''); const [creating, setCreating] = useState(false);
   const [dupes, setDupes] = useState<{ id: string; score: number }[] | null>(null); const [serverError, setServerError] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const pending = useRef<null | { changes: Record<string, unknown>; custom: Record<string, unknown> }>(null);
@@ -104,10 +103,11 @@ export function RecordList({ object, preset }: { object: ObjectName; preset?: Re
         <Checkbox label={L({ en: 'Only mine', ar: 'سجلاتي فقط' })} checked={mine} onChange={setMine} />
       </HRow>
         <HRow gap={2} wrap align="flex-end">
-          <View style={{ flexBasis: 200 }}><Select label={L({ en: 'Saved views', ar: 'العروض المحفوظة' })} value="" onChange={(id) => { const v = views.find((x) => x.id === id); if (v) { setQ(v.q); setFilter(v.filter); setMine(v.mine); } }} options={views.map((v) => ({ value: v.id, label: v.name }))} placeholder={views.length ? L({ en: 'Pick a view', ar: 'اختر عرضًا' }) : L({ en: 'None saved', ar: 'لا شيء محفوظ' })} /></View>
+          <View style={{ flexBasis: 220 }}><Select label={L({ en: 'Saved views', ar: 'العروض المحفوظة' })} value="" onChange={(id) => { const v = (views.data ?? []).find((x) => x.id === id); if (v) { const c = v.config as { q?: string; filter?: string; mine?: boolean }; setQ(c.q ?? ''); setFilter(c.filter ?? ''); setMine(!!c.mine); } }} options={(views.data ?? []).map((v) => ({ value: v.id, label: v.shared ? `${v.name} (${L({ en: 'team', ar: 'الفريق' })})` : v.name }))} placeholder={(views.data ?? []).length ? L({ en: 'Pick a view', ar: 'اختر عرضًا' }) : L({ en: 'None saved', ar: 'لا شيء محفوظ' })} /></View>
           <View style={{ flexBasis: 180 }}><TextField label={L({ en: 'Name this view', ar: 'سمِّ هذا العرض' })} value={viewName} onChangeText={setViewName} /></View>
-          <Button variant="secondary" size="md" label={L({ en: 'Save view', ar: 'حفظ العرض' })} disabled={!viewName.trim()} onPress={() => { setViews(saveView(store, { name: viewName, q, filter, mine })); setViewName(''); }} />
-          {views.length ? <Button variant="ghost" size="md" label={L({ en: 'Delete views', ar: 'حذف العروض' })} onPress={() => { for (const v of views) removeView(store, v.id); setViews([]); }} /> : null}
+          {session?.isAdmin ? <Checkbox label={L({ en: 'Share with the team', ar: 'شارك مع الفريق' })} checked={shareView} onChange={setShareView} /> : null}
+          <Button variant="secondary" size="md" label={L({ en: 'Save view', ar: 'حفظ العرض' })} disabled={!viewName.trim()} onPress={() => { void extras.saveView({ object, name: viewName, config: { q, filter, mine }, shared: shareView }).then(() => { setViewName(''); views.reload(); }).catch((e) => setServerError(errText(e))); }} />
+          {(views.data ?? []).some((v) => v.owner_id === session?.user.id || session?.isAdmin) ? <Button variant="ghost" size="md" label={L({ en: 'Delete views', ar: 'حذف العروض' })} onPress={() => { void Promise.all((views.data ?? []).filter((v) => v.owner_id === session?.user.id || session?.isAdmin).map((v) => extras.deleteView(v.id))).then(() => views.reload()); }} /> : null}
         </HRow></Card>
       {serverError && !creating ? <Banner tone="danger" body={serverError} /> : null}
       <Text variant="caption" tone="text-muted" nativeID="count">{L({ en: `${filtered.length} of ${rows.data?.length ?? 0} shown`, ar: `${filtered.length} من ${rows.data?.length ?? 0}` })}</Text>

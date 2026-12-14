@@ -4,6 +4,7 @@ import { warehouses, type Warehouse } from '@/data';
 import { useI18n } from '@/i18n';
 import { Badge, Banner, Button, DataTable, DeniedState, Dialog, EmptyState, Row as HRow, Select, Stack, Text, TextField } from '@/ui';
 import { Page, useErrorText, useLoad } from '../common';
+import { ReorderPanel } from '../shop/Back3';
 
 export function Warehouses() {
   const { L } = useI18n(); const title = L({ en: 'Warehouses', ar: 'المستودعات' }); const me = useLoad(() => warehouses.me(), []); const whs = useLoad(() => warehouses.warehouses(), []); const vars = useLoad(() => warehouses.variants(), []);
@@ -22,6 +23,7 @@ export function Warehouses() {
       <DataTable caption={L({ en: 'Transfers', ar: 'التحويلات' })} rows={transfers.data ?? []} rowKey={(t) => t.id} loading={transfers.loading} empty={<EmptyState title={L({ en: 'No transfers yet', ar: 'لا توجد تحويلات بعد' })} />}
         columns={[{ key: 'n', label: '#', primary: true, render: (t) => <Text weight="600" style={{ writingDirection: 'ltr' }}>{t.number}</Text> }, { key: 'r', label: L({ en: 'Route', ar: 'المسار' }), render: (t) => <Text>{wname(t.from_id)} → {wname(t.to_id)}</Text> },
           { key: 'l', label: L({ en: 'Items', ar: 'الأصناف' }), render: (t) => <Text>{t.lines.map((l) => `${vname(l.variant_id)} × ${l.qty}`).join(', ')}</Text> }]} />
+      {me.data?.canEdit ? <ReorderPanel /> : null}
       {dlg === 'wh' ? <WarehouseDialog onClose={() => setDlg(null)} onSaved={() => { setDlg(null); reload(); }} /> : null}
       {dlg === 'transfer' ? <TransferDialog whs={active} vars={vars.data ?? []} stock={stock.data ?? []} onClose={() => setDlg(null)} onSaved={() => { setDlg(null); reload(); }} /> : null}
       {whs.data?.some((w) => !w.active) ? <HRow gap={2} wrap>{whs.data.filter((w) => !w.active).map((w) => <Badge key={w.id} tone="neutral" label={`${w.name_en} (${L({ en: 'closed', ar: 'مغلق' })})`} />)}</HRow> : null}

@@ -54,7 +54,7 @@ Campaigns and campaign influence,crm,skip,yes,skip,marketing cloud territory; la
 Territory management,crm,skip,yes,skip,enterprise; later
 Mass email and cadences,crm,skip,yes,skip,marketing; later
 "Mobile app: field sales (call/visit log, offline notes, nearby accounts)",crm,should,yes,partial,"Expo; offline queue for notes and tasks; phone layout, call and WhatsApp links tested at 390 px; Expo native build not run on a device; no offline outbox; no nearby accounts; notes and activities written offline wait in a device queue and send when back online; native build not run on a device"
-Mobile: business-card scan,crm,could,no,partial,"camera + OCR behind an adapter; back end: card text to fields, OCR adapter (stand-in until you connect one); no camera screen yet"
+Mobile: business-card scan,crm,could,no,yes,"scan screen (photo or pasted text) creates a lead; OCR adapter is a stand-in until you connect one"
 Lead scoring (explainable) behind LLM adapter,crm,must,no,yes,advanced feature; fake provider returns deterministic scores
 Next-best-action suggestions per record,crm,must,no,yes,advanced feature; human accepts or dismisses; every suggestion logged
 WhatsApp click-to-chat and call logging,crm,should,no,yes,"UAE habit; link-out only, no API in the slice"
@@ -88,8 +88,8 @@ Shipping zones for UAE (by emirate) and rate rules,commerce,must,no,yes,"flat ra
 Cash on delivery option,commerce,should,no,yes,"a zone can offer it with a fee and an order limit; the order is confirmed at once, the stock is taken, and the cash is recorded as collected when the order is marked delivered"
 VAT 5% display and tax invoice on orders,commerce,must,no,yes,"5% VAT computed, shown and stored on every order; a printable bilingual tax invoice (supplier TRN, number, date, VAT per line); NEEDS your accountant's review before you give it to customers"
 "Reports: sales by day, product, category; stock value",commerce,must,yes,yes,"sales by day, product, category and emirate, VAT, refunds, low stock, stock value at cost"
-Wishlist and recently viewed,commerce,could,yes,partial,back end done; storefront screens not wired
-Product reviews and ratings,commerce,could,yes,partial,"moderation queue; back end done (moderation queue, verified buyer, public average); screens not wired"
+Wishlist and recently viewed,commerce,could,yes,yes,storefront save-for-later, saved page and recently viewed
+Product reviews and ratings,commerce,could,yes,yes,"storefront reviews and form; back-office approve/reject screen; verified buyer; public average"
 "Link orders to CRM contacts (optional, explicit)",commerce,should,no,yes,off by default; per-company switch; matches by email; consent shown
 "Merchant mobile app: new-order alerts, update status, scan to pack",commerce,should,no,partial,"Expo; back end done: device tokens, push on paid orders, Expo push adapter; the mobile app screens are not built"
 Storefront themes and page designer,commerce,skip,yes,skip,large; ship two fixed layouts first

@@ -25,6 +25,8 @@ export interface ExtrasApi {
   pickList(orderId: string): Promise<PickLine[]>;
   registerPush(token: string, platform: 'ios' | 'android' | 'web'): Promise<void>; unregisterPush(token: string): Promise<void>;
   setIntegrationLive(provider: string, live: boolean): Promise<void>;
+  /** demo only: pretend a provider posted an email to your logging address (the real server endpoint needs the provider's secret) */
+  simulateInbound(from: string, subject: string, body: string): Promise<'matched' | 'unmatched'>;
   scanCard(input: { text?: string; image_base64?: string; mime?: string }): Promise<ScannedCard>;
   quotePdf(id: string): Promise<{ filename: string; mime: string; base64: string }>;
 }

@@ -9,6 +9,7 @@ import { layout, radius, space } from '@/ui/tokens';
 import { useErrorText, useLoad } from '../common';
 import { Prefs } from '../shell/AppShell';
 import { useShopper } from './Account';
+import { ProductExtras, RecentStrip } from './StoreExtras';
 
 /** One shop for the demo. A real deployment resolves the shop from the web address. */
 export const SHOP_SLUG = 'gulf-trading';
@@ -121,6 +122,7 @@ export function StoreHome() {
         </View>
         <Checkbox label={L({ en: 'In stock only', ar: 'المتوفر فقط' })} checked={f.inStock} onChange={(v) => setF({ ...f, inStock: v })} />
       </Card>
+      <RecentStrip />
       <View role="status" aria-live="polite"><Text tone="text-muted">{c ? `${shown.length} ${L({ en: 'products', ar: 'منتج' })}` : ''}</Text></View>
       {cat.loading ? <Skeleton height={160} /> : shown.length ? (
         <View role="list" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
@@ -155,6 +157,7 @@ export function StoreProduct() {
         {!canAdd && v.available > 0 ? <Text tone="text-muted">{L({ en: 'You already have all the available stock in your cart.', ar: 'لديك كل الكمية المتوفرة في سلتك.' })}</Text> : null}
         {added ? <Banner tone="success" body={L({ en: 'Added to your cart.', ar: 'تمت الإضافة إلى السلة.' })} action={<Button size="sm" variant="secondary" label={L({ en: 'View cart', ar: 'عرض السلة' })} onPress={() => router.push('/store/cart' as never)} />} /> : null}
       </Card>
+      <ProductExtras productId={p.id} />
     </StorePage>
   );
 }

@@ -78,11 +78,11 @@ export interface AutomationApi {
 
 // ---------------------------------------------------------------- platform: integrations hub, SMS, backups, sandbox, contact API
 export type Provider = 'sms' | 'whatsapp' | 'email' | 'calendar' | 'payments' | 'slack' | 'accounting' | 'ads';
-export interface IntegrationRow { provider: Provider; account: string; connected_at: string; last_sync_at: string | null; synced: number }
+export interface IntegrationRow { provider: Provider; account: string; connected_at: string; last_sync_at: string | null; synced: number; /** true when events really go out to your provider's relay (off in the demo) */ live?: boolean }
 export interface SmsRow { id: string; to_phone: string; body: string; status: 'sent' | 'failed'; error: string | null; ref_type: 'lead' | 'contact' | null; ref_id: string | null; created_by: string | null; created_at: string }
 export interface BackupRow { id: string; label: string; kind: 'manual' | 'auto'; counts: { lead: number; contact: number; account: number }; created_at: string }
 export interface PlatformApi {
-  integrations(): Promise<IntegrationRow[]>; connect(provider: Provider, account: string): Promise<void>; disconnect(provider: Provider): Promise<void>; sync(provider: Provider): Promise<number>;
+  integrations(): Promise<IntegrationRow[]>; connect(provider: Provider, account: string): Promise<void>; disconnect(provider: Provider): Promise<void>; setLive(provider: Provider, live: boolean): Promise<void>; sync(provider: Provider): Promise<number>;
   sms(): Promise<SmsRow[]>; sendSms(to: string, body: string, ref?: { type: 'lead' | 'contact'; id: string }): Promise<'sent' | 'failed'>;
   backups(): Promise<BackupRow[]>; createBackup(label: string): Promise<string>; restoreBackup(id: string): Promise<{ lead: number; contact: number; account: number }>; exportBackup(id: string): Promise<Record<string, unknown>>; deleteBackup(id: string): Promise<void>;
   sandboxCount(): Promise<number>; loadSandbox(): Promise<number>; clearSandbox(): Promise<number>;
