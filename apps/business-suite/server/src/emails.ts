@@ -56,9 +56,9 @@ export function renderCampaign(p: Record<string, unknown>, site = ''): { subject
 export function renderTicketMail(kind: string, p: Record<string, unknown>, site = ''): { subject: string; body: string } {
   const token = /^[0-9a-f]{32}$/.test(String(p.token ?? '')) ? String(p.token) : ''; const slug = String(p.slug ?? '').replace(/[^a-z0-9-]/g, '').slice(0, 40); const number = Math.trunc(Number(p.number)) || 0; const subject = String(p.subject ?? '').slice(0, 150);
   const link = site && token && slug ? `${site}/help/${slug}?number=${number}&token=${token}` : '';
-  if (kind === 'ticket_received') return { subject: `We received your request #${number} / استلمنا طلبك #${number}`, body: `We received your request "${subject}". Its number is ${number}. We will reply as soon as we can.\n${link ? `Follow it and reply here: ${link}\n` : ''}\nاستلمنا طلبك "${subject}" ورقمه ${number}. سنرد عليك بأقرب وقت.\n${link ? `تابعه وردّ من هنا: ${link}\n` : ''}` };
+  if (kind === 'ticket_received') return { subject: `We received your request #${number} / استلمنا طلبك #${number} [Ticket #${number}]`, body: `We received your request "${subject}". Its number is ${number}. We will reply as soon as we can.\n${link ? `Follow it and reply here: ${link}\n` : ''}\nاستلمنا طلبك "${subject}" ورقمه ${number}. سنرد عليك بأقرب وقت.\n${link ? `تابعه وردّ من هنا: ${link}\n` : ''}` };
   const body = String(p.body ?? '').slice(0, 1500);
-  return { subject: `Reply to your request #${number} / رد على طلبك #${number}`, body: `We replied to your request "${subject}":\n\n${body}\n\n${link ? `Read it and answer here: ${link}\n` : ''}\nرددنا على طلبك "${subject}".\n${link ? `اقرأ الرد وأجب من هنا: ${link}\n` : ''}` };
+  return { subject: `Reply to your request #${number} / رد على طلبك #${number} [Ticket #${number}]`, body: `We replied to your request "${subject}":\n\n${body}\n\n${link ? `Read it and answer here: ${link}\n` : ''}\nرددنا على طلبك "${subject}".\n${link ? `اقرأ الرد وأجب من هنا: ${link}\n` : ''}` };
 }
 interface Due { id: number; kind: string; to_email: string; payload: Record<string, unknown>; attempts: number }
 /** Sends what is due (up to 20 at a time, safe with several servers), retries a failure with a growing wait, and gives up after 5 tries. */

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type RequestListener, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize } from 'node:path';
@@ -13,6 +14,12 @@ import { open as openFile, openProductImage, remove as removeFile, upload, type 
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.map': 'application/json', '.txt': 'text/plain' };
 
+/** Request counters for /metrics (per process; a serverless host gets one set per warm instance). */
+class Metrics {
+  started = Date.now(); total = 0; ms = 0; by = new Map<string, number>(); slow = 0;
+  add(status: number, ms: number) { this.total++; this.ms += ms; const k = `${Math.floor(status / 100)}xx`; this.by.set(k, (this.by.get(k) ?? 0) + 1); if (ms > 1000) this.slow++; }
+  text() { return [`# TYPE http_requests_total counter`, ...[...this.by].sort().map(([k, n]) => `http_requests_total{class="${k}"} ${n}`), `# TYPE http_request_ms_sum counter`, `http_request_ms_sum ${this.ms}`, `# TYPE http_slow_requests_total counter`, `http_slow_requests_total ${this.slow}`, `# TYPE process_uptime_seconds gauge`, `process_uptime_seconds ${Math.round((Date.now() - this.started) / 1000)}`, ''].join('\n'); }
+}
 class Limiter {
   private hits = new Map<string, { n: number; reset: number }>();
   allow(key: string, max: number, windowMs: number, now = Date.now()): boolean { const h = this.hits.get(key); if (!h || h.reset < now) { this.hits.set(key, { n: 1, reset: now + windowMs }); if (this.hits.size > 20_000) this.hits.clear(); return true; } h.n++; return h.n <= max; }
@@ -25,11 +32,11 @@ export function createApp(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: Lo
 }
 /** The request listener on its own: a long-running server wraps it in an HTTP server, a serverless host calls it once per request. */
 export function createHandler(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: Log, files?: FileStore, jobsRunner?: () => Promise<string[]>): RequestListener {
-  const limiter = new Limiter();
+  const limiter = new Limiter(); const metrics = new Metrics();
   const cors = (req: IncomingMessage, res: ServerResponse) => {
     const o = req.headers.origin; const allowed = cfg.allowedOrigins.includes('*') || (o && cfg.allowedOrigins.includes(o));
     if (o && allowed) { res.setHeader('access-control-allow-origin', o); res.setHeader('vary', 'origin'); }
-    res.setHeader('access-control-allow-headers', 'authorization, content-type, x-signature, x-timestamp, x-cron-secret'); res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS'); res.setHeader('access-control-max-age', '600');
+    res.setHeader('access-control-allow-headers', 'authorization, content-type, x-signature, x-timestamp, x-cron-secret, x-request-id'); res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS'); res.setHeader('access-control-max-age', '600');
   };
   const send = (res: ServerResponse, status: number, body: unknown) => { const s = JSON.stringify(body); res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...(status === 413 ? { connection: 'close' } : {}) }); res.end(s); };
   const readBuffer = (req: IncomingMessage, limit: number): Promise<Buffer> => new Promise((ok, no) => {
@@ -98,7 +105,8 @@ export function createHandler(cfg: Config, db: Db, cat: Catalog, auth: Auth, log
     const started = Date.now(); const fwd = cfg.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim() : ''; const ip = fwd || String(req.socket.remoteAddress ?? ''); const url = new URL(req.url ?? '/', 'http://x'); const path = cfg.basePath && url.pathname.startsWith(`${cfg.basePath}/`) ? url.pathname.slice(cfg.basePath.length) : url.pathname;
     res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer'); res.setHeader('x-frame-options', 'DENY'); if (cfg.https) res.setHeader('strict-transport-security', 'max-age=31536000; includeSubDomains');
     res.setHeader('content-security-policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'");
-    res.on('finish', () => log('debug', `${req.method} ${path} ${res.statusCode} ${Date.now() - started}ms`));
+    const given = String(req.headers['x-request-id'] ?? ''); const rid = /^[A-Za-z0-9._-]{8,64}$/.test(given) ? given : randomUUID(); res.setHeader('x-request-id', rid);
+    res.on('finish', () => { const ms = Date.now() - started; if (path !== '/healthz' && path !== '/metrics') metrics.add(res.statusCode, ms); log(res.statusCode >= 500 || ms > 1000 ? 'warn' : 'debug', `${rid} ${req.method} ${path} ${res.statusCode} ${ms}ms`); });
     cors(req, res); if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     void (async () => {
       try {
@@ -115,6 +123,7 @@ export function createHandler(cfg: Config, db: Db, cat: Catalog, auth: Auth, log
           const given = bearer(req) ?? String(req.headers['x-cron-secret'] ?? ''); if (!jobsRunner || !given || given !== cfg.cronSecret) throw new HttpError(401, 'NOT_SIGNED_IN');
           return send(res, 200, { ran: await jobsRunner() });
         }
+        if (path === '/metrics') { const g = bearer(req) ?? String(req.headers['x-cron-secret'] ?? ''); if (!g || g !== cfg.cronSecret) throw new HttpError(401, 'NOT_SIGNED_IN'); res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4' }); const jr = ((await db.owner((q) => q('select distinct on (job) job as name, ok, extract(epoch from now() - coalesce(finished_at, started_at))::int as age from server.job_run order by job, id desc').then((r) => r.rows)).catch(() => [])) as { name: string; ok: boolean | null; age: number }[]); return void res.end(metrics.text() + jr.map((j) => `job_last_ok{job="${j.name}"} ${j.ok ? 1 : 0}\njob_last_run_age_seconds{job="${j.name}"} ${j.age}`).join('\n') + '\n'); }
         if (path === '/healthz') { await db.owner((q) => q('select 1')); return send(res, 200, { ok: true }); }
         if (!limiter.allow(`all:${ip}`, 1200, 60_000)) return send(res, 429, { message: 'RATE_LIMITED' });
         if (req.method === 'POST' && path === '/mcp') { const reply = await handleMcp(db, cat, json(await readBody(req)), bearer(req)); if (reply === null) { res.writeHead(202); return res.end(); } return send(res, 200, reply); }

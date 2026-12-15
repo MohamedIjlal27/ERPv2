@@ -45,7 +45,7 @@ Products and price lists management,crm,must,yes,yes,"SKU, family, active flag, 
 Dashboards with chart widgets,crm,must,yes,yes,"bar, line, funnel, number, table"
 Report export to CSV,crm,should,yes,yes,"download any report result as CSV (money in AED, text cells guarded against spreadsheet formulas); results already respect field security; also CSV on every people report"
 "Basic forecasting: by period, by owner, by category, quota",crm,must,yes,yes,roll-up through the role hierarchy; no ML
-Forecast adjustments and overrides,crm,could,yes,partial,"manager override with history; back end done (override with reason and history, managers only, never your own number); no screen yet"
+Forecast adjustments and overrides,crm,could,yes,yes,"manager override with history; back end done (override with reason and history, managers only, never your own number); panel on the Forecast screen"
 Roles and permission sets for CRM objects,crm,must,yes,yes,uses foundation
 Custom fields and page layouts per object,crm,must,yes,yes,"custom fields done; page layouts per object and per role: field order, hidden, required, section headings (built-in required fields cannot be relaxed; hidden is presentation, field-level security is the real control). No drag-and-drop, related-list or button layouts"
 "List views (kanban, table) and filters",crm,must,yes,yes,

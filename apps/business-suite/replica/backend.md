@@ -246,3 +246,11 @@ The project now has one back end: the Node server in `server/` over PostgreSQL 1
 - Not done and needing your accounts: a real payment provider adapter (the hosted-page interface and the signed webhook exist; the provider-specific call does not), calendar and accounting connections, WhatsApp sending, Slack posting.
 - Migration 055 and `dispatchIntegrations`: Slack, accounting and ad-platform events queue only for connections an administrator switched to live, and are posted to your relay (SLACK_WEBHOOK_URL, ACCOUNTING_WEBHOOK_URL, ADS_WEBHOOK_URL). `PSP_PROVIDER=relay` opens your payment provider's hosted page through a gateway you run (PSP_API_URL); its result returns signed to the payment webhook.
 - Still your accounts, not code: the actual provider behind each relay, WhatsApp sending, calendar sync.
+
+## Help desk by email, files on tickets, request tracing (migration 057)
+
+- **Email to tickets**: `email_inbound` (called by the `email-inbound` function with the provider's secret) now routes mail sent to `help+<company id>@your-domain` into a new ticket (category Email, requester from the From line, acknowledgement queued). A subject carrying `[Ticket #n]` from the person who opened ticket n becomes their reply (reopens a resolved or pending ticket, tells the owner). A different sender is not added to the ticket and is logged like any other mail. The same message id is never processed twice; five new tickets a day per sender, then the mail is ignored.
+- Ticket acknowledgement and reply emails now carry `[Ticket #n]` in the subject so replies thread.
+- **Files on tickets**: `attachment` accepts parent type `ticket`; visibility follows `ticket_v`, writing follows the `ticket` edit right. Shown in the ticket dialog.
+- **Tracing and metrics**: every response carries `x-request-id` (an incoming safe id is kept); requests over one second and all 5xx are logged at warn with the id. `/metrics` (Bearer or `x-cron-secret` = `CRON_SECRET`) gives request counts by class, total time, slow count, uptime and the last run of each job.
+- Not built: customers attaching files by email, reading the original quoted text out of replies (the whole body is kept).

@@ -6,6 +6,7 @@ import { useI18n, type Pair } from '@/i18n';
 import { Badge, Banner, Button, Card, Checkbox, DataTable, DeniedState, Dialog, EmptyState, Row as HRow, Select, Stack, Text, TextField } from '@/ui';
 import { Page, useErrorText, useLoad } from '../common';
 import { useSession } from '../session';
+import { Attachments } from '../Attachments';
 
 const STATUS: Record<TicketStatus, Pair> = { open: { en: 'Open', ar: 'مفتوحة' }, pending: { en: 'Waiting for customer', ar: 'بانتظار العميل' }, resolved: { en: 'Resolved', ar: 'تم الحل' }, closed: { en: 'Closed', ar: 'مغلقة' } };
 const PRIORITY: Record<TicketPriority, Pair> = { urgent: { en: 'Urgent', ar: 'عاجلة' }, high: { en: 'High', ar: 'عالية' }, normal: { en: 'Normal', ar: 'عادية' }, low: { en: 'Low', ar: 'منخفضة' } };
@@ -96,6 +97,7 @@ function TicketDialog({ id, onClose, onChanged, canEdit }: { id: string | 'new';
         {(thread.data ?? []).length ? (thread.data ?? []).map((c) => (
           <Card key={c.id}><HRow gap={2} wrap><Text weight="600">{c.from_customer ? (tk.requester_name || L({ en: 'Customer', ar: 'العميل' })) : lookups.data?.users.find((u) => u.id === c.author_id)?.name ?? '–'}</Text>{c.internal ? <Badge label={L({ en: 'Internal note', ar: 'ملاحظة داخلية' })} tone="warning" /> : null}{c.from_customer ? <Badge label={L({ en: 'From the customer', ar: 'من العميل' })} tone="info" /> : null}<Text tone="text-muted">{fmt(c.created_at, locale)}</Text></HRow><Text>{c.body}</Text></Card>
         )) : <Text tone="text-muted">{L({ en: 'No replies yet.', ar: 'لا توجد ردود بعد.' })}</Text>}
+        <Attachments parent="ticket" id={id} canAdd={canEdit} />
         {canEdit && !closed ? <Stack gap={2}>
           <TextField label={L({ en: 'Write a reply', ar: 'اكتب ردًا' })} value={reply} onChangeText={setReply} multiline maxLength={5000} />
           <Select label={L({ en: 'This is', ar: 'هذا' })} value={kind} onChange={(v) => setKind(v as typeof kind)} options={[{ value: 'public', label: L({ en: 'A reply to the customer', ar: 'رد للعميل' }) }, { value: 'internal', label: L({ en: 'An internal note (not for the customer)', ar: 'ملاحظة داخلية (ليست للعميل)' }) }]} />

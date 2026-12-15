@@ -1,7 +1,7 @@
 import { DEFAULT_SLA, dueAt } from '@/core/desk';
 import { ApiError } from '../types';
 import { TICKET_PRIORITIES, TICKET_STATUSES, type KbArticle, type KbInput, type DeskApi, type PortalApi, type SlaHours, type Ticket, type TicketComment, type TicketPatch } from '../deskTypes';
-import { fakeApi, hrHost, notifyChange } from './index';
+import { fakeApi, fileGuards, hrHost, notifyChange } from './index';
 
 const KEY = 'bs:fake:desk:v1';
 interface Db { v: 1; kb?: KbArticle[]; portal?: { enabled: boolean; slug: string | null }; tokens?: Record<string, string>; next: number; sla: SlaHours; tickets: Ticket[]; comments: (TicketComment & { company_ticket: string })[] }
@@ -29,6 +29,7 @@ let n = 0; const nid = (p: string) => `${p}-${Date.now().toString(36)}${(++n).to
 function who() { const h = hrHost(); return { h, id: h.userId, all: h.isAdmin || h.can('ticket', 'view_all') }; }
 const need = (ok: boolean) => { if (!ok) throw new ApiError('FORBIDDEN'); };
 const visible = (t: Ticket) => { const w = who(); return w.h.can('ticket', 'read') && (w.all || !t.owner_id || t.owner_id === w.id); };
+fileGuards.ticket = (id, write) => { const t = db.tickets.find((x) => x.id === id); return !!t && visible(t) && (!write || who().h.can('ticket', 'edit')); };
 const find = (id: string) => { const t = db.tickets.find((x) => x.id === id); if (!t || !visible(t)) throw new ApiError('NOT_FOUND'); return t; };
 
 const kbOk = (a: 'read' | 'create' | 'edit') => hrHost().can('kb', a);

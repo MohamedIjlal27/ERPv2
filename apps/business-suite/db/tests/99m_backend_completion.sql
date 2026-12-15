@@ -104,3 +104,26 @@ select t_eq((select count(*) from integration_event where provider = 'slack' and
 select t_eq((select count(*) from integration_event where provider = 'accounting'), 0::bigint, 'and accounting does not');
 set role service_role; select t_eq((select count(*) from integration_claim(10)), 1::bigint, 'the server claims it'); select integration_done((select id from integration_event limit 1), true);
 reset role; select t_eq((select status from integration_event limit 1), 'sent', 'and marks it sent'); delete from integration_event;
+
+-- help desk by email and files on tickets (migration 057)
+reset role; insert into desk_setting (company_id) select v::uuid from ids where k = 'co' on conflict do nothing;
+create temp table dsk (k text primary key, v text); grant all on dsk to service_role;
+set role service_role;
+select t_eq(email_inbound((select v::uuid from ids where k = 'co'), 'Rana <rana57@x.ae>', 'help+' || (select v from ids where k = 'co') || '@d.ae', 'Printer broken', 'It does not print', 'm57-1'), 'ticket', 'help+ address opens a ticket');
+select t_eq(email_inbound((select v::uuid from ids where k = 'co'), 'Rana <rana57@x.ae>', 'help+' || (select v from ids where k = 'co') || '@d.ae', 'Printer broken', 'It does not print', 'm57-1'), 'ticket', 'same message id again');
+reset role; select t_eq((select count(*) from ticket where requester_email = 'rana57@x.ae'), 1::bigint, 'no duplicate ticket');
+insert into dsk select 'n', number::text from ticket where requester_email = 'rana57@x.ae';
+select t_eq((select requester_name from ticket where requester_email = 'rana57@x.ae'), 'Rana', 'name taken from the From line');
+select t_eq((select count(*) from email_event where kind = 'ticket_received' and to_email = 'rana57@x.ae'), 1::bigint, 'acknowledgement queued');
+set role service_role;
+select t_eq(email_inbound((select v::uuid from ids where k = 'co'), 'rana57@x.ae', 'help+' || (select v from ids where k = 'co') || '@d.ae', 'Re: Printer broken [Ticket #' || (select v from dsk where k = 'n') || ']', 'Still broken', 'm57-2'), 'ticket_reply', 'a reply joins the ticket');
+select t_eq(email_inbound((select v::uuid from ids where k = 'co'), 'rana57@x.ae', 'x@d.ae', 'Re: [Ticket #' || (select v from dsk where k = 'n') || ']', 'Still broken', 'm57-2'), 'ticket_reply', 'replay of the same message is harmless');
+reset role; select t_eq((select count(*) from ticket_comment c join ticket t on t.id = c.ticket_id where t.requester_email = 'rana57@x.ae' and c.from_customer), 1::bigint, 'one customer comment');
+set role service_role;
+select t_eq(email_inbound((select v::uuid from ids where k = 'co'), 'stranger57@x.ae', 'x@d.ae', 'Re: [Ticket #' || (select v from dsk where k = 'n') || ']', 'I am not the requester', 'm57-3'), 'unmatched', 'someone else cannot write into the ticket');
+reset role;
+-- files on a ticket follow the ticket's visibility
+set role authenticated; set request.jwt.claim.sub = :'admin';
+select t_eq((select count(*) from attachment_list('ticket', (select id from ticket_v where subject = 'Printer broken' limit 1))), 0::bigint, 'a staff member who sees the ticket can list its files');
+select t_raises($$select attachment_add('ticket', gen_random_uuid(), 'a.txt', 'text/plain', 1, 'x', 'k')$$, 'NOT_FOUND', 'a ticket nobody can see takes no files');
+reset role;

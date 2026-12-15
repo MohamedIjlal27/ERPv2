@@ -42,3 +42,7 @@ All of these are optional; without them the stand-ins run.
 - `WEBHOOKS_LIVE=1` – really deliver webhooks (otherwise they are only logged).
 - Jobs `sms-dispatch`, `push-dispatch`, `integration-dispatch`, `abandoned-carts` run from the same `/api/cron` call.
 - In the app: Platform > Integrations has a "Send for real" switch per connection; keep it off until the provider is connected.
+
+## Help desk by email
+
+Point your mail provider's inbound route for `help+<company id>@your-domain` at `/api/functions/email-inbound` (same secret header as the CRM logging address). Customers' replies that keep `[Ticket #n]` in the subject join their ticket. Scrape `/api/metrics` with `Authorization: Bearer <CRON_SECRET>` for request and job health.

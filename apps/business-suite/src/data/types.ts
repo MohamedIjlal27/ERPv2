@@ -46,7 +46,7 @@ export interface PersonLike { id?: string; first_name: string; last_name: string
 /** The one interface every screen uses. Two implementations: in-browser fake (demo and tests) and the Node server over PostgreSQL (calls the SQL functions). */
 import type { AutomationRule, AutomationRun, OutboxRow } from '@/core/automation';
 export type { AutomationRule, AutomationRun, OutboxRow };
-export type AttachParent = 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'hr_document' | 'shop_product' | 'hr_expense';
+export type AttachParent = 'lead' | 'account' | 'contact' | 'opportunity' | 'quote' | 'hr_document' | 'shop_product' | 'hr_expense' | 'ticket';
 export interface AttachmentRow { id: string; name: string; mime: string; size_bytes: number; uploaded_by: string | null; created_at: string }
 export const ATTACH_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain', 'text/csv', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 export interface FilesApi {

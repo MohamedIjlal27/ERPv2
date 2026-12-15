@@ -30,7 +30,7 @@ export const FUNCTIONS: Record<string, { needsUser: boolean; run: Fn }> = {
   /** inbound mail from your provider: logged on the matching contact or lead. The company is named in the address the mail was sent to: log+<company id>@your-domain */
   'email-inbound': { needsUser: false, run: async (b, d, c) => {
     const secret = d.env.INBOUND_EMAIL_SECRET ?? ''; if (!same(c.headers['x-inbound-secret'] ?? '', secret)) throw new HttpError(401, 'BAD_SECRET');
-    const to = String(b?.to ?? ''); const m = /log\+([0-9a-f-]{36})@/i.exec(to); if (!m || !UUID.test(m[1]!)) throw new HttpError(400, 'NO_COMPANY');
+    const to = String(b?.to ?? ''); const m = /(?:log|help)\+([0-9a-f-]{36})@/i.exec(to); if (!m || !UUID.test(m[1]!)) throw new HttpError(400, 'NO_COMPANY');
     const r = await d.svc.rpc('email_inbound', { p_company: m[1], p_from: String(b.from ?? ''), p_to: to, p_subject: String(b.subject ?? ''), p_body: String(b.text ?? b.body ?? ''), p_message_id: String(b.message_id ?? '') });
     if (r.error) throw new HttpError(400, r.error.message); return { result: r.data };
   } },

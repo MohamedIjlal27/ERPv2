@@ -62,6 +62,9 @@ describe.skipIf(!port || process.env.SUITE_KIT !== 'http')('the Node server agai
   it('limits and headers: big bodies are refused, no CORS without an allow list, security headers are set, health works', async () => {
     expect((await call('/rest', 'x'.repeat(1_100_000))).status).toBe(413); const r = await fetch(`${base}/healthz`, { headers: { origin: 'https://evil.example' } });
     expect(r.status).toBe(200); expect(r.headers.get('access-control-allow-origin')).toBeNull(); expect(r.headers.get('x-frame-options')).toBe('DENY'); expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    expect(r.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/); expect((await fetch(`${base}/healthz`, { headers: { 'x-request-id': 'trace-12345678' } })).headers.get('x-request-id')).toBe('trace-12345678'); expect((await fetch(`${base}/healthz`, { headers: { 'x-request-id': 'bad id\t' } })).headers.get('x-request-id')).not.toBe('bad id');
+    expect((await fetch(`${base}/metrics`)).status).toBe(401);
+    const mt = await fetch(`${base}/metrics`, { headers: { authorization: `Bearer ${k.cfg.cronSecret}` } }); expect(mt.status).toBe(200); expect(await mt.text()).toContain('http_requests_total');
   });
 
   it('serverless parts: /cron needs the secret and runs due jobs once; files can live in the database; a base path is stripped', async () => {
