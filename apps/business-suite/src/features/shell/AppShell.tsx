@@ -119,6 +119,23 @@ function useInstall() {
   }, []);
   return ev ? () => { void ev.prompt(); } : null;
 }
+/** Notices for the signed-in person (expiry reminders, leave requests, ticket replies and overdue tickets). Shows nothing when there are none and the person has no access to the source. */
+function NotificationBell() {
+  const { L, dateTime } = useI18n(); const { c } = useTheme(); const [open, setOpen] = useState(false); const [list, setList] = useState<Awaited<ReturnType<typeof hr.notifications>>>([]); const [v, setV] = useState(0);
+  useEffect(() => { let on = true; hr.notifications().then((r) => { if (on) setList(r); }).catch(() => { if (on) setList([]); }); return () => { on = false; }; }, [v, open]);
+  const unread = list.filter((n) => !n.read).length;
+  const text = (n: (typeof list)[number]) => n.kind === 'hr_expiry' ? `${String(n.payload.name)}: ${L({ en: 'a document is about to expire', ar: 'مستند على وشك الانتهاء' })}` : n.kind === 'hr_leave_request' ? L({ en: 'A leave request is waiting for you.', ar: 'طلب إجازة بانتظارك.' }) : n.kind === 'ticket_reply' ? `${L({ en: 'A customer replied on ticket', ar: 'ردّ عميل على التذكرة' })} #${String(n.payload.number ?? '')}` : n.kind === 'ticket_breach' ? `${L({ en: 'Ticket past its reply-by time', ar: 'تذكرة تجاوزت وقت الرد' })} #${String(n.payload.number ?? '')}` : n.kind;
+  if (!list.length) return null;
+  return (
+    <>
+      <IconButton label={`${L({ en: 'Notifications', ar: 'الإشعارات' })}${unread ? `, ${unread} ${L({ en: 'unread', ar: 'غير مقروء' })}` : ''}`} onPress={() => setOpen(true)} icon={<Bell size={18} color={unread ? c.accent : c.text} />} />
+      {open ? <Dialog title={L({ en: 'Notifications', ar: 'الإشعارات' })} onClose={() => setOpen(false)} size="sm" footer={<Button variant="ghost" label={L({ en: 'Close', ar: 'إغلاق' })} onPress={() => setOpen(false)} />}>
+        {list.slice(0, 20).map((n) => <Row key={n.id} gap={2}><View style={{ flex: 1 }}><Text weight={n.read ? '400' : '600'}>{text(n)}</Text><Text variant="caption" tone="text-muted">{dateTime(n.at)}</Text></View>{n.read ? null : <Button size="sm" variant="ghost" label={L({ en: 'Mark read', ar: 'تم' })} accessibilityLabel={`${L({ en: 'Mark read', ar: 'تعليم كمقروء' })}: ${text(n)}`} onPress={() => void hr.markRead(n.id).then(() => setV((x) => x + 1))} />}</Row>)}
+      </Dialog> : null}
+    </>
+  );
+}
+
 export function Prefs() {
   const { locale, setLocale, L } = useI18n(); const { mode, setMode, c } = useTheme(); const install = useInstall();
   return (
@@ -179,7 +196,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </ScrollView>
         </View>
         <View style={{ flex: 1 }}>
-          <View style={{ minHeight: layout.header, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space[4], paddingHorizontal: space[5], borderBottomWidth: 1, borderColor: c.border, backgroundColor: c.surface }}><Prefs />{user}</View>
+          <View style={{ minHeight: layout.header, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space[4], paddingHorizontal: space[5], borderBottomWidth: 1, borderColor: c.border, backgroundColor: c.surface }}><NotificationBell /><Prefs />{user}</View>
           <View role="main" nativeID="main" tabIndex={-1} style={{ flex: 1 }}><OutboxBar />{children}</View>
         </View>
       </View>
@@ -189,7 +206,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={{ minHeight: layout.header, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space[3], borderBottomWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
         <Row gap={2}><View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}><Text variant="label" tone="on-accent" weight="600">S</Text></View><Text variant="h3">{L(BRAND.name)}</Text></Row>
-        <Prefs />
+        <NotificationBell /><Prefs />
       </View>
       <View role="main" nativeID="main" tabIndex={-1} style={{ flex: 1 }}><OutboxBar />{children}</View>
       <View role="navigation" aria-label={L({ en: 'Main', ar: 'الرئيسية' })} style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>

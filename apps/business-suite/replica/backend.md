@@ -282,4 +282,4 @@ The project now has one back end: the Node server in `server/` over PostgreSQL 1
 ## Ticket breach notices (migration 063)
 
 - `desk_breach_sweep()` (service role, job `ticket-breach` every 15 minutes): an open or pending ticket past its reply-by time notifies its owner, or every active administrator if it has none: one in-app notification (`ticket_breach`) and one bilingual email. Once per breach; changing the reply-by time (priority change) makes it eligible again. Closed modules are skipped.
-- Notices are stored for the notification list; the web app has no bell for them yet (the email is the channel that works today).
+- Notices show in the bell in the app header (it appears when the person has any), next to the HR notices; the email is sent as well.
