@@ -175,3 +175,16 @@ set role anon; set request.client_ip = '203.0.113.9'; select t_eq(jsonb_typeof(a
 set request.client_ip = '198.51.100.1'; select t_raises(format($$select api_leads('%s')$$, (select v from pk where k = 'i')), 'FORBIDDEN', 'an address outside the range is refused');
 set request.client_ip = ''; select t_raises(format($$select api_leads('%s')$$, (select v from pk where k = 'i')), 'FORBIDDEN', 'no address known: refused');
 reset role; reset request.client_ip;
+
+-- ticket reply-by breach notices (migration 063)
+reset role; insert into ticket (company_id, number, subject, priority, due_at, owner_id)
+  select v::uuid, 9001, 'Late one', 'high', now() - interval '2 hours', (select id from user_profile where auth_user_id = :'rep1'::uuid) from ids where k = 'co';
+insert into ticket (company_id, number, subject, priority, due_at, status) select v::uuid, 9002, 'Late but resolved', 'normal', now() - interval '2 hours', 'resolved' from ids where k = 'co';
+set role service_role; select t_eq(desk_breach_sweep() >= 1, true, 'a late open ticket is swept');
+reset role; select t_eq((select count(*) from notification where kind = 'ticket_breach' and (payload ->> 'number')::int = 9001), 1::bigint, 'its owner gets an in-app notice');
+select t_eq((select count(*) from notification where kind = 'ticket_breach' and (payload ->> 'number')::int = 9002), 0::bigint, 'a resolved ticket is left alone');
+set role service_role; select desk_breach_sweep(); reset role;
+select t_eq((select count(*) from notification where kind = 'ticket_breach' and (payload ->> 'number')::int = 9001), 1::bigint, 'only once');
+update ticket set due_at = now() - interval '1 minute' where number = 9001;
+select t_eq((select breach_notified_at is null from ticket where number = 9001), true, 'a new reply-by time makes it eligible again');
+delete from ticket where number in (9001, 9002); delete from notification where kind = 'ticket_breach'; delete from email_event where payload ->> 'subject' like 'Ticket #9%';

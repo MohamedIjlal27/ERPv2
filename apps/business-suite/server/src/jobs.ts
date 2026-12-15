@@ -52,6 +52,7 @@ export function standardJobs(db: Db, cat: Catalog, mailer?: Pick<Mailer, 'send'>
     } },
     { name: 'abandoned-carts', everyMs: 30 * 60_000, run: () => perCompany('shop_abandoned_cart_run', {}) },
     { name: 'stock-sweep', everyMs: 5 * 60_000, run: async () => `${await runRpc(db, cat, { role: 'service_role' }, 'release_stale_reservations', {})} orders released` },
+    { name: 'ticket-breach', everyMs: 15 * 60_000, run: async () => `${await runRpc(db, cat, { role: 'service_role' }, 'desk_breach_sweep', {})} tickets past their reply-by time` },
     { name: 'expiry-reminders', everyMs: 6 * 3600_000, run: () => perCompany('expiry_sweep', {}) },
     { name: 'subscriptions', everyMs: 3600_000, run: () => perCompany('subscription_run', {}) },
     { name: 'invoice-reminders', everyMs: 6 * 3600_000, run: () => perCompany('invoice_remind', {}) },

@@ -278,3 +278,8 @@ The project now has one back end: the Node server in `server/` over PostgreSQL 1
 - **Quoted history is cut** from emailed ticket replies (`On … wrote:`, `-----Original Message-----`, `From:/Sent:` blocks, trailing `>` lines, English and Arabic); a message that is only a quote is kept whole. CRM mail logging keeps the full body.
 - **Key limits**: `api_key.allowed_ips` (up to 20 addresses or ranges, `api_key_set_ips`) and `expires_at` are set per key in Automation > API keys. The server passes the caller's address (`request.client_ip`) to the database for `/v1` and the assistant endpoint; a restricted key called without a known address (for example straight through `/rpc`) is refused.
 - Not built: customers' files on the help portal page itself; per-address limits on the *sending* side.
+
+## Ticket breach notices (migration 063)
+
+- `desk_breach_sweep()` (service role, job `ticket-breach` every 15 minutes): an open or pending ticket past its reply-by time notifies its owner, or every active administrator if it has none: one in-app notification (`ticket_breach`) and one bilingual email. Once per breach; changing the reply-by time (priority change) makes it eligible again. Closed modules are skipped.
+- Notices are stored for the notification list; the web app has no bell for them yet (the email is the channel that works today).
