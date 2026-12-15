@@ -57,7 +57,8 @@ export interface CollabApi {
 }
 
 // ---------------------------------------------------------------- automation: API keys, webhooks, smart alerts, territories
-export type KeyScope = 'read_leads' | 'read_contacts';
+export type KeyScope = 'read_leads' | 'read_contacts' | 'write_leads' | 'read_products' | 'read_orders';
+export const KEY_SCOPES: KeyScope[] = ['read_leads', 'read_contacts', 'write_leads', 'read_products', 'read_orders'];
 export type HookEvent = 'lead.created' | 'opportunity.won' | 'activity.created';
 export type SignalKind = 'stale_deal' | 'hot_lead_untouched' | 'overdue_task' | 'quote_unanswered';
 export interface ApiKeyRow { id: string; name: string; prefix: string; scopes: KeyScope[]; last_used_at: string | null; revoked_at: string | null; created_at: string }

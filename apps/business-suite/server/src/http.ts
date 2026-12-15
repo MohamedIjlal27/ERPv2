@@ -10,6 +10,7 @@ import { FUNCTIONS, depsFor } from './functions.ts';
 import { Catalog, runRpc, runSpec, type Spec } from './query.ts';
 import { renderProduct, renderShop, renderSitemap, type Catalog as ShopCatalog } from './storefront.ts';
 import { handleMcp } from './mcp.ts';
+import { OPENAPI } from './openapi.ts';
 import { open as openFile, openProductImage, remove as removeFile, upload, type FileStore } from './files.ts';
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.map': 'application/json', '.txt': 'text/plain' };
@@ -24,7 +25,7 @@ class Limiter {
   private hits = new Map<string, { n: number; reset: number }>();
   allow(key: string, max: number, windowMs: number, now = Date.now()): boolean { const h = this.hits.get(key); if (!h || h.reset < now) { this.hits.set(key, { n: 1, reset: now + windowMs }); if (this.hits.size > 20_000) this.hits.clear(); return true; } h.n++; return h.n <= max; }
 }
-const statusOf = (e: DbError) => (e.code === '42501' || /^FORBIDDEN$|permission denied/.test(e.message) ? 403 : e.code === '42P01' || e.code === '42883' ? 404 : e.code?.startsWith('23') || e.code === 'P0001' || e.code === 'INVALID' ? 400 : 400);
+const statusOf = (e: DbError) => (e.code === '42501' || /^FORBIDDEN$|permission denied/.test(e.message) ? 403 : e.code === '42P01' || e.code === '42883' ? 404 : e.message === 'RATE_LIMITED' ? 429 : e.code?.startsWith('23') || e.code === 'P0001' || e.code === 'INVALID' ? 400 : 400);
 
 type Log = (level: 'debug' | 'info' | 'warn' | 'error', m: string) => void;
 export function createApp(cfg: Config, db: Db, cat: Catalog, auth: Auth, log: Log, files?: FileStore, jobsRunner?: () => Promise<string[]>): Server {
@@ -126,6 +127,14 @@ export function createHandler(cfg: Config, db: Db, cat: Catalog, auth: Auth, log
         if (path === '/metrics') { const g = bearer(req) ?? String(req.headers['x-cron-secret'] ?? ''); if (!g || g !== cfg.cronSecret) throw new HttpError(401, 'NOT_SIGNED_IN'); res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4' }); const jr = ((await db.owner((q) => q('select distinct on (job) job as name, ok, extract(epoch from now() - coalesce(finished_at, started_at))::int as age from server.job_run order by job, id desc').then((r) => r.rows)).catch(() => [])) as { name: string; ok: boolean | null; age: number }[]); return void res.end(metrics.text() + jr.map((j) => `job_last_ok{job="${j.name}"} ${j.ok ? 1 : 0}\njob_last_run_age_seconds{job="${j.name}"} ${j.age}`).join('\n') + '\n'); }
         if (path === '/healthz') { await db.owner((q) => q('select 1')); return send(res, 200, { ok: true }); }
         if (!limiter.allow(`all:${ip}`, 1200, 60_000)) return send(res, 429, { message: 'RATE_LIMITED' });
+        if (path.startsWith('/v1/')) {
+          if (path === '/v1/openapi.json' && req.method === 'GET') return send(res, 200, OPENAPI);
+          const route: Record<string, { fn: string; post?: boolean }> = { '/v1/leads': { fn: 'api_leads' }, '/v1/contacts': { fn: 'api_contacts' }, '/v1/products': { fn: 'api_products' }, '/v1/orders': { fn: 'api_orders' } };
+          const r = route[path]; const post = req.method === 'POST' && path === '/v1/leads'; if (!r || (req.method !== 'GET' && !post)) throw new HttpError(404, 'NOT_FOUND');
+          const k = bearer(req); if (!k) throw new HttpError(401, 'NOT_SIGNED_IN'); if (!limiter.allow(`v1:${ip}`, 600, 60_000)) throw new HttpError(429, 'RATE_LIMITED');
+          const out = post ? await runRpc(db, cat, { role: 'anon' }, 'api_lead_create', { p_key: k, p: json(await readBody(req)) }) : await runRpc(db, cat, { role: 'anon' }, r.fn, { p_key: k });
+          return send(res, 200, out);
+        }
         if (req.method === 'POST' && path === '/mcp') { const reply = await handleMcp(db, cat, json(await readBody(req)), bearer(req)); if (reply === null) { res.writeHead(202); return res.end(); } return send(res, 200, reply); }
         if (req.method === 'POST' && (path === '/rest' || path.startsWith('/rpc/') || path.startsWith('/functions/') || path.startsWith('/auth/') || path.startsWith('/files/'))) return await api(req, res, path, ip, url);
         if (req.method === 'GET' && (path === '/auth/session' || path.startsWith('/files/'))) return await api(req, res, path, ip, url);

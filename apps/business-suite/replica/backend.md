@@ -254,3 +254,10 @@ The project now has one back end: the Node server in `server/` over PostgreSQL 1
 - **Files on tickets**: `attachment` accepts parent type `ticket`; visibility follows `ticket_v`, writing follows the `ticket` edit right. Shown in the ticket dialog.
 - **Tracing and metrics**: every response carries `x-request-id` (an incoming safe id is kept); requests over one second and all 5xx are logged at warn with the id. `/metrics` (Bearer or `x-cron-secret` = `CRON_SECRET`) gives request counts by class, total time, slow count, uptime and the last run of each job.
 - Not built: customers attaching files by email, reading the original quoted text out of replies (the whole body is kept).
+
+## Public API v1 (migration 058)
+
+- Key scopes: `read_leads`, `read_contacts`, `write_leads`, `read_products`, `read_orders`. One door (`api_key_use`) checks the key and scope and limits each key to 120 calls a minute (`RATE_LIMITED`, HTTP 429); the Node server also limits each address to 600 `/v1` calls a minute.
+- REST: `GET /v1/leads|contacts|products|orders`, `POST /v1/leads` (creates a lead with source `api`; same unconverted email returns the existing id with `duplicate: true`), `GET /v1/openapi.json`. Send `Authorization: Bearer <key>`. The MCP endpoint lists the same read tools.
+- Orders carry no customer details. Keys are made by administrators in Automation; the plain key is shown once.
+- Not built: write access beyond leads, per-key IP allow lists, key expiry dates, webhooks signed per key.

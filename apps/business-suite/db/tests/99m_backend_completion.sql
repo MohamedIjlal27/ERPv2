@@ -127,3 +127,20 @@ set role authenticated; set request.jwt.claim.sub = :'admin';
 select t_eq((select count(*) from attachment_list('ticket', (select id from ticket_v where subject = 'Printer broken' limit 1))), 0::bigint, 'a staff member who sees the ticket can list its files');
 select t_raises($$select attachment_add('ticket', gen_random_uuid(), 'a.txt', 'text/plain', 1, 'x', 'k')$$, 'NOT_FOUND', 'a ticket nobody can see takes no files');
 reset role;
+
+-- public API (migration 058)
+reset role; create temp table pk (k text primary key, v text); grant all on pk to anon, authenticated, service_role;
+set role authenticated; set request.jwt.claim.sub = :'admin';
+insert into pk select 'w', api_key_create('writer', array['write_leads']); insert into pk select 'r', api_key_create('reader', array['read_products', 'read_orders']);
+set role anon; set request.jwt.claim.sub = '';
+select t_eq(api_lead_create((select v from pk where k = 'w'), '{"last_name":"Api58","email":"api58@x.ae"}')->>'duplicate', 'false', 'a key with write_leads creates a lead');
+select t_eq(api_lead_create((select v from pk where k = 'w'), '{"last_name":"Api58","email":"API58@x.ae"}')->>'duplicate', 'true', 'the same email is not created twice');
+select t_raises(format($$select api_lead_create('%s', '{"last_name":"x"}')$$, (select v from pk where k = 'r')), 'FORBIDDEN', 'a read key cannot write');
+select t_raises(format($$select api_lead_create('%s', '{"last_name":""}')$$, (select v from pk where k = 'w')), 'INVALID_INPUT', 'a name is required');
+select t_raises(format($$select api_products('%s')$$, (select v from pk where k = 'w')), 'FORBIDDEN', 'a write key cannot read products');
+select t_eq(jsonb_typeof(api_products((select v from pk where k = 'r'))), 'array', 'products come back as a list');
+select t_eq(jsonb_typeof(api_orders((select v from pk where k = 'r'))), 'array', 'orders come back as a list');
+reset role; select t_eq((select source from lead where email = 'api58@x.ae'), 'api', 'the lead is marked as coming from the API');
+insert into api_key_hit (key_id, at) select a.id, now() from api_key a, generate_series(1, 120) where a.name = 'reader';
+set role anon; select t_raises(format($$select api_orders('%s')$$, (select v from pk where k = 'r')), 'RATE_LIMITED', 'a key is limited to 120 calls a minute');
+reset role;

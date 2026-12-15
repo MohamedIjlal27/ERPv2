@@ -1,5 +1,5 @@
 import { ApiError } from '../types';
-import type { ApiKeyRow, AutomationApi, DeliveryRow, SignalKind, SignalRow, SignalRule, Territory, WebhookRow } from '../growthTypes';
+import { KEY_SCOPES, type ApiKeyRow, AutomationApi, DeliveryRow, SignalKind, SignalRow, SignalRule, Territory, WebhookRow } from '../growthTypes';
 import { growthHost, publicHost } from './index';
 
 // Same rules as the database functions (api_key_*, webhook_*, signal_*, territory_*). Demo only: delivery is simulated, hashes are not cryptographic.
@@ -21,7 +21,7 @@ export const fakeAutomation: AutomationApi = {
   async me() { const h = growthHost(); return { read: h.can('automation', 'read'), create: h.can('automation', 'create'), admin: h.isAdmin() }; },
   async keys() { const h = growthHost(); if (!h.isAdmin()) return []; return h.gr.automation.keys.map(({ hash: _h, ...k }) => structuredClone(k)); },
   async createKey(name, scopes) {
-    const h = admin(); const n = name.trim(); if (!n || n.length > 60 || !scopes.length || scopes.some((s) => !['read_leads', 'read_contacts'].includes(s))) throw bad('values');
+    const h = admin(); const n = name.trim(); if (!n || n.length > 60 || !scopes.length || scopes.some((s) => !KEY_SCOPES.includes(s))) throw bad('values');
     const k = `sk_${rand()}`; h.gr.automation.keys.push({ id: h.id('ak'), name: n, prefix: k.slice(0, 7), scopes: [...scopes], last_used_at: null, revoked_at: null, created_at: h.now(), hash: hash(k) }); h.done(); return k;
   },
   async revokeKey(id) { const h = admin(); const k = h.gr.automation.keys.find((x) => x.id === id && !x.revoked_at); if (!k) throw new ApiError('NOT_FOUND'); k.revoked_at = h.now(); h.done(); },

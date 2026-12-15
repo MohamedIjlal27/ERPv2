@@ -6,6 +6,8 @@ import { runRpc, type Catalog } from './query.ts';
 const TOOLS = [
   { name: 'list_leads', description: 'List the newest 100 leads (needs the read_leads scope).', fn: 'api_leads' },
   { name: 'list_contacts', description: 'List the newest 100 contacts (needs the read_contacts scope).', fn: 'api_contacts' },
+  { name: 'list_products', description: 'List active products with variants and stock (needs the read_products scope).', fn: 'api_products' },
+  { name: 'list_orders', description: 'List the newest 100 orders, without customer details (needs the read_orders scope).', fn: 'api_orders' },
 ] as const;
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 

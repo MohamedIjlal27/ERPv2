@@ -59,6 +59,17 @@ describe.skipIf(!port || process.env.SUITE_KIT !== 'http')('the Node server agai
     const sm = await (await fetch(`${base}/s/gulf-trading/sitemap.xml`)).text(); expect(sm).toContain('<urlset'); expect((await fetch(`${base}/s/no-such-shop`)).status).toBe(404); expect((await fetch(`${base}/s/gulf-trading/p/not-a-product`)).status).toBe(404);
   });
 
+  it('public API v1: an administrator makes a key, another system creates a lead and reads products with it, a wrong key or scope is refused', async () => {
+    const t = await login('noura@demo.ae'); const mk = async (scopes: string[]) => (await call('/rpc/api_key_create', { args: { p_name: `v1-${scopes[0]}`, p_scopes: scopes } }, { authorization: `Bearer ${t}` })).j.data as string;
+    const w = await mk(['write_leads']); const r = await mk(['read_products', 'read_leads']); const g = (path: string, key?: string) => call(path, {}, key ? { authorization: `Bearer ${key}` } : {}, 'GET');
+    expect((await g('/v1/leads')).status).toBe(401); expect((await g('/v1/leads', 'sk_nope')).status).toBe(403);
+    const created = await call('/v1/leads', { last_name: 'V1Lead', email: 'v1lead@x.ae' }, { authorization: `Bearer ${w}` }); expect(created.status).toBe(200); expect(created.j.duplicate).toBe(false);
+    expect((await call('/v1/leads', { last_name: 'V1Lead', email: 'v1lead@x.ae' }, { authorization: `Bearer ${w}` })).j.duplicate).toBe(true);
+    expect((await call('/v1/leads', { last_name: '' }, { authorization: `Bearer ${w}` })).status).toBe(400); expect((await g('/v1/leads', w)).status).toBe(403);
+    const leads = await g('/v1/leads', r); expect(leads.status).toBe(200); expect(leads.j.some((l: { last_name: string }) => l.last_name === 'V1Lead')).toBe(true);
+    expect(Array.isArray((await g('/v1/products', r)).j)).toBe(true); expect((await g('/v1/orders', r)).status).toBe(403); expect((await g('/v1/openapi.json')).j.paths['/v1/leads'].post).toBeTruthy(); expect((await g('/v1/nothing', r)).status).toBe(404);
+  });
+
   it('limits and headers: big bodies are refused, no CORS without an allow list, security headers are set, health works', async () => {
     expect((await call('/rest', 'x'.repeat(1_100_000))).status).toBe(413); const r = await fetch(`${base}/healthz`, { headers: { origin: 'https://evil.example' } });
     expect(r.status).toBe(200); expect(r.headers.get('access-control-allow-origin')).toBeNull(); expect(r.headers.get('x-frame-options')).toBe('DENY'); expect(r.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
@@ -96,7 +107,7 @@ describe.skipIf(!port || process.env.SUITE_KIT !== 'http')('the Node server agai
     const key = (await call('/rpc/api_key_create', { args: { p_name: 'Assistant', p_scopes: ['read_leads'] } }, auth)).j.data as string; expect(key.startsWith('sk_')).toBe(true);
     const rpc = (body: unknown, k?: string) => call('/mcp', body, k ? { authorization: `Bearer ${k}` } : {});
     expect((await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })).j.result.serverInfo.name).toBe('business-suite');
-    expect((await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).j.result.tools.map((x: { name: string }) => x.name)).toEqual(['list_leads', 'list_contacts']);
+    expect((await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).j.result.tools.map((x: { name: string }) => x.name)).toEqual(['list_leads', 'list_contacts', 'list_products', 'list_orders']);
     expect((await rpc({ jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202);
     const ok = (await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_leads', arguments: {} } }, key)).j.result; expect(ok.isError).toBeUndefined(); expect(Array.isArray(JSON.parse(ok.content[0].text))).toBe(true);
     expect((await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'list_contacts', arguments: {} } }, key)).j.result.isError).toBe(true);
@@ -123,7 +134,8 @@ describe.skipIf(!port || process.env.SUITE_KIT !== 'http')('the Node server agai
     const t = await login('noura@demo.ae'); const auth = { authorization: `Bearer ${t}` };
     expect((await call('/functions/card-scan', { text: 'Omar Said\nomar@said.ae' })).status).toBe(401);
     expect((await call('/functions/card-scan', { text: 'Omar Said\nBuyer\nomar@said.ae\n+971 55 111 2222' }, auth)).j.data.card).toMatchObject({ email: 'omar@said.ae', first_name: 'Omar' }); expect((await call('/functions/card-scan', { image_base64: 'AAAA' }, auth)).status).toBe(422);
-    const q = (await call('/rest', { table: 'quote_v', mode: 'select', limit: 1 }, auth)).j.data as { id: string }[];
+    let q = (await call('/rest', { table: 'quote_v', mode: 'select', limit: 1 }, auth)).j.data as { id: string }[];
+    if (!q.length) { const acc = (await call('/rpc/record_create', { args: { p_object: 'account', p_values: { name: 'PDF Test Co' } } }, auth)).j.data as string; const opp = { id: (await call('/rpc/record_create', { args: { p_object: 'opportunity', p_values: { name: 'PDF deal', account_id: acc, amount: 1000, close_date: '2026-12-20' } } }, auth)).j.data as string }; const qid = (await call('/rpc/quote_save', { args: { p_id: null, p_header: { opportunity_id: opp.id, discount_bp: 0, shipping_fils: 0 }, p_lines: [{ product_id: null, description: 'Item', qty: 1, unit_price: 10000, discount_bp: 0 }], p_version: 0 } }, auth)).j.data as string; q = [{ id: qid }]; }
     expect(q.length).toBeGreaterThan(0); { const pdf = (await call('/functions/quote-pdf', { id: q[0].id }, auth)).j.data; expect(pdf.mime).toBe('application/pdf'); expect(Buffer.from(pdf.base64, 'base64').toString('latin1').startsWith('%PDF-1.4')).toBe(true); }
     expect((await call('/functions/quote-pdf', { id: 'not-a-uuid' }, auth)).status).toBe(400);
     await k.db.owner(async (q2) => { await q2("delete from sms_message where body in ('one','two')"); await q2("delete from email_log where message_id = 'int-1'"); });
