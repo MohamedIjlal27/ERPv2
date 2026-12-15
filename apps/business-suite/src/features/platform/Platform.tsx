@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Platform as RNPlatform, View } from 'react-native';
-import { api, type Provider } from '@/data';
+import { api, extras, type Provider } from '@/data';
 import { MCP_TOOLS, PROVIDERS } from '@/core/platform';
 import { useI18n } from '@/i18n';
 import { Badge, Banner, Button, Card, Checkbox, DeniedState, Row as HRow, Select, Stack, Tabs, Text, TextField } from '@/ui';
@@ -24,10 +24,23 @@ export function PlatformScreen() {
   );
 }
 
+/** The self-check: each line is a thing that should never be true or a queue that is stuck. */
+function SystemCheck() {
+  const { L } = useI18n(); const r = useLoad(() => extras.systemCheck().catch(() => []), []);
+  if (!r.data?.length) return null;
+  const bad = r.data.filter((x) => !x.ok);
+  return (
+    <Card style={{ gap: 6 }}><HRow gap={2} wrap><Text variant="h3" level={2}>{L({ en: 'System checks', ar: 'فحوصات النظام' })}</Text><Badge tone={bad.length ? 'danger' : 'success'} label={bad.length ? `${bad.length} ${L({ en: 'need attention', ar: 'تحتاج انتباهًا' })}` : L({ en: 'All fine', ar: 'كل شيء سليم' })} /></HRow>
+      {bad.map((x) => <Text key={x.name} tone="danger">{x.detail}: {x.n}</Text>)}
+      <HRow><Button size="sm" variant="secondary" label={L({ en: 'Check again', ar: 'افحص مجددًا' })} onPress={r.reload} /></HRow></Card>
+  );
+}
+
 function Hub({ admin }: { admin: boolean }) {
   const { L, dateTime } = useI18n(); const b = useBox(); const list = useLoad(() => api.platform.integrations(), [b.v]); const [acct, setAcct] = useState<Partial<Record<Provider, string>>>({});
   return (
     <Stack gap={3}><Notes err={b.err} msg={b.msg} />
+      {admin ? <SystemCheck /> : null}
       {PROVIDERS.map((p) => { const c = list.data?.find((x) => x.provider === p.id); const name = L(p); return (
         <Card key={p.id} style={{ gap: 6 }}><HRow gap={2} wrap><View style={{ flex: 1, minWidth: 220 }}><Text weight="600">{name}</Text><Text variant="caption" tone="text-muted">{L(p.hint)}</Text></View><Badge tone={c ? 'success' : 'neutral'} label={c ? L({ en: 'Connected', ar: 'متصل' }) : L({ en: 'Not connected', ar: 'غير متصل' })} /></HRow>
           {c ? <HRow gap={2} wrap><Text tone="text-muted">{c.account} · {c.last_sync_at ? `${L({ en: 'last sync', ar: 'آخر مزامنة' })} ${dateTime(c.last_sync_at)}` : L({ en: 'never synced', ar: 'لم تتم المزامنة' })} · {c.synced} {L({ en: 'records', ar: 'سجل' })}</Text>

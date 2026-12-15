@@ -261,3 +261,8 @@ The project now has one back end: the Node server in `server/` over PostgreSQL 1
 - REST: `GET /v1/leads|contacts|products|orders`, `POST /v1/leads` (creates a lead with source `api`; same unconverted email returns the existing id with `duplicate: true`), `GET /v1/openapi.json`. Send `Authorization: Bearer <key>`. The MCP endpoint lists the same read tools.
 - Orders carry no customer details. Keys are made by administrators in Automation; the plain key is shown once.
 - Not built: write access beyond leads, per-key IP allow lists, key expiry dates, webhooks signed per key.
+
+## System self-check (migration 059)
+
+- `system_check()` (administrators): ledger entries that do not balance, emails stuck or failed, failed webhooks, stuck or failed integration events, extra warehouses holding more than the company owns, paid orders whose stock was released. Shown in Platform > Integrations ("System checks"), and run every 6 hours by the `system-check` job: a failing check fails the job, which `/metrics` shows as `job_last_ok{job="system-check"} 0` and the log names.
+- Design note: sales and production draw from the main warehouse on purpose. Stock held in another warehouse cannot be sold until it is moved back (the database refuses it), so no sale can promise stock that is somewhere else.

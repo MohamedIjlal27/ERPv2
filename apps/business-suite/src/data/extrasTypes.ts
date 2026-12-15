@@ -7,7 +7,10 @@ export interface ProductRef { product_id: string; name_en: string; name_ar: stri
 export interface ReorderRow { warehouse_id: string; variant_id: string; qty: number; reorder_at: number; sku: string }
 export interface PickLine { sku: string; name: string; warehouse: string; qty: number }
 export interface ScannedCard { first_name: string; last_name: string; company_name: string; title: string; email: string; mobile: string; website: string }
+export interface SystemCheckRow { name: string; ok: boolean; n: number; detail: string }
 export interface ExtrasApi {
+  /** administrators: things that should never be true and queues that are stuck */
+  systemCheck(): Promise<SystemCheckRow[]>;
   savedViews(object: string): Promise<SavedViewRow[]>;
   saveView(v: { object: string; name: string; config: Record<string, unknown>; shared?: boolean }): Promise<string>;
   deleteView(id: string): Promise<void>;

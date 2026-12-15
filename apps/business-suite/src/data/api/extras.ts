@@ -28,6 +28,7 @@ export function makeSqlExtras(ctx: SbCtx): ExtrasApi {
     async registerPush(token, platform) { await ctx.rpc('push_register', { p_token: token, p_platform: platform }); },
     async unregisterPush(token) { await ctx.rpc('push_unregister', { p_token: token }); },
     async setIntegrationLive(provider, live) { await ctx.write(() => ctx.rpc('integration_set_live', { p_provider: provider, p_live: live })); },
+    async systemCheck() { ctx.me(); return (await ctx.rpc<{ name: string; ok: boolean; n: number | string; detail: string }[]>('system_check', {})).map((r) => ({ ...r, n: Number(r.n) })); },
     async simulateInbound() { throw new ApiError('UNAVAILABLE', 'inbound mail comes from your mail provider'); },
     async scanCard(input) { return (await ctx.invoke<{ card: ScannedCard }>('card-scan', input)).card; },
     async quotePdf(id) { return ctx.invoke('quote-pdf', { id }); },

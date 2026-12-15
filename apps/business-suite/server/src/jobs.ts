@@ -44,6 +44,12 @@ export function standardJobs(db: Db, cat: Catalog, mailer?: Pick<Mailer, 'send'>
     { name: 'sms-dispatch', everyMs: 60_000, run: () => dispatchProvider(db, cat, providers, 'sms') },
     { name: 'push-dispatch', everyMs: 30_000, run: () => dispatchProvider(db, cat, providers, 'push') },
     { name: 'integration-dispatch', everyMs: 60_000, run: () => dispatchIntegrations(db, cat) },
+    { name: 'system-check', everyMs: 6 * 3600_000, run: async () => {
+      // a failing check makes the job fail, so /metrics shows job_last_ok 0 and the log carries the names
+      const admins = await db.owner(async (q) => (await q('select distinct on (company_id) company_id, auth_user_id from user_profile where active and is_admin order by company_id, created_at')).rows as { company_id: string; auth_user_id: string }[]);
+      const bad: string[] = []; for (const a of admins) { const rows = (await runRpc(db, cat, { role: 'authenticated', sub: a.auth_user_id }, 'system_check', {})) as { name: string; ok: boolean; n: number }[]; for (const r of rows) if (!r.ok) bad.push(`${a.company_id.slice(0, 8)}:${r.name}(${r.n})`); }
+      if (bad.length) throw new Error(`problems: ${bad.join(', ')}`); return `${admins.length} companies healthy`;
+    } },
     { name: 'abandoned-carts', everyMs: 30 * 60_000, run: () => perCompany('shop_abandoned_cart_run', {}) },
     { name: 'stock-sweep', everyMs: 5 * 60_000, run: async () => `${await runRpc(db, cat, { role: 'service_role' }, 'release_stale_reservations', {})} orders released` },
     { name: 'expiry-reminders', everyMs: 6 * 3600_000, run: () => perCompany('expiry_sweep', {}) },

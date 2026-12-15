@@ -144,3 +144,14 @@ reset role; select t_eq((select source from lead where email = 'api58@x.ae'), 'a
 insert into api_key_hit (key_id, at) select a.id, now() from api_key a, generate_series(1, 120) where a.name = 'reader';
 set role anon; select t_raises(format($$select api_orders('%s')$$, (select v from pk where k = 'r')), 'RATE_LIMITED', 'a key is limited to 120 calls a minute');
 reset role;
+
+-- system self-check (migration 059)
+set role authenticated; set request.jwt.claim.sub = :'rep1';
+select t_raises($$select * from system_check()$$, 'FORBIDDEN', 'only an administrator runs the self-check');
+set request.jwt.claim.sub = :'admin';
+select t_eq((select count(*) from system_check()), 6::bigint, 'six checks');
+select t_eq((select count(*) from system_check() where name = 'ledger_balanced' and ok), 1::bigint, 'a healthy ledger passes');
+reset role; insert into email_event (company_id, kind, to_email, status, next_try_at) select v::uuid, 'automation', 'stuck@x.ae', 'queued', now() - interval '3 hours' from ids where k = 'co';
+set role authenticated; set request.jwt.claim.sub = :'admin';
+select t_eq((select ok from system_check() where name = 'emails_flowing'), false, 'a stuck email is reported');
+reset role; delete from email_event where to_email = 'stuck@x.ae';

@@ -22,5 +22,6 @@ describe('demo extras', () => {
     const c = (await fakeApi.list('contact'))[0]!; await x.sendEmail('contact', c.id as string, 'a@b.ae', 'Hello', 'Body'); expect((await fakeApi.timeline('contact', c.id as string)).emails.some((e) => e.subject === 'Hello' && e.direction === 'out')).toBe(true);
     await fakeApi.update('contact', c.id as string, { email_opt_out: true }, Number(c.version)); expect(await code(x.sendEmail('contact', c.id as string, 'a@b.ae', 'Hi', 'x'))).toBe('EMAIL_OPT_OUT'); expect(await x.simulateInbound('nobody@x.ae', 'Hi', 'x')).toBe('unmatched');
   });
+  it('the system self-check is for administrators and passes in the demo', async () => { expect(await code(x.systemCheck())).toBe('FORBIDDEN'); await fakeApi.signIn('u-noura'); const r = await x.systemCheck(); expect(r).toHaveLength(6); expect(r.every((c) => c.ok)).toBe(true); });
   it('a quote PDF is a real PDF', async () => { const q = (await fakeApi.list('quote'))[0]; if (!q) return; const f = await x.quotePdf(q.id as string); expect(atob(f.base64).startsWith('%PDF-1.4')).toBe(true); });
 });
