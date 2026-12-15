@@ -129,6 +129,14 @@ describe.skipIf(!port || process.env.SUITE_KIT !== 'http')('the Node server agai
     process.env.INBOUND_EMAIL_SECRET = 'inbound-test-secret';
     const mail = { from: 'Someone <someone@new.example>', to: `log+${co.company_id}@mail.example`, subject: 'Hi', text: 'Hello', message_id: 'int-1' };
     expect((await call('/functions/email-inbound', mail)).status).toBe(401); expect((await call('/functions/email-inbound', mail, { 'x-inbound-secret': 'wrong' })).status).toBe(401);
+    // a ticket by email with files, then a reply that quotes the history
+    const sec = { 'x-inbound-secret': 'inbound-test-secret' }; const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\n').toString('base64');
+    const tk = await call('/functions/email-inbound', { from: 'Lina <lina@new.example>', to: `help+${co.company_id}@mail.example`, subject: 'Broken scanner', text: 'It will not scan', message_id: 'int-t1', attachments: [{ name: 'photo.pdf', type: 'application/pdf', base64: pdf }, { name: 'bad.exe', type: 'application/x-msdownload', base64: 'AAAA' }] }, sec);
+    expect(tk.j.data.result).toBe('ticket'); expect(tk.j.data.files).toBe(1);
+    const num = (await k.db.owner((q) => q("select number from ticket where requester_email = 'lina@new.example'"))).rows[0].number as number;
+    const rp = await call('/functions/email-inbound', { from: 'lina@new.example', to: `help+${co.company_id}@mail.example`, subject: `Re: [Ticket #${num}]`, text: 'Still broken\n\nOn Mon, 3 Dec 2026, Support wrote:\n> We will look', message_id: 'int-t2' }, sec); expect(rp.j.data.result).toBe('ticket_reply');
+    expect((await k.db.owner((q) => q("select c.body from ticket_comment c join ticket t on t.id = c.ticket_id where t.requester_email = 'lina@new.example' and c.from_customer"))).rows[0].body).toBe('Still broken');
+    expect((await k.db.owner((q) => q("select count(*)::int n from attachment where parent_type = 'ticket'"))).rows[0].n).toBe(1);
     expect((await call('/functions/email-inbound', mail, { 'x-inbound-secret': 'inbound-test-secret' })).j.data.result).toBe('unmatched'); expect((await call('/functions/email-inbound', { ...mail, to: 'nobody@x.example' }, { 'x-inbound-secret': 'inbound-test-secret' })).status).toBe(400);
     // card scan and quote pdf need a signed-in person
     const t = await login('noura@demo.ae'); const auth = { authorization: `Bearer ${t}` };

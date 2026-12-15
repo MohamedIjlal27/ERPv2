@@ -116,3 +116,15 @@ describe('server-rendered storefront', () => {
     expect(renderSitemap(cat, 'g', 'https://x.ae')).toContain('<loc>https://x.ae/s/g/p/p1</loc>');
   });
 });
+
+import { stripQuoted } from '../src/inbound.ts';
+describe('stripQuoted', () => {
+  it('keeps only the new text of an emailed reply', () => {
+    expect(stripQuoted('Still broken.\n\nOn Mon, 3 Dec 2026 at 10:00, Support <help@x.ae> wrote:\n> We replied\n> earlier')).toBe('Still broken.');
+    expect(stripQuoted('Thanks\n\n-----Original Message-----\nFrom: a\nSent: b')).toBe('Thanks');
+    expect(stripQuoted('Yes\n\nFrom: Support\nSent: Monday\nTo: me')).toBe('Yes');
+    expect(stripQuoted('Fine\n> quoted line\n>\n> more')).toBe('Fine');
+    expect(stripQuoted('> only a quote')).toBe('> only a quote');
+    expect(stripQuoted('Line one\nLine two')).toBe('Line one\nLine two');
+  });
+});

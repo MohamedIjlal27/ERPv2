@@ -24,6 +24,12 @@ export const fakeAutomation: AutomationApi = {
     const h = admin(); const n = name.trim(); if (!n || n.length > 60 || !scopes.length || scopes.some((s) => !KEY_SCOPES.includes(s))) throw bad('values');
     const k = `sk_${rand()}`; h.gr.automation.keys.push({ id: h.id('ak'), name: n, prefix: k.slice(0, 7), scopes: [...scopes], last_used_at: null, revoked_at: null, created_at: h.now(), hash: hash(k) }); h.done(); return k;
   },
+  async setKeyLimits(id, expiresOn, ips) {
+    const h = admin(); const k = h.gr.automation.keys.find((x) => x.id === id && !x.revoked_at); if (!k) throw new ApiError('NOT_FOUND');
+    if (expiresOn && (!/^\d{4}-\d{2}-\d{2}$/.test(expiresOn) || new Date(`${expiresOn}T23:59:59+04:00`).getTime() <= Date.now())) throw bad('expires_at');
+    if (ips.length > 20 || ips.some((i) => !/^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f:]+)(\/\d{1,3})?$/i.test(i))) throw bad('ip');
+    k.expires_at = expiresOn ? new Date(`${expiresOn}T23:59:59+04:00`).toISOString() : null; k.allowed_ips = [...ips]; h.done();
+  },
   async revokeKey(id) { const h = admin(); const k = h.gr.automation.keys.find((x) => x.id === id && !x.revoked_at); if (!k) throw new ApiError('NOT_FOUND'); k.revoked_at = h.now(); h.done(); },
   async apiLeads(key) {
     const h = publicHost(); const k = h.gr.automation.keys.find((x) => x.hash === hash(key ?? '') && !x.revoked_at && x.scopes.includes('read_leads')); if (!k) throw new ApiError('FORBIDDEN'); k.last_used_at = h.now(); h.done();

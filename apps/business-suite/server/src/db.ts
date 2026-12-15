@@ -1,7 +1,7 @@
 import pg from 'pg';
 
 export type Role = 'authenticated' | 'anon' | 'service_role';
-export interface Actor { role: Role; sub?: string }
+export interface Actor { role: Role; sub?: string; /** the caller's address, for API-key allow lists */ ip?: string }
 export class DbError extends Error { constructor(message: string, readonly detail: string | null, readonly code: string | null) { super(message); } }
 
 /** One pool. Every request runs in its own transaction as a database role with the person's id in the claim, exactly like PostgREST does, so row-level security decides. */
@@ -17,6 +17,7 @@ export class Db {
     try {
       await c.query('begin');
       await c.query(`set local role ${actor.role === 'authenticated' ? 'authenticated' : actor.role === 'service_role' ? 'service_role' : 'anon'}`);
+      await c.query("select set_config('request.client_ip', $1, true)", [actor.ip ?? '']);
       await c.query("select set_config('request.jwt.claim.sub', $1, true)", [actor.role === 'authenticated' ? actor.sub ?? '' : '']);
       const out = await fn((sql, params) => c.query(sql, params as unknown[]));
       await c.query('commit'); return out;

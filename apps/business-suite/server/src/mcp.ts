@@ -12,7 +12,7 @@ const TOOLS = [
 const rpcErr = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 
 /** returns the JSON-RPC reply, or null for a notification (the caller answers 202) */
-export async function handleMcp(db: Db, cat: Catalog, msg: unknown, key: string | undefined): Promise<unknown | null> {
+export async function handleMcp(db: Db, cat: Catalog, msg: unknown, key: string | undefined, ip = ''): Promise<unknown | null> {
   const m = msg as { id?: unknown; method?: unknown; params?: { name?: unknown; arguments?: unknown } };
   if (!m || typeof m !== 'object' || typeof m.method !== 'string') return rpcErr((m as { id?: unknown })?.id, -32600, 'Invalid request');
   if (m.id === undefined) return null;
@@ -23,7 +23,7 @@ export async function handleMcp(db: Db, cat: Catalog, msg: unknown, key: string 
     case 'tools/call': {
       const t = TOOLS.find((x) => x.name === m.params?.name); if (!t) return rpcErr(m.id, -32602, 'Unknown tool');
       if (!key) return { jsonrpc: '2.0', id: m.id, result: { isError: true, content: [{ type: 'text', text: 'Missing API key: send Authorization: Bearer <key>.' }] } };
-      try { const rows = await runRpc(db, cat, { role: 'anon' }, t.fn, { p_key: key }); return { jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: JSON.stringify(rows) }] } }; }
+      try { const rows = await runRpc(db, cat, { role: 'anon', ip }, t.fn, { p_key: key }); return { jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: JSON.stringify(rows) }] } }; }
       catch (e) { if (e instanceof DbError) return { jsonrpc: '2.0', id: m.id, result: { isError: true, content: [{ type: 'text', text: /FORBIDDEN/.test(e.message) ? 'This key is not allowed to use this tool (wrong, revoked or missing scope).' : 'The request failed.' }] } }; throw e; }
     }
     default: return rpcErr(m.id, -32601, 'Method not found');

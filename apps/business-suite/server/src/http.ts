@@ -51,7 +51,8 @@ export function createHandler(cfg: Config, db: Db, cat: Catalog, auth: Auth, log
 
   async function api(req: IncomingMessage, res: ServerResponse, path: string, ip: string, url: URL) {
     if (path.startsWith('/files')) return fileRoute(req, res, path, url);
-    const raw = req.method === 'POST' ? await readBody(req) : '';
+    // shortcut: an inbound email with files may be larger than other bodies; the header only gates the size, the function checks the secret itself. Upgrade by verifying the secret here before reading.
+    const raw = req.method === 'POST' ? (path === '/functions/email-inbound' && req.headers['x-inbound-secret'] ? (await readBuffer(req, 12 * 1024 * 1024)).toString('utf8') : await readBody(req)) : '';
     if (path.startsWith('/auth/')) {
       if (!limiter.allow(`auth:${ip}`, cfg.authRatePerMin, 60_000)) throw new AuthError(429, 'RATE_LIMITED');
       if (path === '/auth/customer/otp') { const b = json<{ slug: string; email: string }>(raw); await auth.requestCustomerCode(b.slug, b.email); return send(res, 200, { ok: true }); }
@@ -72,7 +73,7 @@ export function createHandler(cfg: Config, db: Db, cat: Catalog, auth: Auth, log
       const name = decodeURIComponent(path.slice(11)); const f = FUNCTIONS[name]; if (!f) throw new HttpError(404, 'NOT_FOUND');
       if (f.needsUser && !claims) throw new HttpError(401, 'NOT_SIGNED_IN');
       const headers: Record<string, string | undefined> = {}; for (const k of ['x-signature', 'x-timestamp', 'x-cron-secret', 'x-inbound-secret']) { const v = req.headers[k]; headers[k] = Array.isArray(v) ? v[0] : v; }
-      return send(res, 200, { data: await f.run(json(raw), depsFor(db, cat, cfg, claims?.sub), { sub: claims?.sub, headers, rawBody: raw }) });
+      return send(res, 200, { data: await f.run(json(raw), depsFor(db, cat, cfg, claims?.sub), { sub: claims?.sub, headers, rawBody: raw, files }) });
     }
     throw new HttpError(404, 'NOT_FOUND');
   }
@@ -132,10 +133,10 @@ export function createHandler(cfg: Config, db: Db, cat: Catalog, auth: Auth, log
           const route: Record<string, { fn: string; post?: boolean }> = { '/v1/leads': { fn: 'api_leads' }, '/v1/contacts': { fn: 'api_contacts' }, '/v1/products': { fn: 'api_products' }, '/v1/orders': { fn: 'api_orders' } };
           const r = route[path]; const post = req.method === 'POST' && path === '/v1/leads'; if (!r || (req.method !== 'GET' && !post)) throw new HttpError(404, 'NOT_FOUND');
           const k = bearer(req); if (!k) throw new HttpError(401, 'NOT_SIGNED_IN'); if (!limiter.allow(`v1:${ip}`, 600, 60_000)) throw new HttpError(429, 'RATE_LIMITED');
-          const out = post ? await runRpc(db, cat, { role: 'anon' }, 'api_lead_create', { p_key: k, p: json(await readBody(req)) }) : await runRpc(db, cat, { role: 'anon' }, r.fn, { p_key: k });
+          const out = post ? await runRpc(db, cat, { role: 'anon', ip }, 'api_lead_create', { p_key: k, p: json(await readBody(req)) }) : await runRpc(db, cat, { role: 'anon', ip }, r.fn, { p_key: k });
           return send(res, 200, out);
         }
-        if (req.method === 'POST' && path === '/mcp') { const reply = await handleMcp(db, cat, json(await readBody(req)), bearer(req)); if (reply === null) { res.writeHead(202); return res.end(); } return send(res, 200, reply); }
+        if (req.method === 'POST' && path === '/mcp') { const reply = await handleMcp(db, cat, json(await readBody(req)), bearer(req), ip); if (reply === null) { res.writeHead(202); return res.end(); } return send(res, 200, reply); }
         if (req.method === 'POST' && (path === '/rest' || path.startsWith('/rpc/') || path.startsWith('/functions/') || path.startsWith('/auth/') || path.startsWith('/files/'))) return await api(req, res, path, ip, url);
         if (req.method === 'GET' && (path === '/auth/session' || path.startsWith('/files/'))) return await api(req, res, path, ip, url);
         if (req.method === 'PUT' && path === '/files') return await api(req, res, path, ip, url);

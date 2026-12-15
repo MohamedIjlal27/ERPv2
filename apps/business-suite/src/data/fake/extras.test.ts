@@ -23,5 +23,10 @@ describe('demo extras', () => {
     await fakeApi.update('contact', c.id as string, { email_opt_out: true }, Number(c.version)); expect(await code(x.sendEmail('contact', c.id as string, 'a@b.ae', 'Hi', 'x'))).toBe('EMAIL_OPT_OUT'); expect(await x.simulateInbound('nobody@x.ae', 'Hi', 'x')).toBe('unmatched');
   });
   it('the system self-check is for administrators and passes in the demo', async () => { expect(await code(x.systemCheck())).toBe('FORBIDDEN'); await fakeApi.signIn('u-noura'); const r = await x.systemCheck(); expect(r).toHaveLength(6); expect(r.every((c) => c.ok)).toBe(true); });
+  it('an API key can get an end date and an address list; bad values are refused', async () => {
+    await fakeApi.signIn('u-noura'); const a = (await import('./index')).fakeApi.automation; await a.createKey('limited', ['read_leads']); const k = (await a.keys()).find((x) => x.name === 'limited')!;
+    expect(await code(a.setKeyLimits(k.id, '2020-01-01', []))).toBe('INVALID_INPUT'); expect(await code(a.setKeyLimits(k.id, null, ['nope']))).toBe('INVALID_INPUT');
+    await a.setKeyLimits(k.id, '2099-12-31', ['203.0.113.0/24']); const after = (await a.keys()).find((x) => x.id === k.id)!; expect(after.allowed_ips).toEqual(['203.0.113.0/24']); expect(after.expires_at).toContain('2099-12-31');
+  });
   it('a quote PDF is a real PDF', async () => { const q = (await fakeApi.list('quote'))[0]; if (!q) return; const f = await x.quotePdf(q.id as string); expect(atob(f.base64).startsWith('%PDF-1.4')).toBe(true); });
 });

@@ -6,13 +6,15 @@ import { makeClient } from './exec.ts';
 import type { Catalog } from './query.ts';
 import { makePdf, type PdfLine } from './shared/pdf.ts';
 import { makeProviders, parseCard } from './providers.ts';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { checkType, type FileStore } from './files.ts';
+import { stripQuoted } from './inbound.ts';
 
 const same = (a: string, b: string) => a.length === b.length && a.length > 0 && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const aed = (f: number) => `AED ${(f / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export interface Caller { sub?: string; headers: Record<string, string | undefined>; rawBody: string }
+export interface Caller { sub?: string; headers: Record<string, string | undefined>; rawBody: string; files?: FileStore }
 export type Fn = (body: any, d: Deps, c: Caller) => Promise<unknown>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** needsUser: a signed-in person is required. Others check their own proof (payment signature, cron secret) or are public by design (a shopper getting a payment page). */
@@ -31,8 +33,22 @@ export const FUNCTIONS: Record<string, { needsUser: boolean; run: Fn }> = {
   'email-inbound': { needsUser: false, run: async (b, d, c) => {
     const secret = d.env.INBOUND_EMAIL_SECRET ?? ''; if (!same(c.headers['x-inbound-secret'] ?? '', secret)) throw new HttpError(401, 'BAD_SECRET');
     const to = String(b?.to ?? ''); const m = /(?:log|help)\+([0-9a-f-]{36})@/i.exec(to); if (!m || !UUID.test(m[1]!)) throw new HttpError(400, 'NO_COMPANY');
-    const r = await d.svc.rpc('email_inbound', { p_company: m[1], p_from: String(b.from ?? ''), p_to: to, p_subject: String(b.subject ?? ''), p_body: String(b.text ?? b.body ?? ''), p_message_id: String(b.message_id ?? '') });
-    if (r.error) throw new HttpError(400, r.error.message); return { result: r.data };
+    const help = /help\+/i.test(to); const raw = String(b.text ?? b.body ?? ''); const mid = String(b.message_id ?? '');
+    const r = await d.svc.rpc('email_inbound', { p_company: m[1], p_from: String(b.from ?? ''), p_to: to, p_subject: String(b.subject ?? ''), p_body: help ? stripQuoted(raw) : raw, p_message_id: mid });
+    if (r.error) throw new HttpError(400, r.error.message);
+    // files that came with a ticket email (at most 5, each 4 MB, only the types the file store allows); one bad file never loses the message
+    let files = 0; if ((r.data === 'ticket' || r.data === 'ticket_reply') && Array.isArray(b.attachments) && c.files) {
+      const tk = (await d.svc.rpc('email_inbound_ticket', { p_company: m[1], p_message_id: mid })).data as string | null;
+      if (tk) for (const a of (b.attachments as { name?: unknown; type?: unknown; base64?: unknown }[]).slice(0, 5)) {
+        try {
+          const bytes = Buffer.from(String(a.base64 ?? ''), 'base64'); if (!bytes.length || bytes.length > 4_000_000) continue; const mime = String(a.type ?? ''); checkType(mime, bytes);
+          const key = `${randomUUID().slice(0, 2)}/${randomUUID()}`; await c.files.put(key, bytes);
+          const ok = await d.svc.rpc('inbound_attachment_add', { p_company: m[1], p_ticket: tk, p_name: String(a.name ?? 'file').replace(/[\u0000-\u001f\\/]/g, '_'), p_mime: mime, p_size: bytes.length, p_sha: createHash('sha256').update(bytes).digest('hex'), p_key: key });
+          if (ok.error) await c.files.remove(key); else files++;
+        } catch { /* skipped */ }
+      }
+    }
+    return { result: r.data, files };
   } },
   /** a business card: image text through the OCR adapter, or text the person pasted, then name/company/email/phone picked out */
   'card-scan': { needsUser: true, run: async (b, d) => {

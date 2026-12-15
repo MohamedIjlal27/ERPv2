@@ -63,8 +63,9 @@ export function growthApis(ctx: SbCtx) {
   };
   const automation: AutomationApi = {
     async me() { const s = ctx.me(); return { read: ctx.can('automation', 'read'), create: ctx.can('automation', 'create'), admin: s.user.is_admin }; },
-    async keys() { ctx.me(); return ctx.q<ApiKeyRow[]>(sb.from('api_key_v').select('id,name,prefix,scopes,last_used_at,revoked_at,created_at').order('created_at', { ascending: false })); },
+    async keys() { ctx.me(); return ctx.q<ApiKeyRow[]>(sb.from('api_key_v').select('id,name,prefix,scopes,last_used_at,revoked_at,created_at,expires_at,allowed_ips').order('created_at', { ascending: false })); },
     async createKey(name, scopes) { return ctx.write(() => ctx.rpc<string>('api_key_create', { p_name: name, p_scopes: scopes })); },
+    async setKeyLimits(id, expiresOn, ips) { await ctx.write(() => ctx.rpc('api_key_set_expiry', { p_id: id, p_at: expiresOn ? `${expiresOn}T23:59:59+04:00` : null })); await ctx.write(() => ctx.rpc('api_key_set_ips', { p_id: id, p_ips: ips })); },
     async revokeKey(id) { await ctx.write(() => ctx.rpc('api_key_revoke', { p_id: id })); },
     async apiLeads(key) { return ctx.rpc<Record<string, unknown>[]>('api_leads', { p_key: key }); },
     async webhooks() { ctx.me(); return ctx.q<WebhookRow[]>(sb.from('webhook_v').select('id,url,events,secret,active,created_at,failed').order('created_at')); },

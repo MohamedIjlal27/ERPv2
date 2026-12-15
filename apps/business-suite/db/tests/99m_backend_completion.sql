@@ -165,3 +165,13 @@ set role anon; select t_eq(jsonb_typeof(api_leads((select v from pk where k = 'e
 reset role; update api_key set expires_at = now() - interval '1 minute' where name = 'expiring';
 set role anon; select t_raises(format($$select api_leads('%s')$$, (select v from pk where k = 'e')), 'FORBIDDEN', 'an expired key is refused');
 reset role;
+
+-- key address allow list (migration 062)
+reset role; set role authenticated; set request.jwt.claim.sub = :'admin';
+insert into pk select 'i', api_key_create('iplimited', array['read_leads']);
+select t_raises($$select api_key_set_ips((select id from api_key_v where name = 'iplimited'), array['not an address'])$$, 'INVALID_INPUT', 'a bad address is refused');
+select api_key_set_ips((select id from api_key_v where name = 'iplimited'), array['203.0.113.0/24']);
+set role anon; set request.client_ip = '203.0.113.9'; select t_eq(jsonb_typeof(api_leads((select v from pk where k = 'i'))), 'array', 'an address inside the range works');
+set request.client_ip = '198.51.100.1'; select t_raises(format($$select api_leads('%s')$$, (select v from pk where k = 'i')), 'FORBIDDEN', 'an address outside the range is refused');
+set request.client_ip = ''; select t_raises(format($$select api_leads('%s')$$, (select v from pk where k = 'i')), 'FORBIDDEN', 'no address known: refused');
+reset role; reset request.client_ip;

@@ -61,7 +61,7 @@ export type KeyScope = 'read_leads' | 'read_contacts' | 'write_leads' | 'read_pr
 export const KEY_SCOPES: KeyScope[] = ['read_leads', 'read_contacts', 'write_leads', 'read_products', 'read_orders'];
 export type HookEvent = 'lead.created' | 'opportunity.won' | 'activity.created';
 export type SignalKind = 'stale_deal' | 'hot_lead_untouched' | 'overdue_task' | 'quote_unanswered';
-export interface ApiKeyRow { id: string; name: string; prefix: string; scopes: KeyScope[]; last_used_at: string | null; revoked_at: string | null; created_at: string }
+export interface ApiKeyRow { id: string; name: string; prefix: string; scopes: KeyScope[]; last_used_at: string | null; revoked_at: string | null; created_at: string; /** after this the key stops working (null: never) */ expires_at?: string | null; /** the key works only from these addresses or ranges (empty: anywhere) */ allowed_ips?: string[] }
 export interface WebhookRow { id: string; url: string; events: HookEvent[]; secret: string; active: boolean; created_at: string; failed: number }
 export interface DeliveryRow { id: string; webhook_id: string; event: string; payload: Record<string, unknown>; signature: string; status: 'pending' | 'sent' | 'failed'; attempts: number; response_code: number | null; created_at: string; last_attempt_at: string | null }
 export interface SignalRule { kind: SignalKind; days: number; active: boolean }
@@ -70,7 +70,7 @@ export interface Territory { id: string; name: string; city: string; industry: s
 export interface TerritoryInput { name: string; city: string; industry: string; owner_id: string; priority: number; active?: boolean }
 export interface AutomationApi {
   me(): Promise<{ read: boolean; create: boolean; admin: boolean }>;
-  keys(): Promise<ApiKeyRow[]>; createKey(name: string, scopes: KeyScope[]): Promise<string>; revokeKey(id: string): Promise<void>; apiLeads(key: string): Promise<Record<string, unknown>[]>;
+  keys(): Promise<ApiKeyRow[]>; createKey(name: string, scopes: KeyScope[]): Promise<string>; setKeyLimits(id: string, expiresOn: string | null, ips: string[]): Promise<void>; revokeKey(id: string): Promise<void>; apiLeads(key: string): Promise<Record<string, unknown>[]>;
   webhooks(): Promise<WebhookRow[]>; saveWebhook(id: string | null, w: { url: string; events: HookEvent[]; active: boolean }): Promise<string>; deleteWebhook(id: string): Promise<void>; testWebhook(id: string): Promise<void>;
   deliveries(): Promise<DeliveryRow[]>; sendDelivery(id: string): Promise<'sent' | 'failed'>; sendPending(): Promise<number>;
   rules(): Promise<SignalRule[]>; setRule(kind: SignalKind, days: number, active: boolean): Promise<void>; signals(): Promise<SignalRow[]>; scan(): Promise<number>; setSignal(id: string, status: SignalRow['status'], days?: number): Promise<void>;

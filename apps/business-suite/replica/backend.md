@@ -271,3 +271,10 @@ The project now has one back end: the Node server in `server/` over PostgreSQL 1
 
 - `api_key.expires_at` (optional) is checked on every call; `api_key_set_expiry(id, at)` sets it (administrators, a future date). All five key endpoints now go through `api_key_use`, so expiry, the 120-a-minute limit and the module switch (CRM closed closes lead/contact keys; Shop closed closes product/order keys) apply to every one.
 - Not built: a screen for setting the date (the function and the list column exist), IP allow lists.
+
+## Emailed tickets: files and quoted text; key address lists (migrations 061, 062)
+
+- **Files by email**: `email-inbound` accepts `attachments: [{ name, type, base64 }]` for ticket mail (at most 5, each up to 4 MB). Each file is checked like an upload (allowed type, real content matches the declared type); a bad file is skipped, never the message. The result is `{ result, files }`. The route reads up to 12 MB when the `x-inbound-secret` header is present (the secret itself is checked by the function; the Vercel request limit of 4.5 MB still applies there).
+- **Quoted history is cut** from emailed ticket replies (`On … wrote:`, `-----Original Message-----`, `From:/Sent:` blocks, trailing `>` lines, English and Arabic); a message that is only a quote is kept whole. CRM mail logging keeps the full body.
+- **Key limits**: `api_key.allowed_ips` (up to 20 addresses or ranges, `api_key_set_ips`) and `expires_at` are set per key in Automation > API keys. The server passes the caller's address (`request.client_ip`) to the database for `/v1` and the assistant endpoint; a restricted key called without a known address (for example straight through `/rpc`) is refused.
+- Not built: customers' files on the help portal page itself; per-address limits on the *sending* side.
