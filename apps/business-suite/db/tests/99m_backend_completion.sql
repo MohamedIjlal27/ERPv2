@@ -155,3 +155,13 @@ reset role; insert into email_event (company_id, kind, to_email, status, next_tr
 set role authenticated; set request.jwt.claim.sub = :'admin';
 select t_eq((select ok from system_check() where name = 'emails_flowing'), false, 'a stuck email is reported');
 reset role; delete from email_event where to_email = 'stuck@x.ae';
+
+-- key expiry (migration 060)
+reset role; set role authenticated; set request.jwt.claim.sub = :'admin';
+insert into pk select 'e', api_key_create('expiring', array['read_leads']);
+select t_raises($$select api_key_set_expiry((select id from api_key_v where name = 'expiring'), now() - interval '1 day')$$, 'INVALID_INPUT', 'an end date in the past is refused');
+select api_key_set_expiry((select id from api_key_v where name = 'expiring'), now() + interval '1 day');
+set role anon; select t_eq(jsonb_typeof(api_leads((select v from pk where k = 'e'))), 'array', 'a key before its end date works');
+reset role; update api_key set expires_at = now() - interval '1 minute' where name = 'expiring';
+set role anon; select t_raises(format($$select api_leads('%s')$$, (select v from pk where k = 'e')), 'FORBIDDEN', 'an expired key is refused');
+reset role;

@@ -266,3 +266,8 @@ The project now has one back end: the Node server in `server/` over PostgreSQL 1
 
 - `system_check()` (administrators): ledger entries that do not balance, emails stuck or failed, failed webhooks, stuck or failed integration events, extra warehouses holding more than the company owns, paid orders whose stock was released. Shown in Platform > Integrations ("System checks"), and run every 6 hours by the `system-check` job: a failing check fails the job, which `/metrics` shows as `job_last_ok{job="system-check"} 0` and the log names.
 - Design note: sales and production draw from the main warehouse on purpose. Stock held in another warehouse cannot be sold until it is moved back (the database refuses it), so no sale can promise stock that is somewhere else.
+
+## API key expiry (migration 060)
+
+- `api_key.expires_at` (optional) is checked on every call; `api_key_set_expiry(id, at)` sets it (administrators, a future date). All five key endpoints now go through `api_key_use`, so expiry, the 120-a-minute limit and the module switch (CRM closed closes lead/contact keys; Shop closed closes product/order keys) apply to every one.
+- Not built: a screen for setting the date (the function and the list column exist), IP allow lists.
