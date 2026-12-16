@@ -298,3 +298,10 @@ The project now has one back end: the Node server in `server/` over PostgreSQL 1
 - `PUT /portal/ticket-file?slug&number&token&name` (public, no sign-in; body is the file, `content-type` its type). The private link is the credential: `portal_ticket_file_target` checks it, refuses closed requests and allows 10 customer files a day per request; the route adds 20 uploads an hour per address. The server checks type and size (same list and 4 MB cap as emailed files), stores the bytes and records the file on the ticket (`inbound_attachment_add`).
 - The status page lists the names of files the customer (or their emails) added, never staff files (`portal_ticket_status.files`). Staff see all of them in the ticket's Files card.
 - Needs file storage on the server (`FILES_*` settings); without it the route answers `FILES_NOT_CONFIGURED`. On Vercel the 4.5 MB request limit applies.
+
+## Arabic in the quote PDF
+
+- `server/src/pdf-ar.ts` writes PDFs that mix English and Arabic with no dependencies: Arabic words are shaped (initial, medial, final, isolated forms and the lam-alef ligature), put in right-to-left order (numbers inside keep their order) and drawn with the embedded Noto Naskh Arabic regular and bold (SIL Open Font License, `server/assets/fonts/OFL.txt`); English uses built-in Helvetica. The font is embedded only when a line has Arabic.
+- `quote-pdf` now prints bilingual labels ("Total / الإجمالي") and shows Arabic company names, line descriptions and notes correctly. If the font files are missing it falls back to the English-only writer.
+- Vercel: `vercel.json` includes `server/assets/fonts/*` with the function; Docker copies the whole `server` folder.
+- Limits: vowel marks are dropped; Persian-only letters (pe, che, gaf) print unjoined; lines are not wrapped (long text is cut at 110 characters); text is not selectable/searchable (no ToUnicode map).

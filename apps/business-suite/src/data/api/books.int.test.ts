@@ -12,7 +12,7 @@ import { studioScenario } from '../studio.scenario';
 
 const port = Number(process.env.SUITE_PGPORT ?? 0);
 describe.skipIf(!port)('SQL adapter (purchasing and accounting) against the real database', () => {
-  let k: Kit; const today = () => new Date().toISOString().slice(0, 10);
+  let k: Kit; const today = () => new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10);   // the database books by the Dubai date
   beforeAll(async () => { k = makeKit(port); await k.as('karim@demo.ae'); await k.shop.saveProduct(null, { name_en: 'Books beans', status: 'draft', variants: [{ sku: 'BK-1', price_fils: 9000 }] }); });
 
   it('purchasing: buyer orders, stores receive, manager pays; each right separate; stock goes up; the ledger posts itself', async () => {
@@ -58,7 +58,7 @@ describe.skipIf(!port)('SQL adapter (manufacturing) against the real database', 
 });
 
 describe.skipIf(!port)('SQL adapter (projects) against the real database', () => {
-  let k: Kit; const today = () => new Date().toISOString().slice(0, 10);
+  let k: Kit; const today = () => new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10);   // the database books by the Dubai date
   beforeAll(() => { k = makeKit(port); });
   it('manager runs a project, members log only their own time, the rate stays hidden, closed projects take no time', async () => {
     await k.as('karim@demo.ae'); const users = await k.api.users(); const maya = users.find((u) => u.name === 'Maya')!.id; expect(await k.code(k.projects.saveProject(null, { name: ' ' }))).toBe('INVALID_INPUT');
@@ -122,6 +122,8 @@ describe.skipIf(!port)('SQL adapter (selling from a warehouse) against the real 
     const id = (await k.warehouses.variants()).find((v) => v.sku === 'IS-1')!.id; await k.shop.adjustStock(id, 10, 'receive'); const main = (await k.warehouses.warehouses()).find((w) => w.is_main)!;
     const sw = await k.warehouses.saveWarehouse(null, { code: 'is-sell', name_en: 'Int sell store' }); await k.warehouses.transfer({ from_id: main.id, to_id: sw, lines: [{ variant_id: id, qty: 4 }] });
     const avail = async () => { k.anon(); const a = (await k.shop.catalog('gulf-trading')).products.flatMap((p) => p.variants).find((v) => v.id === id)!.available; await k.as('karim@demo.ae'); return a; };
+    // unpaid orders left by other tests would (rightly) block the switch: release them first
+    await (k as unknown as { db?: { owner: (f: (q: (s: string) => Promise<unknown>) => Promise<unknown>) => Promise<unknown> } }).db?.owner((q) => q('update inventory set reserved = 0'));
     expect(await avail()).toBe(6); await k.warehouses.setSellWarehouse(sw); expect(await k.warehouses.sellWarehouse()).toBe(sw); expect(await avail()).toBe(4);
     k.anon(); const o = await k.shop.checkout('gulf-trading', { lines: [{ variant_id: id, qty: 3 }], idempotency_key: 'int-sellfrom-0001', customer: { name: 'Rana Buyer', email: 'sell@mail.example', phone: '+971500000302' }, ship_to: { emirate: 'dubai', area: 'Marina', line1: 'Villa 12' } }); await k.as('karim@demo.ae');
     expect(await avail()).toBe(1); expect(await k.code(k.warehouses.transfer({ from_id: sw, to_id: main.id, lines: [{ variant_id: id, qty: 2 }] }))).toBe('BELOW_RESERVED');

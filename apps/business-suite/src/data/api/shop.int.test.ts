@@ -84,7 +84,7 @@ describe.skipIf(!port)('SQL adapter (shop and payments) against the real databas
 
   it('reports count paid orders, VAT and low stock, and stock value only for people who may see cost', async () => {
     k.anon(); const fresh = await k.shop.checkout(SLUG, input([{ variant_id: v['HB-250']!, qty: 1 }], 'key-order-0099', { customer: { name: 'Report Buyer', email: 'report@mail.example' } })); await k.shop.simulateProvider(fresh.payment_ref, 'succeeded');
-    await k.as('karim@demo.ae'); const r = await k.shop.report(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10), new Date().toISOString().slice(0, 10)); expect(r.orders).toBeGreaterThan(0); expect(r.by_product.length).toBeGreaterThan(0); expect(r.stock_value_cost_fils).toBeGreaterThan(0); expect(await k.code(k.shop.report('2026-12-31', '2026-12-01'))).toBe('INVALID_INPUT');
+    await k.as('karim@demo.ae'); const r = await k.shop.report(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10), new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10)); expect(r.orders).toBeGreaterThan(0); expect(r.by_product.length).toBeGreaterThan(0); expect(r.stock_value_cost_fils).toBeGreaterThan(0); expect(await k.code(k.shop.report('2026-12-31', '2026-12-01'))).toBe('INVALID_INPUT');
     await k.as('maya@demo.ae'); expect(await k.code(k.shop.report('2020-01-01', '2026-12-31'))).toBe('FORBIDDEN');
   });
 

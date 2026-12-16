@@ -18,7 +18,7 @@ const as = async (u: string) => { await fakeApi.signIn(u); };
 const code = async (p: Promise<unknown>) => { try { await p; return 'OK'; } catch (e) { return (e as { code?: string }).code ?? String(e); } };
 const mem = () => { const m = new Map<string, string>(); (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
 beforeEach(() => { mem(); resetDb(NOW); resetHr(NOW); resetShop(NOW); resetBooks(NOW); });
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10);   // the app books by the Dubai date
 
 describe('purchasing (demo)', () => {
   it('separate rights, totals with VAT, receiving adds stock, paying only what was received', async () => {

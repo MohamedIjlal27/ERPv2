@@ -128,3 +128,28 @@ describe('stripQuoted', () => {
     expect(stripQuoted('Line one\nLine two')).toBe('Line one\nLine two');
   });
 });
+
+import { arabicGlyphs, loadFonts, makeBilingualPdf, shapeWord, splitRuns } from '../src/pdf-ar.ts';
+describe('Arabic in PDFs', () => {
+  const fonts = loadFonts()!;
+  it('the font files load', () => { expect(fonts).not.toBeNull(); expect(fonts.regular.glyph(0x628)).toBeGreaterThan(0); expect(fonts.regular.glyph(0xfe8f)).toBeGreaterThan(0); });
+  it('letters take joined forms: a lam-alef ligature is one glyph, a dual-joining letter differs by position, a right-joining letter does not connect forward', () => {
+    const f = fonts.regular; expect(shapeWord(f, [0x644, 0x627])).toEqual([f.glyph(0xfefb)]);   // لا
+    const [a, b, c] = shapeWord(f, [0x628, 0x628, 0x628]); expect(a).toBe(f.glyph(0xfe91)); expect(b).toBe(f.glyph(0xfe92)); expect(c).toBe(f.glyph(0xfe90));   // initial, medial, final
+    expect(shapeWord(f, [0x62f, 0x628])).toEqual([f.glyph(0xfea9), f.glyph(0xfe8f)]);   // after a right-joining dal the beh starts fresh (isolated)
+    expect(shapeWord(f, [0x628, 0x64e, 0x627])).toHaveLength(2);   // vowel marks are dropped
+  });
+  it('a line is split into Latin and Arabic runs; numbers between Arabic words stay with them, trailing numbers stay Latin', () => {
+    expect(splitRuns('Total / الإجمالي 5')).toEqual([{ ar: false, text: 'Total / ' }, { ar: true, text: 'الإجمالي' }, { ar: false, text: ' 5' }]);
+    expect(splitRuns('عرض 12 سعر').map((r) => r.ar)).toEqual([true]);
+  });
+  it('an Arabic run is drawn right to left but its numbers keep their order', () => {
+    const f = fonts.regular; const g = arabicGlyphs(f, 'ب 12'); expect(g.slice(0, 2)).toEqual([f.glyph(0x31), f.glyph(0x32)]); expect(g[g.length - 1]).toBe(f.glyph(0xfe8f));
+  });
+  it('a bilingual PDF embeds the font only when Arabic is used and is a well-formed file', () => {
+    const en = makeBilingualPdf('t', [{ text: 'Only English' }], fonts).toString('latin1'); expect(en).not.toContain('/FontFile2');
+    const ar = makeBilingualPdf('t', [{ text: 'Total / الإجمالي', bold: true, right: 'AED 5.00' }], fonts); const t = ar.toString('latin1');
+    expect(t.startsWith('%PDF-1.4')).toBe(true); expect(t).toContain('/FontFile2'); expect(t.trimEnd().endsWith('%%EOF')).toBe(true);
+    const x = Number(/startxref\n(\d+)/.exec(t)![1]); expect(t.slice(x, x + 4)).toBe('xref');   // the cross-reference table is where it says it is
+  });
+});

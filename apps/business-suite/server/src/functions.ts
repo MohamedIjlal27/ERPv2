@@ -5,6 +5,7 @@ import type { Db } from './db.ts';
 import { makeClient } from './exec.ts';
 import type { Catalog } from './query.ts';
 import { makePdf, type PdfLine } from './shared/pdf.ts';
+import { loadFonts, makeBilingualPdf } from './pdf-ar.ts';
 import { makeProviders, parseCard } from './providers.ts';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { checkType, type FileStore } from './files.ts';
@@ -57,16 +58,17 @@ export const FUNCTIONS: Record<string, { needsUser: boolean; run: Fn }> = {
     if (!text.trim()) throw new HttpError(422, 'NO_TEXT');
     return { card: parseCard(text) };
   } },
-  /** a quote as a PDF (English letters only; the Arabic version is the printable page). Runs as the signed-in person, so quote visibility rules apply. */
+  /** a quote as a PDF, English and Arabic (Arabic needs the font files in server/assets/fonts; without them it is English only). Runs as the signed-in person, so quote visibility rules apply. */
   'quote-pdf': { needsUser: true, run: async (b, d) => {
     const id = String(b?.id ?? ''); if (!UUID.test(id)) throw new HttpError(400, 'INVALID_INPUT');
     const q = (await d.user.from('quote_v').select('*').eq('id', id).maybeSingle()).data as Record<string, number | string | null> | null; if (!q) throw new HttpError(404, 'NOT_FOUND');
     const ls = ((await d.user.from('quote_line_v').select('*').eq('quote_id', id)).data ?? []) as { description: string; qty: number; unit_price: number | null; line_net: number | null }[];
     const co = ((await d.user.from('company').select('name,trn').maybeSingle()).data ?? {}) as { name?: string; trn?: string };
-    const lines: PdfLine[] = [{ text: co.name ?? '', bold: true, size: 16 }, { text: co.trn ? `Tax registration number ${co.trn}` : '' }, { text: '' }, { text: `Quote ${q.number}`, bold: true, size: 14, right: String(q.status) }, { text: q.expires_on ? `Valid until ${q.expires_on}` : '' }, { text: '' },
-      { text: 'Description', bold: true, right: 'Amount' }, ...ls.map((l) => ({ text: `${l.qty} x ${l.description}`.slice(0, 80), right: l.line_net == null ? '' : aed(l.line_net) })), { text: '' },
-      ...(q.subtotal == null ? [] : [{ text: 'Subtotal', right: aed(Number(q.subtotal)) }, { text: 'Discount', right: aed(Number(q.discount_total ?? 0)) }, { text: 'VAT 5%', right: aed(Number(q.vat ?? 0)) }, { text: 'Total', bold: true, right: aed(Number(q.grand_total ?? 0)) }]), { text: '' }, { text: String(q.notes ?? '').slice(0, 300) }];
-    return { filename: `${q.number}.pdf`, mime: 'application/pdf', base64: Buffer.from(makePdf(`Quote ${q.number}`, lines)).toString('base64') };
+    const fonts = loadFonts(); const t = (en: string, ar: string) => (fonts ? `${en} / ${ar}` : en);   // bilingual labels when the Arabic font is installed, English only otherwise
+    const lines: PdfLine[] = [{ text: co.name ?? '', bold: true, size: 16 }, { text: co.trn ? `${t('Tax registration number', 'الرقم الضريبي')} ${co.trn}` : '' }, { text: '' }, { text: `${t('Quote', 'عرض سعر')} ${q.number}`, bold: true, size: 14, right: String(q.status) }, { text: q.expires_on ? `${t('Valid until', 'صالح حتى')} ${q.expires_on}` : '' }, { text: '' },
+      { text: t('Description', 'الوصف'), bold: true, right: t('Amount', 'المبلغ') }, ...ls.map((l) => ({ text: `${l.qty} x ${l.description}`.slice(0, 80), right: l.line_net == null ? '' : aed(l.line_net) })), { text: '' },
+      ...(q.subtotal == null ? [] : [{ text: t('Subtotal', 'المجموع الفرعي'), right: aed(Number(q.subtotal)) }, { text: t('Discount', 'الخصم'), right: aed(Number(q.discount_total ?? 0)) }, { text: t('VAT 5%', 'ضريبة القيمة المضافة 5%'), right: aed(Number(q.vat ?? 0)) }, { text: t('Total', 'الإجمالي'), bold: true, right: aed(Number(q.grand_total ?? 0)) }]), { text: '' }, { text: String(q.notes ?? '').slice(0, 300) }];
+    return { filename: `${q.number}.pdf`, mime: 'application/pdf', base64: (fonts ? makeBilingualPdf(`Quote ${q.number}`, lines, fonts) : Buffer.from(makePdf(`Quote ${q.number}`, lines))).toString('base64') };
   } },
   'shop-sweep': { needsUser: false, run: (_b, d, c) => shopSweep({ cronSecret: c.headers['x-cron-secret'] }, d) },
 };
