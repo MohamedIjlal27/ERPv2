@@ -97,6 +97,8 @@ export function makeSqlWarehouses(ctx: SbCtx): WarehousesApi {
   return {
     async me() { ctx.me(); const edit = ctx.can('shop_inventory', 'edit'); return { canRead: edit || ctx.can('shop_inventory', 'read') || ctx.can('shop_catalog', 'read'), canEdit: edit }; },
     async warehouses() { ctx.me(); return rows<Warehouse>('warehouse_v', (q) => q.order('code')); },
+    async sellWarehouse() { ctx.me(); return (await ctx.rpc<string | null>('shop_sell_warehouse', {})) ?? null; },
+    async setSellWarehouse(id) { await ctx.write(() => ctx.rpc('shop_set_sell_warehouse', { p_warehouse: id })); },
     async saveWarehouse(id, patch) { return ctx.write(() => ctx.rpc<string>('warehouse_save', { p_id: id, p: patch })); },
     async stock(variantId) { ctx.me(); return (await ctx.rpc<R[]>('warehouse_stock', { p_variant: variantId ?? null })).map((r) => ({ warehouse_id: r.warehouse_id as string, variant_id: r.variant_id as string, qty: num(r.qty) }) as WarehouseStockRow); },
     async transfers() {

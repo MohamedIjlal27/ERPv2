@@ -8,14 +8,15 @@ import { ReorderPanel } from '../shop/Back3';
 
 export function Warehouses() {
   const { L } = useI18n(); const title = L({ en: 'Warehouses', ar: 'المستودعات' }); const me = useLoad(() => warehouses.me(), []); const whs = useLoad(() => warehouses.warehouses(), []); const vars = useLoad(() => warehouses.variants(), []);
-  const stock = useLoad(() => warehouses.stock(), []); const transfers = useLoad(() => warehouses.transfers(), []); const [dlg, setDlg] = useState<'wh' | 'transfer' | null>(null);
+  const stock = useLoad(() => warehouses.stock(), []); const transfers = useLoad(() => warehouses.transfers(), []); const sell = useLoad(() => warehouses.sellWarehouse().catch(() => null), []); const [dlg, setDlg] = useState<'wh' | 'transfer' | null>(null);
   if (me.data && !me.data.canRead) return <Page title={title}><DeniedState /></Page>;
   const active = (whs.data ?? []).filter((w) => w.active); const wname = (id: string) => whs.data?.find((w) => w.id === id)?.name_en ?? '–'; const vname = (id: string) => { const v = vars.data?.find((x) => x.id === id); return v ? `${v.sku} · ${v.product}` : '–'; };
   const reload = () => { whs.reload(); stock.reload(); transfers.reload(); vars.reload(); };
   const rows = (vars.data ?? []).filter((v) => v.on_hand > 0).map((v) => ({ ...v, by: active.map((w) => stock.data?.find((s) => s.variant_id === v.id && s.warehouse_id === w.id)?.qty ?? 0) }));
   return (
     <Page title={title} actions={me.data?.canEdit ? <HRow gap={2}><Button variant="secondary" label={L({ en: 'New warehouse', ar: 'مستودع جديد' })} onPress={() => setDlg('wh')} testID="new-wh" /><Button label={L({ en: 'Move stock', ar: 'نقل مخزون' })} onPress={() => setDlg('transfer')} disabled={active.length < 2} testID="new-transfer" /></HRow> : undefined}>
-      <Banner tone="info" body={L({ en: 'The company total stays in Inventory. The main warehouse holds whatever the other warehouses do not. Online sales and production use the main warehouse, so stock held elsewhere has to be moved back first.', ar: 'يبقى إجمالي الشركة في المخزون. يحتفظ المستودع الرئيسي بما لا تحتفظ به المستودعات الأخرى. المبيعات عبر الإنترنت والإنتاج تستخدم المستودع الرئيسي، لذا يجب إرجاع المخزون المحفوظ في مكان آخر أولاً.' })} />
+      <Banner tone="info" body={L({ en: 'The company total stays in Inventory. The main warehouse holds whatever the other warehouses do not. Online sales draw on the warehouse chosen below; production uses the main warehouse.', ar: 'يبقى إجمالي الشركة في المخزون. يحتفظ المستودع الرئيسي بما لا تحتفظ به المستودعات الأخرى. تسحب المبيعات عبر الإنترنت من المستودع المختار أدناه، ويستخدم الإنتاج المستودع الرئيسي.' })} />
+      {me.data?.canEdit ? <SellFrom whs={active} value={sell.data ?? null} onSaved={() => sell.reload()} /> : null}
       <DataTable caption={L({ en: 'Stock by warehouse', ar: 'المخزون حسب المستودع' })} rows={rows} rowKey={(r) => r.id} loading={vars.loading || stock.loading} empty={<EmptyState title={L({ en: 'No stock yet', ar: 'لا يوجد مخزون بعد' })} />}
         columns={[{ key: 'v', label: L({ en: 'Item', ar: 'المنتج' }), primary: true, render: (r) => <Text weight="600">{r.sku} · {r.product}</Text> },
           ...active.map((w, i) => ({ key: w.id, label: w.name_en, align: 'end' as const, render: (r: (typeof rows)[number]) => <Text>{r.by[i]}</Text> })), { key: 't', label: L({ en: 'Total', ar: 'الإجمالي' }), align: 'end' as const, render: (r: (typeof rows)[number]) => <Text weight="600">{r.on_hand}</Text> }]} />
@@ -28,6 +29,17 @@ export function Warehouses() {
       {dlg === 'transfer' ? <TransferDialog whs={active} vars={vars.data ?? []} stock={stock.data ?? []} onClose={() => setDlg(null)} onSaved={() => { setDlg(null); reload(); }} /> : null}
       {whs.data?.some((w) => !w.active) ? <HRow gap={2} wrap>{whs.data.filter((w) => !w.active).map((w) => <Badge key={w.id} tone="neutral" label={`${w.name_en} (${L({ en: 'closed', ar: 'مغلق' })})`} />)}</HRow> : null}
     </Page>
+  );
+}
+
+function SellFrom({ whs, value, onSaved }: { whs: Warehouse[]; value: string | null; onSaved: () => void }) {
+  const { L } = useI18n(); const errText = useErrorText(); const [err, setErr] = useState<string | null>(null); const main = whs.find((w) => w.is_main)?.id ?? '';
+  const change = async (id: string) => { setErr(null); try { await warehouses.setSellWarehouse(id === main ? null : id); onSaved(); } catch (e) { setErr(errText(e)); } };
+  return (
+    <Stack gap={2}>
+      <Select label={L({ en: 'Online sales draw from', ar: 'تسحب المبيعات عبر الإنترنت من' })} value={value ?? main} onChange={(v) => void change(v)} options={whs.map((w) => ({ value: w.id, label: w.name_en }))} />
+      {err ? <Banner tone="danger" body={err} /> : null}
+    </Stack>
   );
 }
 

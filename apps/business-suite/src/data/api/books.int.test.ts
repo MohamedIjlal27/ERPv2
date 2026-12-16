@@ -116,6 +116,22 @@ describe.skipIf(!port)('SQL adapter (warehouses) against the real database', () 
   });
 });
 
+describe.skipIf(!port)('SQL adapter (selling from a warehouse) against the real database', () => {
+  it('shoppers can buy only what the selling warehouse holds; a sale takes from it; moving reserved stock out is refused; switching back restores the main warehouse', async () => {
+    const k = makeKit(port); await k.as('karim@demo.ae'); const pid = await k.shop.saveProduct(null, { name_en: 'Int sell-from item', status: 'active', variants: [{ sku: 'IS-1', price_fils: 4000 }] });
+    const id = (await k.warehouses.variants()).find((v) => v.sku === 'IS-1')!.id; await k.shop.adjustStock(id, 10, 'receive'); const main = (await k.warehouses.warehouses()).find((w) => w.is_main)!;
+    const sw = await k.warehouses.saveWarehouse(null, { code: 'is-sell', name_en: 'Int sell store' }); await k.warehouses.transfer({ from_id: main.id, to_id: sw, lines: [{ variant_id: id, qty: 4 }] });
+    const avail = async () => { k.anon(); const a = (await k.shop.catalog('gulf-trading')).products.flatMap((p) => p.variants).find((v) => v.id === id)!.available; await k.as('karim@demo.ae'); return a; };
+    expect(await avail()).toBe(6); await k.warehouses.setSellWarehouse(sw); expect(await k.warehouses.sellWarehouse()).toBe(sw); expect(await avail()).toBe(4);
+    k.anon(); const o = await k.shop.checkout('gulf-trading', { lines: [{ variant_id: id, qty: 3 }], idempotency_key: 'int-sellfrom-0001', customer: { name: 'Rana Buyer', email: 'sell@mail.example', phone: '+971500000302' }, ship_to: { emirate: 'dubai', area: 'Marina', line1: 'Villa 12' } }); await k.as('karim@demo.ae');
+    expect(await avail()).toBe(1); expect(await k.code(k.warehouses.transfer({ from_id: sw, to_id: main.id, lines: [{ variant_id: id, qty: 2 }] }))).toBe('BELOW_RESERVED');
+    k.anon(); await k.shop.simulateProvider(o.payment_ref, 'succeeded'); await k.as('karim@demo.ae'); expect((await k.warehouses.stock(id)).find((s) => s.warehouse_id === sw)?.qty).toBe(1);
+    await k.warehouses.setSellWarehouse(null); expect(await k.warehouses.sellWarehouse()).toBeNull(); expect(await avail()).toBe(6);
+    await k.as('sana@demo.ae'); expect(await k.code(k.warehouses.setSellWarehouse(sw))).toBe('FORBIDDEN');
+    await k.as('karim@demo.ae'); await k.shop.saveProduct(pid, { name_en: 'Int sell-from item', status: 'draft' }); // other tests list the active products
+  });
+});
+
 describe.skipIf(!port)('SQL adapter (payroll in the ledger) against the real database', () => {
   it('finalising a pay sheet books the month in the ledger by itself, as totals only', async () => {
     const k = makeKit(port); await k.as('noura@demo.ae'); const emps = await k.hr.employees(); const maya = emps.find((e) => e.name_en === 'Maya')!; const karim = emps.find((e) => e.name_en === 'Karim')!;

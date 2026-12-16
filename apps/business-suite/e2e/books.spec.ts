@@ -54,7 +54,8 @@ test('warehouses: a new warehouse, stock is moved into it and back, and a person
   const done = guard(page); await signIn(page, 'u-reem'); await page.goto('/shop/warehouses'); await page.getByRole('heading', { name: 'Warehouses' }).waitFor(); await axe(page, 'warehouses');
   await page.getByTestId('new-wh').click(); await page.getByLabel('Code').fill('dxb'); await page.getByLabel('Name (English)').fill('Dubai store'); await axe(page, 'new warehouse dialog'); await page.getByTestId('save-wh').click();
   await page.getByTestId('new-transfer').click(); await page.getByLabel('To', { exact: true }).selectOption({ label: 'Dubai store' }); await page.getByLabel('Item 1').selectOption({ index: 1 }); await page.getByLabel(/^Qty 1/).fill('2'); await axe(page, 'transfer dialog'); await page.getByTestId('save-transfer').click();
-  await expect(page.getByText(/TR-\d{4}-\d{6}/).first()).toBeVisible(); await expect(page.getByText('Dubai store').first()).toBeVisible();
+  await expect(page.getByText(/TR-\d{4}-\d{6}/).first()).toBeVisible(); await expect(page.getByText(/→ Dubai store/).first()).toBeVisible();
+  await page.getByLabel('Online sales draw from').selectOption({ label: 'Dubai store' }); await expect(page.getByLabel('Online sales draw from')).toHaveValue(/wh-/); await axe(page, 'warehouses selling from');
   await switchUser(page, 'u-sana'); await page.goto('/shop/warehouses'); await expect(page.getByText('You do not have access to this')).toBeVisible(); done();
 });
 

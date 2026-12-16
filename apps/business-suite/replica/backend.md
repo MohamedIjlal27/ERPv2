@@ -283,3 +283,12 @@ The project now has one back end: the Node server in `server/` over PostgreSQL 1
 
 - `desk_breach_sweep()` (service role, job `ticket-breach` every 15 minutes): an open or pending ticket past its reply-by time notifies its owner, or every active administrator if it has none: one in-app notification (`ticket_breach`) and one bilingual email. Once per breach; changing the reply-by time (priority change) makes it eligible again. Closed modules are skipped.
 - Notices show in the bell in the app header (it appears when the person has any), next to the HR notices; the email is sent as well.
+
+## Selling from a chosen warehouse (migration 064)
+
+- `shop_setting.sell_warehouse_id` (null = the main warehouse). Administrators and inventory editors pick it on the Warehouses screen ("Online sales draw from"); `shop_set_sell_warehouse` / `shop_sell_warehouse` are the functions.
+- What a shopper can buy is `variant_sellable()`: the selling warehouse's stock minus what open orders have reserved. For the main warehouse that is the company total minus what the other warehouses hold, as before. Every place that counted on-hand minus reserved (catalog, checkout, low-stock lists, reports) was rewritten to use it.
+- A sale (cash on delivery now, paid online later) takes its units out of the selling warehouse; the company total in `inventory.on_hand` drops by the same amount. A sale can never take from a third warehouse.
+- Moving stock out of the selling warehouse, or switching the selling warehouse, is refused (`BELOW_RESERVED`) while open orders hold more than would be left.
+- Production still takes its components from the main warehouse only; the pick list names the selling warehouse.
+- The `83_warehouses` rule still holds: the company total can never drop below what other warehouses hold.

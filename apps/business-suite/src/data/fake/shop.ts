@@ -55,7 +55,10 @@ function seedDb(now = new Date()): Db {
   return db;
 }
 const catalogOf = (d: Db): Catalog => ({ products: d.products, zones: d.zones, promos: d.promos, variants: d.variants.map((v) => ({ ...v, available: avail(d, v.id) })) });
-const avail = (d: Db, vid: string) => { const i = d.inv.find((x) => x.variant_id === vid); return i ? i.on_hand - i.reserved : 0; };
+/** the warehouse module plugs in here: what online sales may draw on, and where a sale takes its stock from */
+export const stockHooks: { sellable?: (vid: string, onHand: number) => number; taken?: (vid: string, qty: number) => void } = {};
+export const reservedStock = (vid: string) => db.inv.find((x) => x.variant_id === vid)?.reserved ?? 0;
+const avail = (d: Db, vid: string) => { const i = d.inv.find((x) => x.variant_id === vid); return i ? (stockHooks.sellable ? stockHooks.sellable(vid, i.on_hand) : i.on_hand) - i.reserved : 0; };
 
 let db: Db = load();
 function load(): Db { try { const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null; if (raw) { const p = JSON.parse(raw) as Db; if (p.v === 2) return p; } } catch { /* fresh */ } return seedDb(); }
@@ -87,7 +90,7 @@ function applyConfirm(ref: string, result: 'succeeded' | 'failed', amount: numbe
   a.status = 'succeeded';
   if (o.status === 'pending_payment') {
     Object.assign(o, { status: 'paid', payment_status: 'paid', paid_at: new Date().toISOString(), stock_state: 'sold', version: o.version + 1 });
-    for (const l of db.lines.filter((x) => x.order_id === o.id && x.variant_id)) { const i = db.inv.find((x) => x.variant_id === l.variant_id)!; i.on_hand -= l.qty; i.reserved -= l.qty; db.moves.push({ id: nid('m'), variant_id: l.variant_id!, delta: -l.qty, kind: 'sale', ref: o.number, note: '', at: new Date().toISOString() }); }
+    for (const l of db.lines.filter((x) => x.order_id === o.id && x.variant_id)) { const i = db.inv.find((x) => x.variant_id === l.variant_id)!; i.on_hand -= l.qty; i.reserved -= l.qty; stockHooks.taken?.(l.variant_id!, l.qty); db.moves.push({ id: nid('m'), variant_id: l.variant_id!, delta: -l.qty, kind: 'sale', ref: o.number, note: '', at: new Date().toISOString() }); }
     event(o.id, 'paid', 'payment confirmed'); return 'paid';
   }
   if (o.status === 'cancelled' && o.payment_status !== 'refunded') { o.payment_status = 'refund_due'; o.version++; event(o.id, 'late_payment', 'paid after the order was cancelled: refund due'); return 'refund_due'; }
@@ -165,7 +168,7 @@ export const fakeShop: ShopApi = {
       total_fils: price.total_fils, promo_code: promo?.code ?? null, zone_id: price.zone_id, ship_to: { emirate: input.ship_to.emirate, area: input.ship_to.area ?? '', line1: input.ship_to.line1.trim(), phone: input.ship_to.phone ?? input.customer.phone ?? '' }, stock_state: cod ? 'sold' : 'reserved', refunded_fils: 0, note: '', placed_at: new Date().toISOString(), paid_at: null, version: 1 };
     db.orders.push(o); db.keys[key] = o.id;
     for (const l of price.lines) { db.lines.push({ id: nid('sl'), order_id: o.id, variant_id: l.variant_id, sku: l.sku, name_en: l.name_en, name_ar: l.name_ar, qty: l.qty, unit_price_fils: l.unit_price_fils, line_net_fils: l.line_net_fils, taxable: l.taxable, restocked: 0 });
-      const inv = db.inv.find((i) => i.variant_id === l.variant_id)!; if (cod) { inv.on_hand -= l.qty; db.moves.push({ id: nid('m'), variant_id: l.variant_id, delta: -l.qty, kind: 'sale', ref: o.number, note: '', at: new Date().toISOString() }); } else inv.reserved += l.qty; }
+      const inv = db.inv.find((i) => i.variant_id === l.variant_id)!; if (cod) { inv.on_hand -= l.qty; stockHooks.taken?.(l.variant_id, l.qty); db.moves.push({ id: nid('m'), variant_id: l.variant_id, delta: -l.qty, kind: 'sale', ref: o.number, note: '', at: new Date().toISOString() }); } else inv.reserved += l.qty; }
     for (const pid of price.promo_ids ?? []) { const pr = db.promos.find((p) => p.id === pid)!; pr.used_count++; db.redemptions.push({ promo_id: pr.id, order_id: o.id, customer_id: cust.id }); }
     if (cod) { event(o.id, 'placed', 'order placed, cash on delivery'); event(o.id, 'cod_confirmed', 'confirmed: the customer pays on delivery'); save(); return { order_id: o.id, number: o.number, total_fils: o.total_fils, payment_ref: '', repeat: false, cod: true }; }
     const ref = `pay_${nid('x').replace(/[^a-z0-9]/gi, '')}`; db.attempts.push({ id: nid('pa'), order_id: o.id, provider: fakePsp.name, ref, status: 'created', amount_fils: o.total_fils });

@@ -188,3 +188,34 @@ select t_eq((select count(*) from notification where kind = 'ticket_breach' and 
 update ticket set due_at = now() - interval '1 minute' where number = 9001;
 select t_eq((select breach_notified_at is null from ticket where number = 9001), true, 'a new reply-by time makes it eligible again');
 delete from ticket where number in (9001, 9002); delete from notification where kind = 'ticket_breach'; delete from email_event where payload ->> 'subject' like 'Ticket #9%';
+
+-- selling from a chosen warehouse (migration 064)
+reset role; create temp table wids (k text primary key, v uuid); grant all on wids to anon, authenticated;
+set role authenticated; set request.jwt.claim.sub = :'admin';
+insert into wids select 'sp', shop_product_save(null, '{"name_en":"Sell WH","status":"active","variants":[{"sku":"SWH-1","price_fils":1000}]}');
+reset role; create temp table sv as select id from shop_variant where sku = 'SWH-1'; grant select on sv to authenticated;
+reset role; update inventory set on_hand = 50 where variant_id = (select id from sv);
+set role authenticated; set request.jwt.claim.sub = :'admin';
+insert into wids select 'main', id from warehouse_v where is_main;
+insert into wids select 'swh', warehouse_save(null, '{"code":"SELL","name_en":"Sell store"}');
+select stock_transfer_create(format('{"from_id":"%s","to_id":"%s","lines":[{"variant_id":"%s","qty":20}]}', (select v from wids where k = 'main'), (select v from wids where k = 'swh'), (select id from sv))::jsonb);
+reset role; select t_eq((select variant_sellable((select id from sv))), 30, 'by default sales draw on the main warehouse (30 of 50)'); set role authenticated; set request.jwt.claim.sub = :'admin';
+reset role; update inventory set reserved = 0; set role authenticated; set request.jwt.claim.sub = :'admin';
+select shop_set_sell_warehouse((select v from wids where k = 'swh'));
+reset role; select t_eq((select variant_sellable((select id from sv))), 20, 'after switching, only the selling warehouse stock (20) can be promised'); set role authenticated; set request.jwt.claim.sub = :'admin';
+select t_eq((select shop_sell_warehouse()), (select v from wids where k = 'swh'), 'the setting is readable');
+reset role; update inventory set reserved = 5 where variant_id = (select id from sv);
+reset role; select t_eq((select variant_sellable((select id from sv))), 15, 'reserved units come off the selling warehouse'); set role authenticated; set request.jwt.claim.sub = :'admin';
+reset role; update inventory set on_hand = on_hand - 5, reserved = reserved - 5 where variant_id = (select id from sv);
+reset role; select t_eq((select qty from stock_location where variant_id = (select id from sv) and warehouse_id = (select v from wids where k = 'swh')), 15, 'a sale takes stock from the selling warehouse');
+reset role; select t_eq((select on_hand from inventory where variant_id = (select id from sv)), 45, 'company total drops by the sale');
+reset role; update inventory set reserved = 12 where variant_id = (select id from sv);
+set role authenticated; set request.jwt.claim.sub = :'admin';
+select t_raises(format($$select stock_transfer_create('{"from_id":"%s","to_id":"%s","lines":[{"variant_id":"%s","qty":5}]}')$$, (select v from wids where k = 'swh'), (select v from wids where k = 'main'), (select id from sv)), 'BELOW_RESERVED', 'cannot move out stock that open orders are holding');
+reset role; update inventory set reserved = 0 where variant_id = (select id from sv);
+set role authenticated; set request.jwt.claim.sub = :'rep1';
+select t_raises(format($$select shop_set_sell_warehouse('%s')$$, (select v from wids where k = 'swh')), 'FORBIDDEN', 'a rep cannot change it');
+set request.jwt.claim.sub = :'admin';
+select shop_set_sell_warehouse(null);
+reset role; select t_eq((select variant_sellable((select id from sv))), 30, 'cleared: back to the main warehouse (45 total minus 15 elsewhere)'); set role authenticated; set request.jwt.claim.sub = :'admin';
+reset role; delete from stock_location; delete from stock_transfer; delete from warehouse where code = 'SELL'; update inventory set on_hand = 0, reserved = 0 where variant_id = (select id from sv);

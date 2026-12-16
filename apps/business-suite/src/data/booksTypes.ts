@@ -126,6 +126,9 @@ export interface WarehousesApi {
   transfers(): Promise<StockTransfer[]>;
   /** moves stock now and keeps a numbered record */
   transfer(input: { from_id: string; to_id: string; note?: string; lines: { variant_id: string; qty: number }[] }): Promise<string>;
+  /** the warehouse online sales draw from (null: the main one) */
+  sellWarehouse(): Promise<string | null>;
+  setSellWarehouse(id: string | null): Promise<void>;
   /** variants for the pickers, with the company total on hand */
   variants(): Promise<{ id: string; sku: string; product: string; on_hand: number }[]>;
 }

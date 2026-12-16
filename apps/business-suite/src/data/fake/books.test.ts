@@ -126,6 +126,21 @@ describe('warehouses (demo)', () => {
   });
 });
 
+import { fakeShop as sellShop } from './shop';
+describe('selling from a chosen warehouse (demo)', () => {
+  it('shoppers can buy only what the selling warehouse holds, a sale takes from it, and held stock cannot be moved out', async () => {
+    await as('u-reem'); const main = (await wh.warehouses()).find((w) => w.is_main)!; const v = (await wh.variants()).find((x) => x.on_hand >= 10)!;
+    const dxb = await wh.saveWarehouse(null, { code: 'sellw', name_en: 'Sell store' }); await wh.transfer({ from_id: main.id, to_id: dxb, lines: [{ variant_id: v.id, qty: 4 }] });
+    const avail = async () => (await sellShop.catalog('gulf-trading')).products.flatMap((p) => p.variants).find((x) => x.id === v.id)!.available;
+    const before = await avail(); await wh.setSellWarehouse(dxb); expect(await wh.sellWarehouse()).toBe(dxb); expect(await avail()).toBe(4);
+    const c = await sellShop.checkout('gulf-trading', { lines: [{ variant_id: v.id, qty: 3 }], idempotency_key: 'sell-wh-key-1', customer: { name: 'A B', email: 'ab@mail.example' }, ship_to: { emirate: 'dubai', line1: 'x' } });
+    expect(await avail()).toBe(1); await as('u-reem'); expect(await code(wh.transfer({ from_id: dxb, to_id: main.id, lines: [{ variant_id: v.id, qty: 2 }] }))).toBe('BELOW_RESERVED');
+    await sellShop.simulateProvider(c.payment_ref, 'succeeded'); await as('u-reem'); expect((await wh.stock(v.id)).find((s) => s.warehouse_id === dxb)?.qty).toBe(1);
+    await wh.setSellWarehouse(null); expect(await wh.sellWarehouse()).toBeNull(); expect(await avail()).toBe(before);
+    await as('u-sana'); expect(await code(wh.setSellWarehouse(dxb))).toBe('FORBIDDEN');
+  });
+});
+
 import { fakeHr as hr } from './hr';
 describe('payroll in the ledger (demo)', () => {
   it('finalising a sheet books the month; the salary file books the payment once; the books balance', async () => {
