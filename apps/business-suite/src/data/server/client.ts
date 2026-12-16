@@ -59,6 +59,12 @@ export function makeServerSb(baseUrl: string, fetchImpl: typeof fetch = (...a) =
         const cd = r.headers.get('content-disposition') ?? ''; const name = decodeURIComponent(/filename\*=UTF-8''([^;]+)/.exec(cd)?.[1] ?? 'file'); return { data: { name, blob: await r.blob() }, error: null };
       } catch { return { data: null, error: { message: 'NETWORK_ERROR' } }; }
     },
+    async putPortal(q, body) {
+      try {
+        const r = await fetchImpl(`${baseUrl}/portal/ticket-file?${new URLSearchParams({ slug: q.slug, number: String(q.number), token: q.token, name: q.name })}`, { method: 'PUT', headers: { 'content-type': q.mime }, body });
+        if (!r.ok) return { data: null, error: await errOf(r) }; return { data: ((await r.json()) as { data: { id: string } }).data, error: null };
+      } catch { return { data: null, error: { message: 'NETWORK_ERROR' } }; }
+    },
     remove: (id) => post(`/files/${encodeURIComponent(id)}/delete`, {}),
   };
   return {

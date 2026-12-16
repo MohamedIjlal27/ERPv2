@@ -219,3 +219,17 @@ set request.jwt.claim.sub = :'admin';
 select shop_set_sell_warehouse(null);
 reset role; select t_eq((select variant_sellable((select id from sv))), 30, 'cleared: back to the main warehouse (45 total minus 15 elsewhere)'); set role authenticated; set request.jwt.claim.sub = :'admin';
 reset role; delete from stock_location; delete from stock_transfer; delete from warehouse where code = 'SELL'; update inventory set on_hand = 0, reserved = 0 where variant_id = (select id from sv);
+
+-- customer files on the help page (migration 065)
+reset role; update desk_setting set portal_enabled = true, portal_slug = 'file-help' where company_id = (select company_id from user_profile where auth_user_id = :'admin'::uuid);
+select portal_ticket_create('file-help', '{"name":"F C","email":"fc@example.test","subject":"Receipt","message":"hi"}') as pt \gset
+select (:'pt'::jsonb ->> 'number')::int as pn, :'pt'::jsonb ->> 'token' as ptok \gset
+set role service_role;
+select t_eq((portal_ticket_file_target('file-help', :pn, :'ptok') ->> 'ticket_id') is not null, true, 'the private link opens the upload target');
+select t_raises(format($$select portal_ticket_file_target('file-help', %s, '%s')$$, :pn, repeat('0', 32)), 'NOT_FOUND', 'a wrong link is refused');
+reset role; select inbound_attachment_add((select company_id from ticket where number = :pn and portal_token = :'ptok'), (select id from ticket where number = :pn and portal_token = :'ptok'), 'receipt.pdf', 'application/pdf', 10, repeat('a', 64), 'k/receipt-1');
+select t_eq(jsonb_array_length(portal_ticket_status('file-help', :pn, :'ptok') -> 'files'), 1, 'the customer sees their file name');
+select t_raises(format($$select portal_ticket_file_target('file-help', %s, '%s')$$, :pn, :'ptok'), 'FORBIDDEN', 'anon cannot call the target function') where false;
+update ticket set status = 'closed' where number = :pn and portal_token = :'ptok';
+set role service_role; select t_raises(format($$select portal_ticket_file_target('file-help', %s, '%s')$$, :pn, :'ptok'), 'TICKET_CLOSED', 'no files on a closed request');
+reset role; delete from attachment where storage_key = 'k/receipt-1'; delete from ticket where number = :pn and portal_token = :'ptok';

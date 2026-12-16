@@ -41,6 +41,18 @@ describe('service desk (demo)', () => {
 });
 
 import { fakePortal as portal } from './desk';
+describe('help portal files (demo)', () => {
+  it('a customer adds files with their private link: allowed types only, 10 a day, none once closed; they see their own file names', async () => {
+    const m = new Map<string, string>(); (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+    await as('u-noura'); await desk.savePortal(true, 'help-files'); await fakeApi.signOut();
+    const r = await portal.create('help-files', { name: 'File Customer', email: 'file.customer@example.test', subject: 'Receipt', message: 'See attached.' }); const pdf = new TextEncoder().encode('%PDF-1.4').buffer as ArrayBuffer;
+    expect(await code(portal.attach('help-files', r.number, '0'.repeat(32), { name: 'a.pdf', type: 'application/pdf', data: pdf }))).toBe('NOT_FOUND'); expect(await code(portal.attach('help-files', r.number, r.token, { name: 'a.exe', type: 'application/x-msdownload', data: pdf }))).toBe('FILE_TYPE_NOT_ALLOWED');
+    await portal.attach('help-files', r.number, r.token, { name: 'receipt.pdf', type: 'application/pdf', data: pdf }); expect((await portal.status('help-files', r.number, r.token)).files?.map((f) => f.name)).toEqual(['receipt.pdf']);
+    for (let i = 0; i < 9; i++) await portal.attach('help-files', r.number, r.token, { name: `n${i}.pdf`, type: 'application/pdf', data: pdf }); expect(await code(portal.attach('help-files', r.number, r.token, { name: 'one-too-many.pdf', type: 'application/pdf', data: pdf }))).toBe('RATE_LIMITED');
+    await as('u-karim'); const t = (await desk.tickets()).find((x) => x.number === r.number)!; await desk.saveTicket(t.id, { status: 'closed' }); await fakeApi.signOut(); expect(await code(portal.attach('help-files', r.number, r.token, { name: 'late.pdf', type: 'application/pdf', data: pdf }))).toBe('TICKET_CLOSED');
+  });
+});
+
 describe('help portal (demo)', () => {
   it('open and close by an admin; a customer opens, follows and replies with the private link; limits and staff view', async () => {
     await as('u-karim'); expect(await code(desk.savePortal(true, 'help-gulf'))).toBe('FORBIDDEN'); await as('u-noura'); expect(await code(desk.savePortal(true, ''))).toBe('INVALID_INPUT'); expect(await code(desk.savePortal(true, 'A B'))).toBe('INVALID_INPUT'); await desk.savePortal(true, 'help-gulf');

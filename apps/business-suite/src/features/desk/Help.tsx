@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { portal, type PortalTicket } from '@/data';
+import { ATTACH_TYPES, portal, type PortalTicket } from '@/data';
 import { useI18n, type Pair } from '@/i18n';
 import { Badge, Banner, Button, Card, Stack, Text, TextField, useTheme } from '@/ui';
 import { useErrorText } from '../common';
@@ -30,6 +30,7 @@ export function Help() {
             <Card style={{ gap: 6 }}><HStatus t={t} L={L} /><Text variant="h3">#{t.number} · {t.subject}</Text><Text>{t.message}</Text><Text variant="caption" tone="text-muted">{dateTime(t.created_at)}</Text></Card>
             {t.replies.map((r, i) => <Card key={i} style={{ gap: 4, borderStartWidth: 3, borderStartColor: r.from_customer ? c.border : c.accent }}><Text weight="600">{r.from_customer ? L({ en: 'You', ar: 'أنت' }) : L({ en: 'Support', ar: 'الدعم' })}</Text><Text>{r.body}</Text><Text variant="caption" tone="text-muted">{dateTime(r.created_at)}</Text></Card>)}
             {t.status !== 'closed' ? <Card style={{ gap: 8 }}>{err && err !== 'nf' ? <Banner tone="danger" body={err} /> : null}<TextField label={L({ en: 'Your reply', ar: 'ردك' })} value={reply} onChangeText={setReply} multiline maxLength={5000} testID="help-reply" /><View style={{ flexDirection: 'row' }}><Button label={L({ en: 'Send reply', ar: 'إرسال الرد' })} onPress={() => void send()} loading={busy} disabled={!reply.trim()} testID="help-send" /></View></Card> : <Banner tone="info" body={L({ en: 'This request is closed. Open a new one if you still need help.', ar: 'هذا الطلب مغلق. افتح طلبًا جديدًا إن كنت لا تزال بحاجة إلى مساعدة.' })} />}
+            {key && t.status !== 'closed' ? <HelpFiles slug={slug} k={key} files={t.files ?? []} onAdded={() => void load(key)} /> : null}
           </Stack>
         ) : (
           <Stack gap={3}>
@@ -49,3 +50,21 @@ export function Help() {
   );
 }
 function HStatus({ t, L }: { t: PortalTicket; L: (p: Pair) => string }) { return <Badge tone={t.status === 'resolved' ? 'success' : t.status === 'closed' ? 'neutral' : 'info'} label={L(STATUS[t.status])} />; }
+
+const KB = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+/** the customer's own files on their request: they can add more (documents, images), up to 10 a day */
+function HelpFiles({ slug, k, files, onAdded }: { slug: string; k: { number: number; token: string }; files: NonNullable<PortalTicket['files']>; onAdded: () => void }) {
+  const { L } = useI18n(); const errText = useErrorText(); const input = useRef<HTMLInputElement | null>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  if (Platform.OS !== 'web') return null;
+  const add = async (f: File | undefined) => { if (!f) return; setErr(null); setBusy(true); try { await portal.attach(slug, k.number, k.token, { name: f.name, type: f.type, data: await f.arrayBuffer() }); onAdded(); } catch (e) { setErr(errText(e)); } finally { setBusy(false); if (input.current) input.current.value = ''; } };
+  return (
+    <Card style={{ gap: 8 }}>
+      <Text variant="h3" level={2}>{L({ en: 'Your files', ar: 'ملفاتك' })}</Text>
+      {err ? <Banner tone="danger" body={err} /> : null}
+      {files.length ? files.map((f, i) => <Text key={i}>{f.name} <Text variant="caption" tone="text-muted">({KB(f.size)})</Text></Text>) : <Text tone="text-muted">{L({ en: 'No files yet.', ar: 'لا توجد ملفات بعد.' })}</Text>}
+      <View style={{ flexDirection: 'row' }}><Button size="sm" variant="secondary" label={busy ? L({ en: 'Uploading…', ar: 'جارٍ الرفع…' }) : L({ en: 'Add a file', ar: 'إضافة ملف' })} disabled={busy} onPress={() => input.current?.click()} testID="help-add-file" /></View>
+      <Text variant="caption" tone="text-muted">{L({ en: 'PDF, images, text or office documents, up to 4 MB each.', ar: 'ملفات PDF أو صور أو نصوص أو مستندات مكتبية، حتى 4 ميغابايت لكل ملف.' })}</Text>
+      <input ref={input} type="file" accept={ATTACH_TYPES.join(',')} onChange={(e) => void add(e.target.files?.[0])} aria-label={L({ en: 'Choose a file', ar: 'اختر ملفًا' })} data-testid="help-file-input" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />
+    </Card>
+  );
+}

@@ -137,6 +137,16 @@ describe.skipIf(!port || process.env.SUITE_KIT !== 'http')('the Node server agai
     const rp = await call('/functions/email-inbound', { from: 'lina@new.example', to: `help+${co.company_id}@mail.example`, subject: `Re: [Ticket #${num}]`, text: 'Still broken\n\nOn Mon, 3 Dec 2026, Support wrote:\n> We will look', message_id: 'int-t2' }, sec); expect(rp.j.data.result).toBe('ticket_reply');
     expect((await k.db.owner((q) => q("select c.body from ticket_comment c join ticket t on t.id = c.ticket_id where t.requester_email = 'lina@new.example' and c.from_customer"))).rows[0].body).toBe('Still broken');
     expect((await k.db.owner((q) => q("select count(*)::int n from attachment where parent_type = 'ticket'"))).rows[0].n).toBe(1);
+    // the customer adds a file on the public help page with their private link
+    const tok = (await k.db.owner((q) => q("select portal_token from ticket where requester_email = 'lina@new.example'"))).rows[0].portal_token as string;
+    await k.db.owner((q) => q("insert into desk_setting (company_id, portal_enabled, portal_slug) values ($1, true, 'int-help') on conflict (company_id) do update set portal_enabled = true, portal_slug = 'int-help'", [co.company_id]));
+    const put = async (qs: Record<string, string>, type: string, body: Buffer) => { const r = await fetch(`${base}/portal/ticket-file?${new URLSearchParams(qs)}`, { method: 'PUT', headers: { 'content-type': type }, body }); return { status: r.status, j: await r.json().catch(() => ({})) as { data?: { id: string }; message?: string } }; };
+    const good = { slug: 'int-help', number: String(num), token: tok, name: 'receipt.pdf' };
+    { const bad = await put({ ...good, token: 'f'.repeat(32) }, 'application/pdf', Buffer.from(pdf, 'base64')); expect([bad.status, bad.j.message]).toEqual([400, 'NOT_FOUND']); }
+    expect((await put(good, 'application/pdf', Buffer.from('not a pdf'))).status).toBeGreaterThanOrEqual(400);
+    expect((await put(good, 'application/pdf', Buffer.from(pdf, 'base64'))).j.data?.id).toBeTruthy();
+    const pst = (await call('/rpc/portal_ticket_status', { args: { p_slug: 'int-help', p_number: num, p_token: tok } })).j.data as { files: { name: string }[] }; expect(pst.files.map((f) => f.name).sort()).toEqual(['photo.pdf', 'receipt.pdf']);
+    await k.db.owner((q) => q("delete from attachment where name = 'receipt.pdf'"));
     expect((await call('/functions/email-inbound', mail, { 'x-inbound-secret': 'inbound-test-secret' })).j.data.result).toBe('unmatched'); expect((await call('/functions/email-inbound', { ...mail, to: 'nobody@x.example' }, { 'x-inbound-secret': 'inbound-test-secret' })).status).toBe(400);
     // card scan and quote pdf need a signed-in person
     const t = await login('noura@demo.ae'); const auth = { authorization: `Bearer ${t}` };

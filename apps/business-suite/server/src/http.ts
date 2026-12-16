@@ -11,7 +11,7 @@ import { Catalog, runRpc, runSpec, type Spec } from './query.ts';
 import { renderProduct, renderShop, renderSitemap, type Catalog as ShopCatalog } from './storefront.ts';
 import { handleMcp } from './mcp.ts';
 import { OPENAPI } from './openapi.ts';
-import { open as openFile, openProductImage, remove as removeFile, upload, type FileStore } from './files.ts';
+import { open as openFile, openProductImage, portalUpload, remove as removeFile, upload, type FileStore } from './files.ts';
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.map': 'application/json', '.txt': 'text/plain' };
 
@@ -128,6 +128,12 @@ export function createHandler(cfg: Config, db: Db, cat: Catalog, auth: Auth, log
         if (path === '/metrics') { const g = bearer(req) ?? String(req.headers['x-cron-secret'] ?? ''); if (!g || g !== cfg.cronSecret) throw new HttpError(401, 'NOT_SIGNED_IN'); res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4' }); const jr = ((await db.owner((q) => q('select distinct on (job) job as name, ok, extract(epoch from now() - coalesce(finished_at, started_at))::int as age from server.job_run order by job, id desc').then((r) => r.rows)).catch(() => [])) as { name: string; ok: boolean | null; age: number }[]); return void res.end(metrics.text() + jr.map((j) => `job_last_ok{job="${j.name}"} ${j.ok ? 1 : 0}\njob_last_run_age_seconds{job="${j.name}"} ${j.age}`).join('\n') + '\n'); }
         if (path === '/healthz') { await db.owner((q) => q('select 1')); return send(res, 200, { ok: true }); }
         if (!limiter.allow(`all:${ip}`, 1200, 60_000)) return send(res, 429, { message: 'RATE_LIMITED' });
+        if (req.method === 'PUT' && path === '/portal/ticket-file') {
+          if (!files) throw new HttpError(404, 'FILES_NOT_CONFIGURED'); if (!limiter.allow(`pf:${ip}`, 20, 3_600_000)) throw new HttpError(429, 'RATE_LIMITED');
+          const q = { slug: String(url.searchParams.get('slug') ?? '').toLowerCase(), number: Number(url.searchParams.get('number')), token: url.searchParams.get('token') ?? '', name: url.searchParams.get('name') ?? '', mime: String(req.headers['content-type'] ?? '').split(';')[0]!.trim() };
+          if (!/^[a-z0-9-]{3,40}$/.test(q.slug) || !Number.isInteger(q.number)) throw new HttpError(404, 'NOT_FOUND');
+          return send(res, 200, { data: { id: await portalUpload(db, cat, files, q, await readBuffer(req, cfg.maxFileBytes + 1024), cfg.maxFileBytes) } });
+        }
         if (path.startsWith('/v1/')) {
           if (path === '/v1/openapi.json' && req.method === 'GET') return send(res, 200, OPENAPI);
           const route: Record<string, { fn: string; post?: boolean }> = { '/v1/leads': { fn: 'api_leads' }, '/v1/contacts': { fn: 'api_contacts' }, '/v1/products': { fn: 'api_products' }, '/v1/orders': { fn: 'api_orders' } };

@@ -73,3 +73,13 @@ export async function open(db: Db, cat: Catalog, store: FileStore, actor: Actor,
 export async function remove(db: Db, cat: Catalog, store: FileStore, actor: Actor, id: string): Promise<void> {
   const key = (await runRpc(db, cat, actor, 'attachment_remove', { p_id: id })) as string; await store.remove(key);
 }
+
+/** a customer adds a file to their own help request: the private link is the credential, the database checks it (and the daily limit), the server checks type and size */
+export async function portalUpload(db: Db, cat: Catalog, store: FileStore, q: { slug: string; number: number; token: string; name: string; mime: string }, body: Buffer, maxFile = MAX_FILE): Promise<string> {
+  if (!body.length) throw new HttpError(400, 'INVALID_INPUT', 'empty file'); if (body.length > maxFile) throw new HttpError(413, 'TOO_LARGE');
+  checkType(q.mime, body);
+  const t = (await runRpc(db, cat, { role: 'service_role' }, 'portal_ticket_file_target', { p_slug: q.slug, p_number: q.number, p_token: q.token })) as { company_id: string; ticket_id: string };
+  const key = `${randomUUID().slice(0, 2)}/${randomUUID()}`; const sha = createHash('sha256').update(body).digest('hex'); await store.put(key, body);
+  try { return String(await runRpc(db, cat, { role: 'service_role' }, 'inbound_attachment_add', { p_company: t.company_id, p_ticket: t.ticket_id, p_name: q.name.replace(/[\u0000-\u001f\\/]/g, '_').slice(0, 200) || 'file', p_mime: q.mime, p_size: body.length, p_sha: sha, p_key: key })); }
+  catch (e) { await store.remove(key).catch(() => undefined); throw e; }
+}

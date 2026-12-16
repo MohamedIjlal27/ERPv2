@@ -292,3 +292,9 @@ The project now has one back end: the Node server in `server/` over PostgreSQL 1
 - Moving stock out of the selling warehouse, or switching the selling warehouse, is refused (`BELOW_RESERVED`) while open orders hold more than would be left.
 - Production still takes its components from the main warehouse only; the pick list names the selling warehouse.
 - The `83_warehouses` rule still holds: the company total can never drop below what other warehouses hold.
+
+## Customer files on the help page (migration 065)
+
+- `PUT /portal/ticket-file?slug&number&token&name` (public, no sign-in; body is the file, `content-type` its type). The private link is the credential: `portal_ticket_file_target` checks it, refuses closed requests and allows 10 customer files a day per request; the route adds 20 uploads an hour per address. The server checks type and size (same list and 4 MB cap as emailed files), stores the bytes and records the file on the ticket (`inbound_attachment_add`).
+- The status page lists the names of files the customer (or their emails) added, never staff files (`portal_ticket_status.files`). Staff see all of them in the ticket's Files card.
+- Needs file storage on the server (`FILES_*` settings); without it the route answers `FILES_NOT_CONFIGURED`. On Vercel the 4.5 MB request limit applies.

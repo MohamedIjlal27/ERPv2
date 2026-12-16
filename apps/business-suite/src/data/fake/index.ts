@@ -170,6 +170,15 @@ const toB64 = (b: ArrayBuffer) => { let s = ''; const u = new Uint8Array(b); for
 export const productPhoto = (productId: string): string | null => { const f = loadFiles().filter((x) => x.parent_type === 'shop_product' && x.parent_id === productId && /^image\/(png|jpeg|webp)$/.test(x.mime)).sort((a, b) => a.created_at.localeCompare(b.created_at))[0]; return f ? `data:${f.mime};base64,${f.data}` : null; };
 export const fileGuards: Partial<Record<AttachParent, (id: string, write: boolean) => boolean>> = {};
 const outside = (type: AttachParent, rid: string, write: boolean) => !(OBJECTS as readonly string[]).includes(type) && !fileGuards[type]?.(rid, write);
+/** a customer's file on their own help request (no signed-in person; the demo's version of the portal upload) */
+export const publicFiles = {
+  list: (rid: string) => loadFiles().filter((f) => f.parent_type === 'ticket' && f.parent_id === rid && f.uploaded_by === null).map((f) => ({ name: f.name, size: f.size_bytes, created_at: f.created_at })),
+  add(rid: string, f: { name: string; type: string; data: ArrayBuffer }) {
+    if (!ATTACH_TYPES.includes(f.type)) throw new ApiError('FILE_TYPE_NOT_ALLOWED'); if (f.data.byteLength < 1) throw new ApiError('INVALID_INPUT', 'file'); if (f.data.byteLength > DEMO_FILE_MAX) throw new ApiError('TOO_LARGE', 'the demo keeps files in the browser: up to 700 KB');
+    const all = loadFiles(); if (all.filter((x) => x.parent_type === 'ticket' && x.parent_id === rid && x.uploaded_by === null && Date.parse(x.created_at) > Date.now() - 86_400_000).length >= 10) throw new ApiError('RATE_LIMITED');
+    saveFiles([...all, { id: id('fl'), parent_type: 'ticket', parent_id: rid, name: f.name.replace(/[\\/]/g, '_').slice(0, 200) || 'file', mime: f.type, size_bytes: f.data.byteLength, uploaded_by: null, created_at: nowIso(), data: toB64(f.data) }]);
+  },
+};
 const fakeFiles: FilesApi = {
   async list(type, rid) { await wait(); me(); if (outside(type, rid, false)) return []; if ((OBJECTS as readonly string[]).includes(type) && !relatedVisible(type, rid)) return []; return loadFiles().filter((f) => f.parent_type === type && f.parent_id === rid).map(({ data: _d, parent_type: _t, parent_id: _p, ...row }) => row).sort((a, b) => b.created_at.localeCompare(a.created_at)); },
   async add(type, rid, f) {

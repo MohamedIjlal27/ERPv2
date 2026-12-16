@@ -26,6 +26,8 @@ export interface SbFiles {
   put(q: { type: string; id: string; name: string; mime: string }, body: ArrayBuffer): Promise<SbResult<{ id: string }>>;
   get(id: string): Promise<{ data: { name: string; blob: Blob } | null; error: SbError | null }>;
   remove(id: string): Promise<SbResult>;
+  /** a customer's file on their own help request (no sign-in; the private link is the credential) */
+  putPortal(q: { slug: string; number: number; token: string; name: string; mime: string }, body: ArrayBuffer): Promise<SbResult<{ id: string }>>;
 }
 export interface Sb {
   /** only the Node server has file storage */

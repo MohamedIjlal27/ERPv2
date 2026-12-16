@@ -1,6 +1,7 @@
 import { DEFAULT_SLA } from '@/core/desk';
 import type { KbArticle, DeskApi, PortalApi, PortalTicket, SlaHours, Ticket, TicketComment } from '../deskTypes';
-import type { SbCtx } from './ctx';
+import { ApiError } from '../types';
+import { sbError, type SbCtx } from './ctx';
 
 /** Service desk over the Node server. Visibility is the database's job (ticket_v, ticket_comment_v). */
 export function makeSqlDesk(ctx: SbCtx): DeskApi {
@@ -26,6 +27,7 @@ export function makeSqlPortal(ctx: SbCtx): PortalApi {
     async create(slug, v) { const r = await ctx.rpc<{ number: number; token: string }>('portal_ticket_create', { p_slug: slug, p: v }); return { number: Number(r.number), token: r.token }; },
     async status(slug, number, token) { const r = await ctx.rpc<PortalTicket>('portal_ticket_status', { p_slug: slug, p_number: number, p_token: token }); return { ...r, number: Number(r.number) }; },
     async articles(slug) { return ctx.rpc('portal_articles', { p_slug: slug }); },
+    async attach(slug, number, token, f) { const files = ctx.sb.files; if (!files) throw new ApiError('FILES_NOT_CONFIGURED'); const r = await files.putPortal({ slug, number, token, name: f.name, mime: f.type }, f.data); if (r.error) throw sbError(r.error); },
     async reply(slug, number, token, body) { await ctx.rpc('portal_ticket_reply', { p_slug: slug, p_number: number, p_token: token, p_body: body }); },
   };
 }

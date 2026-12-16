@@ -32,12 +32,15 @@ export interface DeskApi {
 }
 export interface KbArticle { id: string; title_en: string; title_ar: string; body_en: string; body_ar: string; category: string; audience: 'staff' | 'public'; status: 'draft' | 'published'; version: number; updated_at: string }
 export type KbInput = Partial<Pick<KbArticle, 'title_en' | 'title_ar' | 'body_en' | 'body_ar' | 'category' | 'audience' | 'status'>>;
-export interface PortalTicket { number: number; subject: string; status: TicketStatus; created_at: string; message: string; replies: { from_customer: boolean; body: string; created_at: string }[] }
+export interface PortalFile { name: string; size: number; created_at: string }
+export interface PortalTicket { number: number; subject: string; status: TicketStatus; created_at: string; message: string; files?: PortalFile[]; replies: { from_customer: boolean; body: string; created_at: string }[] }
 /** What a customer can do without signing in: open a request, then follow it and reply with the private link (a long random token) they were given. */
 export interface PortalApi {
   create(slug: string, v: { name: string; email: string; subject: string; message: string }): Promise<{ number: number; token: string }>;
   status(slug: string, number: number, token: string): Promise<PortalTicket>;
   reply(slug: string, number: number, token: string, body: string): Promise<void>;
+  /** adds a file to the request (at most 10 a day, 4 MB each, common document and image types) */
+  attach(slug: string, number: number, token: string, file: { name: string; type: string; data: ArrayBuffer }): Promise<void>;
   /** published public articles */
   articles(slug: string): Promise<Pick<KbArticle, 'id' | 'title_en' | 'title_ar' | 'body_en' | 'body_ar' | 'category'>[]>;
 }

@@ -1,7 +1,7 @@
 import { DEFAULT_SLA, dueAt } from '@/core/desk';
 import { ApiError } from '../types';
 import { TICKET_PRIORITIES, TICKET_STATUSES, type KbArticle, type KbInput, type DeskApi, type PortalApi, type SlaHours, type Ticket, type TicketComment, type TicketPatch } from '../deskTypes';
-import { fakeApi, fileGuards, hrHost, notifyChange } from './index';
+import { fakeApi, fileGuards, hrHost, notifyChange, publicFiles } from './index';
 
 const KEY = 'bs:fake:desk:v1';
 interface Db { v: 1; kb?: KbArticle[]; portal?: { enabled: boolean; slug: string | null }; tokens?: Record<string, string>; next: number; sla: SlaHours; tickets: Ticket[]; comments: (TicketComment & { company_ticket: string })[] }
@@ -102,7 +102,8 @@ export const fakePortal: PortalApi = {
     const now = new Date(); const t: Ticket = { id: `tk-${Date.now().toString(36)}${db.next}`, number: db.next++, subject, description: message, status: 'open', priority: 'normal', category: 'Portal', account_id: null, contact_id: null, owner_id: null, due_at: dueAt(now, 'normal', db.sla), first_response_at: null, resolved_at: null, version: 1, created_at: now.toISOString(), updated_at: now.toISOString(), requester_name: name, requester_email: email };
     const token = (Date.now().toString(16) + Math.random().toString(16).slice(2) + Math.random().toString(16).slice(2) + '0'.repeat(32)).replace(/[^0-9a-f]/g, '').slice(0, 32); db.tickets.push(t); (db.tokens ??= {})[t.id] = token; save(); return { number: t.number, token };
   },
-  async status(slug, number, token) { portalOpen(slug); const t = byToken(number, token); return clone({ number: t.number, subject: t.subject, status: t.status, created_at: t.created_at, message: t.description, replies: db.comments.filter((c) => c.ticket_id === t.id && !c.internal).sort((a, b) => a.created_at.localeCompare(b.created_at)).map((c) => ({ from_customer: !!c.from_customer, body: c.body, created_at: c.created_at })) }); },
+  async status(slug, number, token) { portalOpen(slug); const t = byToken(number, token); return clone({ number: t.number, subject: t.subject, status: t.status, created_at: t.created_at, message: t.description, files: publicFiles.list(t.id), replies: db.comments.filter((c) => c.ticket_id === t.id && !c.internal).sort((a, b) => a.created_at.localeCompare(b.created_at)).map((c) => ({ from_customer: !!c.from_customer, body: c.body, created_at: c.created_at })) }); },
+  async attach(slug, number, token, f) { portalOpen(slug); const t = byToken(number, token); if (t.status === 'closed') throw new ApiError('TICKET_CLOSED'); publicFiles.add(t.id, f); },
   async reply(slug, number, token, body) {
     portalOpen(slug); const t = byToken(number, token); if (t.status === 'closed') throw new ApiError('TICKET_CLOSED'); const b = body.trim(); if (!b || b.length > 5000) throw new ApiError('INVALID_INPUT', 'body');
     if (db.comments.filter((c) => c.ticket_id === t.id && c.from_customer && Date.parse(c.created_at) > Date.now() - 86_400_000).length >= 20) throw new ApiError('RATE_LIMITED');
